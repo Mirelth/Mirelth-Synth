@@ -246,13 +246,16 @@ func (s *A2AServer) handleSSEEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 先完成事件订阅再 Flush 200 OK 响应头，避免客户端收到 200 后立刻触发状态变更时
+	// 因服务端尚未注册订阅者而丢失事件（竞态修复）。
+	ch, err := s.service.SubscribeTaskEvents(r.Context(), taskID)
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	ch, err := s.service.SubscribeTaskEvents(r.Context(), taskID)
 	if err != nil {
 		_, _ = fmt.Fprint(w, FormatSSEEvent(&TaskEvent{
 			Type:      EventError,
