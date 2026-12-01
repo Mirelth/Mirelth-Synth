@@ -25,7 +25,7 @@
 ### 1. 安装 CLI
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v7/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
 
 synth version        # 验证安装
 ```
@@ -56,7 +56,7 @@ go run .                                          # 或 synth run（构建 + 热
 ### 3. 作为库使用
 
 ```bash
-go get github.com/Mirelth/Mirelth-Synth/v7@latest
+go get github.com/Mirelth/Mirelth-Synth/v8@latest
 ```
 
 ```go
@@ -67,7 +67,7 @@ import (
     "fmt"
     "os"
 
-    synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+    synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func main() {
@@ -103,12 +103,13 @@ func main() {
 
 **一句话**：Synth 让你专注 Agent 的业务逻辑，基础设施我们包了。
 
-### 🧭 v7.x 实况（真正发布了什么）
+### 🧭 v8.0 与历史版本实况（真正发布了什么）
 
 版本事实以 [`docs/版本规范.md`](docs/版本规范.md) 与 [`docs/能力清单.md`](../docs/能力清单.md) 为准，下表为摘要。
 
 | 版本 | 交付内容 |
 |------|----------|
+| **v8.0.0** | SIV `/v8` 升级与 `pkg/` 公共面瘦身（移除 13 个零采用周边导出与已证伪 `EnhancedPlanner`，转正保留 `pkg/wasm.go` 与 `pkg/otel.go`）；新增 A2A 双协议面任务持久化与重启恢复、Go `iter.Seq2` `EventsSeq` + 标准 **AG-UI** SSE 协议适配层、单二进制安全巡检标杆应用 `secops-audit`；Go 最低版本放宽至 `1.26.0` |
 | **v7.9.1** | 改名发布：模块路径 `github.com/Mirelth/Mirelth-Synth/v7`、`package synth`、CLI `synth`、`.synth.yaml` / `SYNTH_*` 环境变量前缀、CRD group `synth.dev`、分发名 `mirelth-synth` / `@mirelth/synth`；新增迁移指南与 `scripts/migrate-to-synth.py`、残留名 CI 门禁、品牌图片物料重绘 |
 | **v7.8.0** | 累计发布 7.6–7.8：英文前门、clean-room CI、API 表面冻结、A2A 跨进程互操作、WASM 供应链签名 demo、v8.0 废弃标记 + `synth migrate`、默认安全加固 |
 | **v7.5.1** | 发布链路修正：6 平台二进制 + SHA256 校验和 + cosign 签名 + SBOM、Docker 构建上下文修复，`go install …@latest` 端到端可用 |
@@ -249,7 +250,7 @@ go run ./ecosystem/examples/resilient-provider/# 重试 / 降级 / 熔断
 - **指南与 cookbook** — [guides/](docs/guides/) · [cookbook/](docs/cookbook/)（RAG / 多 Agent / 代码审查机器人 / K8s 部署 / WASM 沙箱）
 - **API 参考** — [docs/api/](docs/api/) · [docs/api-reference/](docs/api-reference/)
 - **兼容性与稳定性分级** — [版本规范.md](docs/版本规范.md)
-- **路线图与变更** — [V7路线图.md](../docs/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v7.8.md](docs/CHANGELOG-v7.8.md)
+- **路线图与变更** — [V7路线图.md](../docs/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v8.0.md](docs/CHANGELOG-v8.0.md)
 - **性能与部署** — [benchmarks/](docs/benchmarks/) · [部署指南.md](../docs/部署指南.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
 
 ---

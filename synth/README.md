@@ -30,7 +30,7 @@
 ### 1. Install the CLI
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v7/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
 
 synth version        # verify
 ```
@@ -61,7 +61,7 @@ go run .                                          # or: synth run  (build + hot 
 ### 3. Or use it as a library
 
 ```bash
-go get github.com/Mirelth/Mirelth-Synth/v7@latest
+go get github.com/Mirelth/Mirelth-Synth/v8@latest
 ```
 
 ```go
@@ -72,7 +72,7 @@ import (
     "fmt"
     "os"
 
-    synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+    synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func main() {
@@ -108,13 +108,14 @@ func main() {
 
 ---
 
-## 🧭 v7.x status (what actually shipped)
+## 🧭 v8.0 & release status (what actually shipped)
 
 Version reality is maintained in [`docs/版本规范.md`](docs/版本规范.md) and
 [`docs/能力清单.md`](../docs/能力清单.md); the table below is the short version.
 
 | Release | What shipped |
 |---------|--------------|
+| **v8.0.0** | SIV `/v8` upgrade & `pkg/` API slimming (removed 13 zero-adoption peripheral re-export files & falsified `EnhancedPlanner`, formally retained `pkg/wasm.go` & `pkg/otel.go`); A2A persistent task store & restart resume; Go `iter.Seq2` `EventsSeq` + standard **AG-UI** SSE adapter; single-binary `secops-audit` reference app; Go minimum toolchain relaxed to `1.26.0` |
 | **v7.9.1** | Rebrand release: module path `github.com/Mirelth/Mirelth-Synth/v7`, `package synth`, CLI `synth`, `.synth.yaml` / `SYNTH_*` env prefix, CRD group `synth.dev`, distribution names `mirelth-synth` / `@mirelth/synth`; migration guide + `scripts/migrate-to-synth.py`, residual-name CI gate, regenerated brand assets |
 | **v7.8.0** | Cumulative release of 7.6–7.8: English front door, clean-room CI, API surface freeze, A2A cross-process interop, signed WASM supply-chain demo, v8.0 deprecation markers + `synth migrate`, default-deny hardening |
 | **v7.5.1** | Release pipeline fixed: 6-platform binaries + SHA256 checksums + cosign signatures + SBOM, Docker build context, `go install …@latest` works end to end |

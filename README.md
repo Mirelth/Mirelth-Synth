@@ -244,7 +244,7 @@ fmt.Println(task.ID)
 To *serve* delegated tasks, wrap an `synth.TaskExecutor` (`Execute` / `Cancel`) and register it:
 `synth.NewOpenInteropServer(card, cfg).WithExecutor(myExecutor)`.
 
-Every snippet above was compiled **and executed** against the published module (v7.5.1),
+Every snippet above was compiled **and executed** against the v8.0.0 module,
 in Demo mode where no API key is set.
 
 ## Architecture
@@ -379,7 +379,7 @@ bootstrap comparisons, published reports).
 - **[Doc authority index](docs/文档权威索引.md)** — the single entry point for "which of 260+ documents do I trust" (version truth / current facts / plans / history)
 - **[Experimental capability registry](docs/实验性能力清单.md)** — which capabilities are really wired, which are demo-only or shells
 - **[English front door](synth/README.md)** · [English getting started](synth/docs/getting-started/five-minutes.md) · [English handbook](synth/docs/Synth-开发手册-EN.md)
-- [v7.5 release notes](synth/docs/CHANGELOG-v7.8.md) · [Three-track user guide](synth/docs/三战线用户指南.md) · [Demo video script](synth/docs/demo-video-script.md)
+- [v8.0 release notes](synth/docs/CHANGELOG-v8.0.md) · [Three-track user guide](synth/docs/三战线用户指南.md) · [Demo video script](synth/docs/demo-video-script.md)
 - [Architecture](docs/架构图.md) · [API reference](docs/API参考.md) · [Version policy](synth/docs/版本规范.md)
 - [TypeScript SDK](sdk/typescript/README.md) · [Getting started](synth/ecosystem/docs/getting-started.md) · [CLI guide](synth/ecosystem/docs/synth-guide.md) · [Best practices](synth/ecosystem/docs/best-practices.md) · [Cookbook](synth/ecosystem/docs/cookbook/)
 - [Internal module map](synth/internal/AGENTS.md) · [Full changelog](docs/CHANGELOG.md)
@@ -390,7 +390,8 @@ bootstrap comparisons, published reports).
 
 | Version | Theme | Highlights |
 |---|---|---|
-| **v8.0.0** | Rebrand release | Module path `github.com/Mirelth/Mirelth-Synth/v7`, `package synth`, CLI `synth`, `.synth.yaml` / `SYNTH_*`, CRD group `synth.dev`, `mirelth-synth` / `@mirelth/synth` distribution names; migration guide + script, residual-name CI gate, regenerated brand assets. Breaking: import paths, package name and config contract all change — see [Migration to Synth](docs/迁移到-Synth.md) |
+| **v8.0.0** | API slimming & `/v8` GA | Module path upgraded to `github.com/Mirelth/Mirelth-Synth/v8`; slimmed `pkg/` public surface (removed 13 zero-adoption peripheral re-export files & falsified `EnhancedPlanner`, formally retained `pkg/wasm.go` & `pkg/otel.go`); added A2A persistent task store & restart resume, Go `iter.Seq2` `EventsSeq`, standard **AG-UI** SSE adapter, and single-binary `secops-audit` reference app; Go minimum toolchain relaxed to `1.26.0` — see [CHANGELOG-v8.0.md](synth/docs/CHANGELOG-v8.0.md) |
+| **v7.9.1** | Rebrand release | Module path `github.com/Mirelth/Mirelth-Synth/v7`, `package synth`, CLI `synth`, `.synth.yaml` / `SYNTH_*`, CRD group `synth.dev`, `mirelth-synth` / `@mirelth/synth` distribution names; migration guide + script, residual-name CI gate, regenerated brand assets — see [Migration to Synth](docs/迁移到-Synth.md) |
 | **v7.8.0** | Cumulative release: 7.6–7.8 | English front door, clean-room CI, API surface freeze, A2A interop demo, signed WASM supply-chain demo, v8.0 deprecation markers + `synth migrate`; 7.6/7.7 not separately released |
 | **v7.5.1** | Release pipeline fix | 6-platform binaries + checksums + cosign signatures + SBOM; `go install …@latest` works end to end |
 | v7.5 | Security & quality campaign | shell allowlist hardened against 7 verified attack chains, `jsonutil` concurrency corruption fixed, 167 disabled tests restored; module path moved to `/v7` so the framework is distributable via `GOPROXY` |
