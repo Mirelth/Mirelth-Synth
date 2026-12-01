@@ -1,6 +1,6 @@
 module github.com/Mirelth/Mirelth-Synth/v7
 
-go 1.26.10
+go 1.26.0
 
 require (
 	github.com/redis/go-redis/v9 v9.21.0

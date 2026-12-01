@@ -1,17 +1,17 @@
 // Synth Go workspace (Phase 7.3)
 //
-// 引入 workspace 模式，让 examples / plugins / templates 等
-// 子目录更明确地走 monorepo 依赖图，跨目录 go test 体验更一致。
+// 寮曞叆 workspace 妯″紡锛岃 examples / plugins / templates 绛?
+// 瀛愮洰褰曟洿鏄庣‘鍦拌蛋 monorepo 渚濊禆鍥撅紝璺ㄧ洰褰?go test 浣撻獙鏇翠竴鑷淬€?
 //
-// 跑法（必须在 monorepo 根运行，go.work 自动激活）：
-//   go test ./...                                // 跑全部测试
-//   go test ./ecosystem/plugins/...              // 仅插件
-//   go run ./ecosystem/examples/chain-api/       // 跑单个 example
+// 璺戞硶锛堝繀椤诲湪 monorepo 鏍硅繍琛岋紝go.work 鑷姩婵€娲伙級锛?
+//   go test ./...                                // 璺戝叏閮ㄦ祴璇?
+//   go test ./ecosystem/plugins/...              // 浠呮彃浠?
+//   go run ./ecosystem/examples/chain-api/       // 璺戝崟涓?example
 //
-// 注意：ecosystem/plugins 与 ecosystem/templates 仍为 monorepo
-// 内部子包（共享 go.mod），不独立拆分。Phase 7.3 范围内我们
-// 只确保 examples 的可发现性 + 跑法清晰，不强拆独立拆分。
-go 1.26.10
+// 娉ㄦ剰锛歟cosystem/plugins 涓?ecosystem/templates 浠嶄负 monorepo
+// 鍐呴儴瀛愬寘锛堝叡浜?go.mod锛夛紝涓嶇嫭绔嬫媶鍒嗐€侾hase 7.3 鑼冨洿鍐呮垜浠?
+// 鍙‘淇?examples 鐨勫彲鍙戠幇鎬?+ 璺戞硶娓呮櫚锛屼笉寮烘媶鐙珛鎷嗗垎銆?
+go 1.26.0
 
 use .
 
@@ -23,7 +23,7 @@ use ./gateway
 
 use ./wasm
 
-// 本地子模块解析：pgvector 是独立模块，go.mod 通过 v0.1.0 依赖它
-// （已发布 tag `pgvector/v0.1.0`）；workspace 内显式 replace 到本地目录，
-// 让改本地 pgvector 时无需发版即可验证。
+// 鏈湴瀛愭ā鍧楄В鏋愶細pgvector 鏄嫭绔嬫ā鍧楋紝go.mod 閫氳繃 v0.1.0 渚濊禆瀹?
+// 锛堝凡鍙戝竷 tag `pgvector/v0.1.0`锛夛紱workspace 鍐呮樉寮?replace 鍒版湰鍦扮洰褰曪紝
+// 璁╂敼鏈湴 pgvector 鏃舵棤闇€鍙戠増鍗冲彲楠岃瘉銆?
 replace github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0 => ./pgvector

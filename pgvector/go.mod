@@ -1,6 +1,6 @@
 module github.com/Mirelth/Mirelth-Synth/pgvector
 
-go 1.26.10
+go 1.26.0
 
 require github.com/jackc/pgx/v5 v5.10.0
 
