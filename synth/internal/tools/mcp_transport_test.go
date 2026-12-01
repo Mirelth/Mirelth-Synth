@@ -141,8 +141,8 @@ func TestStdioTransport_写超时_子进程不读不永久阻塞(t *testing.T) {
 	if err != nil {
 		t.Fatalf("创建管道失败: %v", err)
 	}
-	defer pipeR.Close()
-	defer pipeW.Close()
+	respR, respW := io.Pipe()
+	tr := newStdioTransport(pipeW, respR)
 
 	// 后台持续写入占满内核管道缓冲区，之后任何写入都会阻塞
 	stopFill := make(chan struct{})
@@ -159,13 +159,15 @@ func TestStdioTransport_写超时_子进程不读不永久阻塞(t *testing.T) {
 			}
 		}
 	}()
-	defer close(stopFill)
+	// 清理顺序（LIFO 逆序）：先关读端 pipeR 打破 Windows 同步 WriteFile 阻塞，再关 transport 与其余句柄
+	defer func() {
+		close(stopFill)
+		_ = pipeR.Close()
+		_ = respW.Close()
+		_ = tr.Close()
+		_ = pipeW.Close()
+	}()
 	time.Sleep(200 * time.Millisecond) // 等待管道被填满
-
-	respR, _ := io.Pipe()
-	defer respR.Close()
-	tr := newStdioTransport(pipeW, respR)
-	defer tr.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
@@ -179,6 +181,18 @@ func TestStdioTransport_写超时_子进程不读不永久阻塞(t *testing.T) {
 	if elapsed > 5*time.Second {
 		t.Fatalf("写入应受 deadline 约束快速失败，实际耗时 %v", elapsed)
 	}
+
+	// 连续第二次请求也必须在超时内失败，不得因前一次写入持锁而永久挂死
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel2()
+	start2 := time.Now()
+	_, err2 := tr.SendRequest(ctx2, &MCPRequest{JSONRPC: "2.0", ID: 2, Method: "ping"})
+	if err2 == nil {
+		t.Fatal("管道仍阻塞时第二次写入应同样超时失败")
+	}
+	if time.Since(start2) > 3*time.Second {
+		t.Fatalf("第二次写入应快速超时，实际耗时 %v", time.Since(start2))
+	}
 }
 
 // TestStdioTransport_通知写入_同样受deadline约束 验证 SendNotification 的写入
@@ -188,8 +202,8 @@ func TestStdioTransport_通知写入_同样受deadline约束(t *testing.T) {
 	if err != nil {
 		t.Fatalf("创建管道失败: %v", err)
 	}
-	defer pipeR.Close()
-	defer pipeW.Close()
+	respR, respW := io.Pipe()
+	tr := newStdioTransport(pipeW, respR)
 
 	stopFill := make(chan struct{})
 	go func() {
@@ -205,13 +219,14 @@ func TestStdioTransport_通知写入_同样受deadline约束(t *testing.T) {
 			}
 		}
 	}()
-	defer close(stopFill)
+	defer func() {
+		close(stopFill)
+		_ = pipeR.Close()
+		_ = respW.Close()
+		_ = tr.Close()
+		_ = pipeW.Close()
+	}()
 	time.Sleep(200 * time.Millisecond)
-
-	respR, _ := io.Pipe()
-	defer respR.Close()
-	tr := newStdioTransport(pipeW, respR)
-	defer tr.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()

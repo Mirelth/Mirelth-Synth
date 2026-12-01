@@ -126,8 +126,6 @@ func TestClientSendRequest_写超时_子进程不读不永久阻塞(t *testing.T
 	if err != nil {
 		t.Fatalf("创建管道失败: %v", err)
 	}
-	defer pipeR.Close()
-	defer pipeW.Close()
 
 	// 占满内核管道缓冲区
 	stopFill := make(chan struct{})
@@ -144,7 +142,12 @@ func TestClientSendRequest_写超时_子进程不读不永久阻塞(t *testing.T
 			}
 		}
 	}()
-	defer close(stopFill)
+	// 先关读端 pipeR 打破 Windows 同步 WriteFile 阻塞，再关写端 pipeW
+	defer func() {
+		close(stopFill)
+		_ = pipeR.Close()
+		_ = pipeW.Close()
+	}()
 	time.Sleep(200 * time.Millisecond)
 
 	c := &Client{

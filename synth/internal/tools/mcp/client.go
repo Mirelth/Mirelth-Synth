@@ -46,22 +46,33 @@ type stdioDeadlineWriter interface {
 	SetWriteDeadline(t time.Time) error
 }
 
-// withStdioWriteDeadline 在写入期间为 w 设置写超时，返回恢复函数。
-// 超时值取 stdioWriteTimeout 与 ctx deadline 中较短的——请求方取消/超时时
-// 写入同步失败，不会继续阻塞。w 不支持 deadline 时退化为直写。
-func withStdioWriteDeadline(w io.Writer, ctx context.Context) func() {
-	dw, ok := w.(stdioDeadlineWriter)
-	if !ok {
-		return func() {}
-	}
+// effectiveStdioWriteTimeout 计算本次写入的有效超时时间（取 stdioWriteTimeout 与 ctx deadline 中较短者）。
+func effectiveStdioWriteTimeout(ctx context.Context) time.Duration {
 	timeout := stdioWriteTimeout
 	if deadline, ok := ctx.Deadline(); ok {
 		if d := time.Until(deadline); d < timeout {
+			if d < 0 {
+				return 0
+			}
 			timeout = d
 		}
 	}
-	_ = dw.SetWriteDeadline(time.Now().Add(timeout))
-	return func() { _ = dw.SetWriteDeadline(time.Time{}) }
+	return timeout
+}
+
+// withStdioWriteDeadline 在写入期间为 w 设置写超时，返回是否成功应用底层 deadline 及恢复函数。
+// 若 w 不支持 deadline 或 SetWriteDeadline 返回错误（例如 Windows 匿名管道返回 os.ErrNoDeadline），
+// applied 为 false，由调用方降级为受 writeSem 串行化的异步写 + select 超时控制。
+func withStdioWriteDeadline(w io.Writer, ctx context.Context) (applied bool, restore func()) {
+	dw, ok := w.(stdioDeadlineWriter)
+	if !ok {
+		return false, func() {}
+	}
+	timeout := effectiveStdioWriteTimeout(ctx)
+	if err := dw.SetWriteDeadline(time.Now().Add(timeout)); err != nil {
+		return false, func() {}
+	}
+	return true, func() { _ = dw.SetWriteDeadline(time.Time{}) }
 }
 
 // readStdioLineLimited 从 r 读取一行（含结尾 '\n'）。
@@ -117,34 +128,46 @@ var childEnvWhitelist = map[string]bool{
 // buildChildEnv 构建 MCP 子进程环境变量：白名单内的宿主变量 + 用户显式配置
 // （后者覆盖前者，可引入白名单外自定义项）。其余宿主变量一律不传递。
 func buildChildEnv(extra map[string]string) []string {
+	isWin := runtime.GOOS == "windows"
+	normKey := func(k string) string {
+		if isWin {
+			return strings.ToUpper(k)
+		}
+		return k
+	}
+
 	allowed := make(map[string]bool, len(childEnvWhitelist)+8)
 	for k := range childEnvWhitelist {
-		allowed[k] = true
+		allowed[normKey(k)] = true
 	}
-	if runtime.GOOS == "windows" {
-		// Windows 下 npx.cmd 等批处理启动器依赖的基础变量。
-		// LocalAppData 必须在列：Go 工具链经 os.UserCacheDir 用 %LocalAppData%
-		// 定位默认构建缓存（GOCACHE 未显式设置时），缺失会使 go run 型
-		// MCP server 报 "build cache is required ... %LocalAppData% is not defined"
-		// 并立即退出，表现为 initialize 超时。
-		for _, k := range []string{"SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "LocalAppData"} {
-			allowed[k] = true
+	if isWin {
+		// Windows 下 npx.cmd 与 go run 等启动器依赖的基础变量。
+		// 环境变量名在 Windows 上大小写不敏感（os.Environ 常返回 Path / SystemRoot /
+		// ComSpec / LOCALAPPDATA 等混合大小写），此处经 normKey 统一大写匹配，
+		// 避免白名单与宿主环境键名大小写不一致导致 PATH/LocalAppData 全部丢失、
+		// go run 型 MCP server 报 "%LocalAppData% is not defined" 并表现为 initialize 超时。
+		for _, k := range []string{"SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA"} {
+			allowed[normKey(k)] = true
 		}
 	}
 
-	env := make(map[string]string, len(allowed))
+	type envEntry struct {
+		key string
+		val string
+	}
+	env := make(map[string]envEntry, len(allowed))
 	for _, kv := range os.Environ() {
-		if k, v, ok := strings.Cut(kv, "="); ok && allowed[k] {
-			env[k] = v
+		if k, v, ok := strings.Cut(kv, "="); ok && allowed[normKey(k)] {
+			env[normKey(k)] = envEntry{key: k, val: v}
 		}
 	}
 	for k, v := range extra {
-		env[k] = v // 用户显式配置优先（可覆盖白名单项，也可引入自定义项）
+		env[normKey(k)] = envEntry{key: k, val: v} // 用户显式配置优先（可覆盖白名单项，也可引入自定义项）
 	}
 
 	result := make([]string, 0, len(env))
-	for k, v := range env {
-		result = append(result, k+"="+v)
+	for _, entry := range env {
+		result = append(result, entry.key+"="+entry.val)
 	}
 	return result
 }
@@ -152,13 +175,15 @@ func buildChildEnv(extra map[string]string) []string {
 // Client MCP 客户端，通过 stdio JSON-RPC 与 MCP 服务器通信。
 // 客户端负责管理子进程的完整生命周期：启动、心跳检测、优雅关闭。
 type Client struct {
-	cmd       *exec.Cmd                       // MCP 服务器子进程
-	stdin     io.WriteCloser                  // 子进程标准输入
-	stdout    *bufio.Reader                   // 子进程标准输出
-	mu        sync.Mutex                      // 保护 stdin 写入和 pending 操作
-	requestID atomic.Int64                    // 自增请求 ID
-	pending   map[int64]chan *jsonRPCResponse // 等待响应的回调通道
-	pendingMu sync.Mutex                      // 保护 pending map
+	cmd          *exec.Cmd                       // MCP 服务器子进程
+	stdin        io.WriteCloser                  // 子进程标准输入
+	stdout       *bufio.Reader                   // 子进程标准输出
+	mu           sync.Mutex                      // 保护 close/状态及 writeSem 懒初始化
+	writeSemOnce sync.Once                       // 懒初始化 writeSem（兼容测试直接字面量构造 Client）
+	writeSem     chan struct{}                   // 容量 1 的串行写入令牌，支持超时退出
+	requestID    atomic.Int64                    // 自增请求 ID
+	pending      map[int64]chan *jsonRPCResponse // 等待响应的回调通道
+	pendingMu    sync.Mutex                      // 保护 pending map
 
 	tools      []ToolDefinition   // 已发现的tool列表
 	resources  []Resource         // 已发现的资源列表
@@ -559,6 +584,63 @@ func (c *Client) reapProcess() {
 	}
 }
 
+// getWriteSem 返回容量 1 的串行写入令牌（懒初始化，兼容非 NewClient 构造）。
+func (c *Client) getWriteSem() chan struct{} {
+	c.writeSemOnce.Do(func() {
+		c.writeSem = make(chan struct{}, 1)
+	})
+	return c.writeSem
+}
+
+// writeStdinLine 在写锁保护与超时约束下向 stdin 写入一行 JSON-RPC 报文。
+// 支持 SetWriteDeadline 的平台走零 goroutine 同步路径；
+// 不支持写 deadline 的管道（如 Windows 匿名管道返回 os.ErrNoDeadline）降级为
+// 受 writeSem 串行化的异步写 + select 超时，避免子进程不读 stdin 时永久阻塞。
+func (c *Client) writeStdinLine(ctx context.Context, payload []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	timeout := effectiveStdioWriteTimeout(ctx)
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	sem := c.getWriteSem()
+	select {
+	case sem <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return context.DeadlineExceeded
+	}
+
+	line := make([]byte, len(payload)+1)
+	copy(line, payload)
+	line[len(payload)] = '\n'
+
+	if applied, restore := withStdioWriteDeadline(c.stdin, ctx); applied {
+		_, err := c.stdin.Write(line)
+		restore()
+		<-sem
+		return err
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.stdin.Write(line)
+		<-sem
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return context.DeadlineExceeded
+	}
+}
+
 // sendRequest 发送 JSON-RPC 请求并等待响应
 func (c *Client) sendRequest(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	id := c.requestID.Add(1)
@@ -581,15 +663,8 @@ func (c *Client) sendRequest(ctx context.Context, method string, params any) (js
 	c.pending[id] = respCh
 	c.pendingMu.Unlock()
 
-	// 写入 stdin。持锁写入并设置写超时：子进程不读 stdin 时写入在 deadline
-	// 后失败，不会永久占用写锁导致后续请求全部挂死。
-	c.mu.Lock()
-	restore := withStdioWriteDeadline(c.stdin, ctx)
-	_, err = fmt.Fprintf(c.stdin, "%s\n", string(reqBody))
-	restore()
-	c.mu.Unlock()
-
-	if err != nil {
+	// 写入 stdin（带写超时，避免子进程不读 stdin 时永久挂死）
+	if err := c.writeStdinLine(ctx, reqBody); err != nil {
 		c.pendingMu.Lock()
 		delete(c.pending, id)
 		c.pendingMu.Unlock()
@@ -636,14 +711,8 @@ func (c *Client) sendNotification(ctx context.Context, method string, params any
 		return fmt.Errorf("failed to serialize notification: %w", err)
 	}
 
-	// 持锁写入并设置写超时，避免子进程不读 stdin 时永久阻塞
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	restore := withStdioWriteDeadline(c.stdin, ctx)
-	_, err = fmt.Fprintf(c.stdin, "%s\n", string(body))
-	restore()
-	return err
+	// 受写超时约束写入，避免子进程不读 stdin 时永久阻塞
+	return c.writeStdinLine(ctx, body)
 }
 
 // fetchTools 获取并缓存tool列表
