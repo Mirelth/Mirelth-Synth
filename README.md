@@ -324,6 +324,7 @@ synth completion                  # shell completion scripts
 
 | Example | What it shows | Run |
 |---|---|---|
+| secops-audit | **single-binary intranet security audit agent (read-only jail + signed WASM sandbox + AG-UI SSE)** | `go run ./synth/ecosystem/examples/secops-audit --dir .` |
 | code-review-agent | code review agent with a learning loop | `go run ./synth/ecosystem/examples/code-review-agent/` |
 | data-analysis-agent | data analysis agent | `go run ./synth/ecosystem/examples/data-analysis-agent/` |
 | a2a-handoff | **cross-process A2A handoff: two processes, zero credentials** | `./synth/ecosystem/examples/a2a-handoff/run.sh` |
@@ -418,8 +419,8 @@ Apache-2.0 © Synth Contributors
   Update together with the code, then re-run: node scripts/doc-version-consistency.mjs
 
   [![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
-  [![Tests](https://img.shields.io/badge/tests-687%20files-green.svg)](synth/internal/)
-  Red → Green → Refactor，687 个测试文件
-  核心框架主模块（157 个包，1382 个 Go 文件）
+  [![Tests](https://img.shields.io/badge/tests-688%20files-green.svg)](synth/internal/)
+  Red → Green → Refactor，688 个测试文件
+  核心框架主模块（158 个包，1386 个 Go 文件）
   微内核（34 个子包）
 -->
