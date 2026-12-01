@@ -57,6 +57,21 @@
           "doc": "A2ATaskHandler 自定义任务处理器接口"
         },
         {
+          "name": "A2ATaskStore",
+          "kind": "alias",
+          "doc": "A2ATaskStore 原生 A2A 任务持久化接口（v8.0 新增，支持进程重启恢复）"
+        },
+        {
+          "name": "A2AOpenTaskStore",
+          "kind": "alias",
+          "doc": "A2AOpenTaskStore 开放 A2A 协议任务持久化接口（v8.0 新增，支持重启恢复与断点续跑）"
+        },
+        {
+          "name": "A2AFileTaskStore",
+          "kind": "alias",
+          "doc": "A2AFileTaskStore 基于本地原子 JSON 文件的 A2A 任务持久化实现（零外部依赖）"
+        },
+        {
           "name": "A2AMessage",
           "kind": "alias",
           "doc": "A2AMessage A2A 协议消息"
@@ -240,6 +255,28 @@
             "*a2a.TaskManagerImpl"
           ],
           "doc": "NewA2ATaskManager 创建默认的任务管理器实现"
+        },
+        {
+          "name": "NewA2AFileTaskStore",
+          "params": [
+            "dir string"
+          ],
+          "returns": [
+            "*a2a.FileTaskStore",
+            "error"
+          ],
+          "doc": "NewA2AFileTaskStore 创建基于本地目录的 A2A 任务持久化存储"
+        },
+        {
+          "name": "NewA2ATaskManagerWithStore",
+          "params": [
+            "store A2ATaskStore"
+          ],
+          "returns": [
+            "*a2a.TaskManagerImpl",
+            "error"
+          ],
+          "doc": "NewA2ATaskManagerWithStore 创建带持久化恢复能力的 A2A 任务管理器"
         },
         {
           "name": "NewA2ATextPart",

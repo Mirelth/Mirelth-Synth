@@ -18,6 +18,7 @@ type OpenInteropServer struct {
 	card     OpenAgentCard
 	cfg      InteropConfig
 	executor TaskExecutor
+	store    OpenTaskStore // 可选持久化后端；非 nil 时写透落盘并支持重启断点恢复
 	tasks    map[string]*OpenTask
 	mu       sync.RWMutex
 	mux      *http.ServeMux
@@ -44,6 +45,48 @@ func NewOpenInteropServer(card OpenAgentCard, cfg InteropConfig) *OpenInteropSer
 func (s *OpenInteropServer) WithExecutor(executor TaskExecutor) *OpenInteropServer {
 	s.executor = executor
 	return s
+}
+
+// WithTaskStore 绑定持久化任务存储并自动恢复历史任务。
+// 进程重启后调用此方法加载历史状态，使 tasks/get 不再返回 Task not found，
+// 后续可调用 ResumePendingTasks 重新执行中断在 working/submitted 态的任务。
+func (s *OpenInteropServer) WithTaskStore(store OpenTaskStore) (*OpenInteropServer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.store = store
+	if store != nil {
+		loaded, err := store.LoadAllOpenTasks()
+		if err != nil {
+			return nil, fmt.Errorf("load persisted open a2a tasks: %w", err)
+		}
+		for _, task := range loaded {
+			if task != nil && task.ID != "" {
+				s.tasks[task.ID] = cloneOpenTask(task)
+			}
+		}
+	}
+	return s, nil
+}
+
+// ResumePendingTasks 扫描所有未终态（submitted / working）的历史任务并异步交由 executor 断点续跑。
+// 返回本次重新调度的任务数量；未注入 executor 时返回 0。
+func (s *OpenInteropServer) ResumePendingTasks() int {
+	if s.executor == nil {
+		return 0
+	}
+	s.mu.RLock()
+	pending := make([]*OpenTask, 0)
+	for _, task := range s.tasks {
+		if task.Status.State == OpenTaskSubmitted || task.Status.State == OpenTaskWorking {
+			pending = append(pending, task)
+		}
+	}
+	s.mu.RUnlock()
+
+	for _, task := range pending {
+		go s.executeTask(task)
+	}
+	return len(pending)
 }
 
 // registerRoutes 注册开放协议端点
@@ -123,7 +166,12 @@ func (s *OpenInteropServer) handleTaskSend(w http.ResponseWriter, id any, params
 	s.mu.Lock()
 	s.tasks[task.ID] = task
 	snapshot := cloneOpenTask(task) // 锁内快照，锁外序列化（防 executeTask 并发改写）
+	store := s.store
 	s.mu.Unlock()
+
+	if store != nil {
+		_ = store.SaveOpenTask(snapshot)
+	}
 
 	// 异步执行任务
 	if s.executor != nil {
@@ -137,7 +185,12 @@ func (s *OpenInteropServer) executeTask(task *OpenTask) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	result, err := s.executor.Execute(ctx, task)
+	// 传入快照给 executor，避免并发读写共享任务结构体
+	s.mu.RLock()
+	inputSnapshot := cloneOpenTask(task)
+	s.mu.RUnlock()
+
+	result, err := s.executor.Execute(ctx, inputSnapshot)
 
 	s.mu.Lock()
 	if err != nil {
@@ -145,10 +198,16 @@ func (s *OpenInteropServer) executeTask(task *OpenTask) {
 	} else if result != nil {
 		*task = *result
 	}
+	finalSnapshot := cloneOpenTask(task)
+	store := s.store
 	s.mu.Unlock()
 
+	if store != nil {
+		_ = store.SaveOpenTask(finalSnapshot)
+	}
+
 	// 广播 SSE 事件（传快照，防与后续读写竞争）
-	s.broadcastTaskEvent(cloneOpenTask(task))
+	s.broadcastTaskEvent(finalSnapshot)
 }
 
 func (s *OpenInteropServer) handleTaskGet(w http.ResponseWriter, id any, params json.RawMessage) {
@@ -187,7 +246,12 @@ func (s *OpenInteropServer) handleTaskCancel(w http.ResponseWriter, id any, para
 	}
 	task.Status = OpenTaskStatus{State: OpenTaskCanceled, Timestamp: time.Now()}
 	snapshot := cloneOpenTask(task) // 锁内快照
+	store := s.store
 	s.mu.Unlock()
+
+	if store != nil {
+		_ = store.SaveOpenTask(snapshot)
+	}
 
 	if s.executor != nil {
 		_ = s.executor.Cancel(context.Background(), p.TaskID)

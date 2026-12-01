@@ -211,16 +211,15 @@ release; generation method documented there).
 | You need in-process composition, not network boundaries | Orchestration (Pipeline / Handoff / DAG / GroupChat / Debate) — see [多Agent编排](多Agent编排.md) |
 | You need cross-node messaging between synth services | Cluster (gRPC bus reuses the A2A infrastructure), not the open face |
 
-## Known limitations (verified 2026-10-12, framework 7.5.1)
+## Known limitations (updated for framework v8.0.0)
 
-- **No task-level checkpoint/resume on either face.** The open-interop server
-  keeps tasks in an in-process memory map (`internal/agent/a2a/interop_server.go`),
-  and the gRPC-side `TaskManagerImpl` is likewise in-memory. Killing and
-  restarting the server loses all tasks — after restart `tasks/get` returns
-  `Task not found` (error `-32001`), reproduced empirically. The framework's
-  checkpoint capability (`internal/persist/`) covers the ReAct loop and plan
-  execution, **not** A2A tasks. Do not design flows that assume a delegated task
-  survives a server restart.
+- **Task persistence is opt-in (default in-memory).** By default both
+  `OpenInteropServer` and `TaskManagerImpl` store tasks in memory. To survive
+  process restarts and resume interrupted `working`/`submitted` tasks, attach a
+  persistent store via `synth.NewA2AFileTaskStore(dir)` +
+  `server.WithTaskStore(store)` / `server.ResumePendingTasks()` (open face) or
+  `synth.NewA2ATaskManagerWithStore(store)` (gRPC face). Distributed multi-node
+  task locks across replicas remain out of scope for the local file backend.
 - The open interop face is **Experimental**; the gRPC face is **Stable**.
 - The open-interop client has no streaming subscribe method — polling is the
   intended pattern.

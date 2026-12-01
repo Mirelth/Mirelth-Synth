@@ -31,6 +31,7 @@ type TaskManager interface {
 type TaskManagerImpl struct {
 	tasks       map[string]*Task
 	subscribers map[string]map[chan *TaskEvent]struct{}
+	store       TaskStore // 可选持久化后端；非 nil 时写透落盘且启动恢复
 	mu          sync.RWMutex
 	logger      *slog.Logger
 }
@@ -41,6 +42,25 @@ func NewTaskManager() *TaskManagerImpl {
 		subscribers: make(map[string]map[chan *TaskEvent]struct{}),
 		logger:      slog.Default(),
 	}
+}
+
+// NewTaskManagerWithStore 创建带持久化恢复能力的任务管理器。
+// 启动时自动从 store.LoadAll 恢复历史任务，后续 Create/Update/AddArtifact 同步写透落盘。
+func NewTaskManagerWithStore(store TaskStore) (*TaskManagerImpl, error) {
+	tm := NewTaskManager()
+	tm.store = store
+	if store != nil {
+		loaded, err := store.LoadAll()
+		if err != nil {
+			return nil, fmt.Errorf("load persisted a2a tasks: %w", err)
+		}
+		for _, task := range loaded {
+			if task != nil && task.ID != "" {
+				tm.tasks[task.ID] = deepCopyTask(task)
+			}
+		}
+	}
+	return tm, nil
 }
 
 func (tm *TaskManagerImpl) Create(task *Task) (*Task, error) {
@@ -56,6 +76,11 @@ func (tm *TaskManagerImpl) Create(task *Task) (*Task, error) {
 	task.UpdatedAt = now
 
 	stored := deepCopyTask(task)
+	if tm.store != nil {
+		if err := tm.store.Save(stored); err != nil {
+			return nil, fmt.Errorf("persist created task %s: %w", task.ID, err)
+		}
+	}
 	tm.tasks[task.ID] = stored
 	// 返回深拷贝：避免调用方持有的引用与内部存储实例共享，
 	// 与 Update/AddArtifact 等锁内写操作并发时构成数据竞争（-race 实测发现）。
@@ -86,10 +111,22 @@ func (tm *TaskManagerImpl) Update(taskID string, state TaskState, status *TaskSt
 		return fmt.Errorf("%w: %s -> %s", ErrTaskConflict, task.State, state)
 	}
 
+	prevState := task.State
+	prevUpdated := task.UpdatedAt
+	prevStatus := task.Status
+
 	task.State = state
 	task.UpdatedAt = time.Now()
 	if status != nil {
 		task.Status = status
+	}
+	if tm.store != nil {
+		if err := tm.store.Save(deepCopyTask(task)); err != nil {
+			task.State = prevState
+			task.UpdatedAt = prevUpdated
+			task.Status = prevStatus
+			return fmt.Errorf("persist updated task %s: %w", taskID, err)
+		}
 	}
 
 	tm.publishEventLocked(taskID, &TaskEvent{
@@ -111,8 +148,17 @@ func (tm *TaskManagerImpl) AddArtifact(taskID string, artifact Artifact) error {
 		return fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
 	}
 
+	prevArtifacts := task.Artifacts
+	prevUpdated := task.UpdatedAt
 	task.Artifacts = append(task.Artifacts, artifact)
 	task.UpdatedAt = time.Now()
+	if tm.store != nil {
+		if err := tm.store.Save(deepCopyTask(task)); err != nil {
+			task.Artifacts = prevArtifacts
+			task.UpdatedAt = prevUpdated
+			return fmt.Errorf("persist artifact for task %s: %w", taskID, err)
+		}
+	}
 
 	tm.publishEventLocked(taskID, &TaskEvent{
 		Type:      EventArtifact,

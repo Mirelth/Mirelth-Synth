@@ -215,6 +215,7 @@ func NewA2ACircuitBreakerInterceptor(cfg resilience.Config, logger *slog.Logger)
 func NewA2ACircuitBreakerInterceptorWithCB(cb *resilience.CircuitBreaker, logger *slog.Logger) *A2ACircuitBreakerInterceptor
 func NewA2ADataPart(data []byte) A2ADataPart
 func NewA2AFilePartFromURI(uri, mime string) A2AFilePart
+func NewA2AFileTaskStore(dir string) (*a2a.FileTaskStore, error)
 func NewA2AGRPCClient(target string, opts ...A2AGRPCClientOption) (*A2AGRPCClient, error)
 func NewA2AGRPCClientWithConn(conn *grpc.ClientConn, opts ...A2AGRPCClientOption) *A2AGRPCClient
 func NewA2AGRPCServer(service *A2AService, opts ...A2AGRPCServerOption) *A2AGRPCServer
@@ -225,6 +226,7 @@ func NewA2AMessageBridge() *A2AMessageBridge
 func NewA2ANoopAuthenticator() *A2ANoopAuthenticator
 func NewA2AService(card *A2AAgentCard, tm A2ATaskManager, opts ...A2AServiceOption) *A2AService
 func NewA2ATaskManager() *a2a.TaskManagerImpl
+func NewA2ATaskManagerWithStore(store A2ATaskStore) (*a2a.TaskManagerImpl, error)
 func NewA2ATextPart(text string) A2ATextPart
 func NewEmbeddingAdapter(provider llm.Provider, dimensions int) memory.EmbeddingProvider
 func NewEventBusAdapter(bus *events.Bus) agent.EventPublisher
@@ -278,6 +280,7 @@ type A2ADiscovery = a2a.Discovery
 type A2ADiscoveryEvent = a2a.DiscoveryEvent
 type A2ADiscoveryEventType = a2a.DiscoveryEventType
 type A2AFilePart = a2a.FilePart
+type A2AFileTaskStore = a2a.FileTaskStore
 type A2AGRPCAuthFunc = a2a.GRPCAuthFunc
 type A2AGRPCClient = a2a.A2AGRPCClient
 type A2AGRPCClientOption = a2a.GRPCClientOption
@@ -291,6 +294,7 @@ type A2AMessageBridge = a2a.MessageBridge
 type A2AMetadata = a2a.Metadata
 type A2AMetricsSnapshot = a2a.A2AMetricsSnapshot
 type A2ANoopAuthenticator = a2a.NoopAuthenticator
+type A2AOpenTaskStore = a2a.OpenTaskStore
 type A2APart = a2a.Part
 type A2APrincipal = a2a.Principal
 type A2AService = a2a.A2AService
@@ -302,6 +306,7 @@ type A2ATaskHandler = a2a.TaskHandler
 type A2ATaskManager = a2a.TaskManager
 type A2ATaskState = a2a.TaskState
 type A2ATaskStatus = a2a.TaskStatus
+type A2ATaskStore = a2a.TaskStore
 type A2ATextPart = a2a.TextPart
 type A2ATraceContext = a2a.TraceContext
 type ACL = security.ACL

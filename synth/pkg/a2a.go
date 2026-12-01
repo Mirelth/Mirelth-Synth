@@ -78,6 +78,25 @@ func NewA2ATaskManager() *a2a.TaskManagerImpl {
 	return a2a.NewTaskManager()
 }
 
+// A2ATaskStore 原生 A2A 任务持久化接口（v8.0 新增，支持进程重启恢复）
+type A2ATaskStore = a2a.TaskStore
+
+// A2AOpenTaskStore 开放 A2A 协议任务持久化接口（v8.0 新增，支持重启恢复与断点续跑）
+type A2AOpenTaskStore = a2a.OpenTaskStore
+
+// A2AFileTaskStore 基于本地原子 JSON 文件的 A2A 任务持久化实现（零外部依赖）
+type A2AFileTaskStore = a2a.FileTaskStore
+
+// NewA2AFileTaskStore 创建基于本地目录的 A2A 任务持久化存储
+func NewA2AFileTaskStore(dir string) (*a2a.FileTaskStore, error) {
+	return a2a.NewFileTaskStore(dir)
+}
+
+// NewA2ATaskManagerWithStore 创建带持久化恢复能力的 A2A 任务管理器
+func NewA2ATaskManagerWithStore(store A2ATaskStore) (*a2a.TaskManagerImpl, error) {
+	return a2a.NewTaskManagerWithStore(store)
+}
+
 // ============================================================================
 // 消息与 Artifact
 // ============================================================================
