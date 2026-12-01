@@ -16,12 +16,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
 )
+
+func synthBinaryName() string {
+	if runtime.GOOS == "windows" {
+		return "synth.exe"
+	}
+	return "synth"
+}
 
 // TestApStartFlow 测试 synth start 完整流程
 func TestApStartFlow(t *testing.T) {
@@ -36,7 +44,7 @@ func TestApStartFlow(t *testing.T) {
 	}
 
 	// 编译 synth 命令
-	apBin := filepath.Join(tmpDir, "synth")
+	apBin := filepath.Join(tmpDir, synthBinaryName())
 	buildCmd := exec.Command("go", "build", "-o", apBin, "./cmd/synth")
 	buildCmd.Dir = filepath.Join(origDir, "..", "..")
 	if output, err := buildCmd.CombinedOutput(); err != nil {
@@ -141,7 +149,7 @@ func TestApProfileCommand(t *testing.T) {
 	}
 
 	// 编译 synth 命令
-	apBin := filepath.Join(tmpDir, "synth")
+	apBin := filepath.Join(tmpDir, synthBinaryName())
 	buildCmd := exec.Command("go", "build", "-o", apBin, "./cmd/synth")
 	buildCmd.Dir = filepath.Join(origDir, "..", "..")
 	if output, err := buildCmd.CombinedOutput(); err != nil {
@@ -282,7 +290,7 @@ func TestProjectStructure(t *testing.T) {
 	}
 
 	// 编译 synth 命令
-	apBin := filepath.Join(tmpDir, "synth")
+	apBin := filepath.Join(tmpDir, synthBinaryName())
 	buildCmd := exec.Command("go", "build", "-o", apBin, "./cmd/synth")
 	buildCmd.Dir = filepath.Join(origDir, "..", "..")
 	if output, err := buildCmd.CombinedOutput(); err != nil {

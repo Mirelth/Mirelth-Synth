@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -66,6 +67,9 @@ func runRun(args []string) error {
 	}
 
 	binaryName := filepath.Base(dir) + "-agent"
+	if runtime.GOOS == "windows" {
+		binaryName += ".exe"
+	}
 
 	if watch {
 		infof("watch mode: auto-rebuild on file changes (Ctrl+C to exit)")

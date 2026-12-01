@@ -233,25 +233,38 @@ require %s %s
 		frameworkDir = real
 	}
 
-	// 相对路径：项目目录 → 框架模块 / pgvector 模块
-	// （真实仓库布局：pgvector 与框架模块互为兄弟目录，如 <repo>/synth 与 <repo>/pgvector）
+	// 相对路径：项目目录 → 框架模块 / pgvector 模块。
+	// 若跨盘符无法计算相对路径（如 Windows 上 projectDir 在 C: 而 SYNTH_ROOT 在 E:），
+	// 回退到绝对路径而非 ".."，避免 go.mod replace 指向不存在的父目录。
+	// 统一转换为正斜杠：go.mod 的 replace 路径跨平台规范采用 "/"。
 	frameRel, err := filepath.Rel(projectDir, frameworkDir)
 	if err != nil {
-		frameRel = ".."
+		frameRel = frameworkDir
 	}
-	pgvGoMod := filepath.Join(filepath.Dir(frameworkDir), "pgvector", "go.mod")
-	hasPgvector := false
-	if data, err := os.ReadFile(pgvGoMod); err == nil && strings.Contains(string(data), "module github.com/Mirelth/Mirelth-Synth/pgvector") {
-		hasPgvector = true
+	frameRel = filepath.ToSlash(frameRel)
+
+	// 探测 pgvector 本地子模块：优先 v7.5+ 仓库根子目录（<repo>/pgvector），
+	// 兼容旧布局/测试布局中的兄弟目录（<parent>/pgvector）。
+	pgvDir := ""
+	for _, cand := range []string{
+		filepath.Join(frameworkDir, "pgvector"),
+		filepath.Join(filepath.Dir(frameworkDir), "pgvector"),
+	} {
+		if data, rerr := os.ReadFile(filepath.Join(cand, "go.mod")); rerr == nil &&
+			strings.Contains(string(data), "module github.com/Mirelth/Mirelth-Synth/pgvector") {
+			pgvDir = cand
+			break
+		}
 	}
 
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("module %s\n\ngo 1.26\n\n", projectName))
-	if hasPgvector {
-		pgvRel, err := filepath.Rel(projectDir, filepath.Join(filepath.Dir(frameworkDir), "pgvector"))
+	if pgvDir != "" {
+		pgvRel, err := filepath.Rel(projectDir, pgvDir)
 		if err != nil || pgvRel == "" {
-			pgvRel = filepath.Join(frameRel, "..", "pgvector")
+			pgvRel = pgvDir
 		}
+		pgvRel = filepath.ToSlash(pgvRel)
 		sb.WriteString(fmt.Sprintf(`require (
 	%s %s
 	github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0
