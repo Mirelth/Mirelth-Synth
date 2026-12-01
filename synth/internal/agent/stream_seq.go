@@ -55,6 +55,21 @@ func (a *ReActAgent) StreamSeq(ctx context.Context, input Message) iter.Seq2[llm
 // （token / thought / tool_call / tool_result / complete），遇到 StreamEventError
 // 时通过第二返回值传递 error。调用方提前 break 会自动取消子上下文避免泄漏。
 func (a *ReActAgent) EventsSeq(ctx context.Context, input Message) iter.Seq2[StreamEvent, error] {
+	return agentEventsSeq(ctx, a, input)
+}
+
+// StreamSeq 委托给内部 ReActAgent，使 NewAgent 返回的 *CapabilityAgent 同样支持 Go 1.23+ range-over-func。
+func (c *CapabilityAgent) StreamSeq(ctx context.Context, input Message) iter.Seq2[llm.Chunk, error] {
+	return c.inner.StreamSeq(ctx, input)
+}
+
+// EventsSeq 委托给内部 ReActAgent，使 NewAgent 返回的 *CapabilityAgent 同样支持全事件流迭代器。
+func (c *CapabilityAgent) EventsSeq(ctx context.Context, input Message) iter.Seq2[StreamEvent, error] {
+	return c.inner.EventsSeq(ctx, input)
+}
+
+// agentEventsSeq 为任意实现 Agent 接口的对象提供统一的全事件流迭代器。
+func agentEventsSeq(ctx context.Context, a Agent, input Message) iter.Seq2[StreamEvent, error] {
 	return func(yield func(StreamEvent, error) bool) {
 		subCtx, cancel := context.WithCancel(ctx)
 		defer cancel()

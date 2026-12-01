@@ -30,10 +30,11 @@ type AGUIMessage = agent.AGUIMessage
 // AGUIRequest 表示发往 AG-UI 端点的标准 JSON 请求体。
 type AGUIRequest = agent.AGUIRequest
 
-// AGUIHandler 将 ReActAgent 暴露为标准 AG-UI SSE HTTP 处理器。
+// AGUIHandler 将任意 Agent（如 NewAgent 返回的 *CapabilityAgent 或 *ReActAgent）
+// 暴露为标准 AG-UI SSE HTTP 处理器。
 type AGUIHandler = agent.AGUIHandler
 
 // NewAGUIHandler 创建标准 AG-UI SSE HTTP 处理器。
-func NewAGUIHandler(a *ReActAgent) *AGUIHandler {
+func NewAGUIHandler(a Agent) *AGUIHandler {
 	return agent.NewAGUIHandler(a)
 }

@@ -238,7 +238,7 @@ func NewA2AService(card *A2AAgentCard, tm A2ATaskManager, opts ...A2AServiceOpti
 func NewA2ATaskManager() *a2a.TaskManagerImpl
 func NewA2ATaskManagerWithStore(store A2ATaskStore) (*a2a.TaskManagerImpl, error)
 func NewA2ATextPart(text string) A2ATextPart
-func NewAGUIHandler(a *ReActAgent) *AGUIHandler
+func NewAGUIHandler(a Agent) *AGUIHandler
 func NewEmbeddingAdapter(provider llm.Provider, dimensions int) memory.EmbeddingProvider
 func NewEventBusAdapter(bus *events.Bus) agent.EventPublisher
 func NewKnowledgeSearcherAdapter(store *memory.RAGStore) builtin.KnowledgeSearcher

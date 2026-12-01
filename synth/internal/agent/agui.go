@@ -60,14 +60,15 @@ type AGUIRequest struct {
 
 const aguiMaxRequestBodyBytes = 1 << 20 // 1MB 上限防 OOM
 
-// AGUIHandler 将 ReActAgent 暴露为标准 AG-UI SSE HTTP 端点（纯标准库实现）。
+// AGUIHandler 将任意实现 Agent 接口的智能体（如 *ReActAgent、*CapabilityAgent）
+// 暴露为标准 AG-UI SSE HTTP 端点（纯标准库实现）。
 type AGUIHandler struct {
-	agent   *ReActAgent
+	agent   Agent
 	seqSeed atomic.Int64
 }
 
 // NewAGUIHandler 创建 AG-UI SSE HTTP 处理器。
-func NewAGUIHandler(a *ReActAgent) *AGUIHandler {
+func NewAGUIHandler(a Agent) *AGUIHandler {
 	return &AGUIHandler{agent: a}
 }
 
@@ -163,7 +164,7 @@ func (h *AGUIHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	for ev, iterErr := range h.agent.EventsSeq(r.Context(), UserMessage(userContent)) {
+	for ev, iterErr := range agentEventsSeq(r.Context(), h.agent, UserMessage(userContent)) {
 		if iterErr != nil {
 			closeTextIfOpen()
 			writeAGUISSEEvent(w, flusher, AGUIEvent{

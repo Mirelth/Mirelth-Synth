@@ -2035,14 +2035,14 @@
         {
           "name": "AGUIHandler",
           "kind": "alias",
-          "doc": "AGUIHandler 将 ReActAgent 暴露为标准 AG-UI SSE HTTP 处理器。"
+          "doc": "AGUIHandler 将任意 Agent（如 NewAgent 返回的 *CapabilityAgent 或 *ReActAgent）"
         }
       ],
       "functions": [
         {
           "name": "NewAGUIHandler",
           "params": [
-            "a *ReActAgent"
+            "a Agent"
           ],
           "returns": [
             "*AGUIHandler"
