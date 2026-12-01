@@ -1,4 +1,4 @@
-﻿# Cookbook: 代码审查 Agent
+# Cookbook: 代码审查 Agent
 
 用 Synth 构建一个能读取代码、运行检查并给出审查意见的 Agent。
 
@@ -28,7 +28,7 @@ import (
 	"log"
 	"os"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func main() {

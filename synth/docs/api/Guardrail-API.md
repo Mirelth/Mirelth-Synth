@@ -1,4 +1,4 @@
-﻿# Guardrail API
+# Guardrail API
 
 Guardrail 提供输入/输出护栏引擎，在 Agent 处理前后执行安全规则检查。
 
@@ -33,7 +33,7 @@ const (
 ## 使用方式
 
 ```go
-import synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+import synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 
 engine := synth.NewGuardrailEngine()
 engine.AddRule(synth.NewPromptInjectionRule(synth.PromptInjectionConfig{})) // Prompt 注入检测

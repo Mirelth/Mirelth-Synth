@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-12-02
+
+> 大版本升级与公共面瘦身：SIV 模块路径 `/v7` → `/v8`，移出 13 个零采用外围导出文件与已证伪 `EnhancedPlanner`，正式保留并强化本地签名 WASM 沙箱与 OTel 公共面，新增 A2A 持久化断点恢复、`iter.Seq2` 全事件流与标准 AG-UI SSE 协议适配层及单二进制安全巡检标杆应用 `secops-audit`。
+> 版本真值：`pkg/agent.go` `const Version` = 8.0.0；完整变更清单见 [`synth/docs/CHANGELOG-v8.0.md`](../synth/docs/CHANGELOG-v8.0.md)。
+
+### Changed — 破坏性变更（breaking）
+
+- **SIV 模块路径升级**：Go 主模块路径由 `github.com/Mirelth/Mirelth-Synth/v7` 升级为 `github.com/Mirelth/Mirelth-Synth/v8`（可用 `synth migrate` 一键改写）。
+- **`pkg/` 公共面瘦身（共移除 360 个导出符号）**：移出 13 个零外部采用的周边导出文件（`autonomy`/`chaos`/`debugger`/`governance`/`intelligence`/`marketplace`/`realtime`/`reflection`/`skills`/`soak`/`strategy`/`supervisor`/`tool_learning`，底层 `internal/*` 与 CLI 完整保留），删除已证伪的 `EnhancedPlanner` 族 3 个符号，归档 6 个外围示例；正式保留 `pkg/wasm.go` 与 `pkg/otel.go` 并新增防复辟回归守卫 `pkg/v8_cut_scope_test.go`。
+- **Go 最低版本约束**：`go.mod` / `go.work` 最低工具链要求由补丁级 `1.26.10` 放宽至 `1.26.0`（官方发布二进制与生产镜像仍固定使用已修补 CVE 的 `go1.26.10`）。
+
+### Added
+
+- **A2A 双协议面持久化与重启断点恢复**：新增纯标准库原子写盘存储 `A2AFileTaskStore`、`NewA2ATaskManagerWithStore` 与 `OpenInteropServer.WithTaskStore` / `ResumePendingTasks()`。
+- **现代 Go DX 与标准 AG-UI SSE 协议**：新增全事件流迭代器 `EventsSeq(ctx, msg) iter.Seq2[StreamEvent, error]`（`ReActAgent` 与 `CapabilityAgent` 均支持）与纯标准库 `synth.NewAGUIHandler(agent)` SSE HTTP 处理器。
+- **单二进制安全巡检标杆应用 `secops-audit`**：位于 `synth/ecosystem/examples/secops-audit/`，100% 仅依赖 `synth/pkg` 与标准库（零 CGO），演示目录禁锢只读扫描、Ed25519 公钥钉扎 + `wazero` WASM 沙箱插件、CI 高危门禁与 `--serve-agui` 模式。
+
+### Fixed
+
+- 修复 Windows 路径禁锢绕过、反斜杠分词漏洞、eval 沙箱绝对路径漏判、MCP Stdio 写超时死锁与子进程环境变量大小写过滤失效、A2A SSE 订阅竞态、Windows 下 `synth run`/`synth start` 可执行后缀与跨盘符 `replace` 问题，并将宿主边界断言 A2/A3 改为纯 Go 跨平台实现。
+
 ## [7.9.1] - 2026-11-08
 
 > 改名发布：AgentPrimordia → Synth。破坏性变更集中在「路径与命名」，框架能力与行为契约未变。

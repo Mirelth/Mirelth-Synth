@@ -1,4 +1,4 @@
-﻿# 快速入门指南
+# 快速入门指南
 
 欢迎来到 Synth！本指南将在 5 分钟内带你从零到运行第一个 AI Agent。
 
@@ -42,8 +42,8 @@ import (
     "fmt"
     "log"
 
-    synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
-    "github.com/Mirelth/Mirelth-Synth/v7/synth/testutil"
+    synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+    "github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
 )
 
 func main() {
@@ -84,7 +84,7 @@ go run ./ecosystem/examples/basic/
 ### OpenAI (GPT-4o)
 
 ```go
-import synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+import synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 
 provider := synth.NewOpenAIProvider(synth.Config{
     APIKey: os.Getenv("OPENAI_API_KEY"),

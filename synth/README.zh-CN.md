@@ -230,7 +230,7 @@ make run-multi          # 多 Agent 并发
 make run-production     # RAG + 弹性调用 + 事件系统
 
 go run ./ecosystem/examples/a2a-interop/       # v3.5 跨生态委托
-go run ./ecosystem/examples/skill-evolution/   # v3.4 习得→复用
+go run ./ecosystem/examples/secops-audit --dir . # 单二进制安全巡检（只读禁锢 + 签名 WASM 沙箱 + AG-UI）
 go run ./ecosystem/examples/resilient-provider/# 重试 / 降级 / 熔断
 ```
 

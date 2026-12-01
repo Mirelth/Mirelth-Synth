@@ -1,4 +1,4 @@
-﻿# RAG（检索增强生成）
+# RAG（检索增强生成）
 
 Synth 的 Memory 模块内置向量检索能力，为 Agent 提供 RAG 支持。
 
@@ -19,7 +19,7 @@ RAG 能力由 `internal/memory` 包中的向量存储层实现：
 ## 使用示例
 
 ```go
-import synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+import synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 
 // 创建带向量检索的记忆存储
 store := synth.NewSQLiteStore("memory.db")

@@ -1,4 +1,4 @@
-﻿# Agent API
+# Agent API
 
 Agent 是框架的核心抽象，所有编排模式和 Pool 均面向此接口编程。
 
@@ -18,7 +18,7 @@ type Agent interface {
 ## 构造 Agent
 
 ```go
-import synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+import synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 
 agent, err := synth.NewAgent("my-agent", "You are a helpful assistant.", provider,
     synth.WithMaxTurns(20),

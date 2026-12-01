@@ -1,4 +1,4 @@
-﻿# Cookbook: 客服机器人
+# Cookbook: 客服机器人
 
 用 Synth 构建一个具备知识库检索、对话记忆和人机协作的客服机器人。
 
@@ -28,7 +28,7 @@ import (
 	"log"
 	"os"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func main() {
