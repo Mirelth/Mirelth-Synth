@@ -934,7 +934,7 @@
         {
           "name": "PromptTemplate",
           "kind": "alias",
-          "doc": "PromptTemplate 支持 {{.Variable}} 格式的系统提示词模板，可自动注入 Agent 名称、权限规则等\ufffd\ufffd..."
+          "doc": "PromptTemplate 支持 {{.Variable}} 格式的系统提示词模板，可自动注入 Agent 名称、权限规则等变量"
         },
         {
           "name": "AgentStatus",
@@ -1049,7 +1049,7 @@
         {
           "name": "BusMessageType",
           "kind": "alias",
-          "doc": "BusMessageType 是统一消息类型，覆盖任务请求/结果、查询/响应、交接、广播、状态更新、\ufffd..."
+          "doc": "BusMessageType 是统一消息类型，覆盖任务请求/结果、查询/响应、交接、广播、状态更新、通知"
         },
         {
           "name": "BusMessageHandler",
@@ -1393,7 +1393,7 @@
         {
           "name": "Lifecycle",
           "kind": "alias",
-          "doc": "Lifecycle 管理 Agent 的生命周期状态转换（idle / running / paused / stopped / completed / failed / cancell..."
+          "doc": "Lifecycle 管理 Agent 的生命周期状态转换（idle / running / paused / stopped / completed / failed / cancelled）"
         },
         {
           "name": "ContextWindowStrategy",
@@ -5267,37 +5267,37 @@
         {
           "name": "Tracer",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "TracerDebug",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "NoopTracer",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "OTLPConfig",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "OTLPExporter",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "TelemetryConfig",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "TelemetryProvider",
           "kind": "alias",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         }
       ],
       "functions": [
@@ -5326,15 +5326,15 @@
       "variables": [
         {
           "name": "NewNoopTracer",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "NewOTLPExporter",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         },
         {
           "name": "NewTelemetryProvider",
-          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 ..."
+          "doc": "Deprecated: 无外部采用证据的周边能力（OTel 遥测 re-export），v8.0 收敛 pkg 核心承诺面。v8.0 将从 pkg 公共面移除（实现保留在 internal/，CLI 不受影响）。[v8.0-cut]"
         }
       ]
     },
@@ -6049,7 +6049,7 @@
         {
           "name": "PermissionRole",
           "kind": "alias",
-          "doc": "PermissionRole 是 Agent 在 PermissionManager 中的角色（别名为 security.Role，避免与 pkg/agent.Role 重\ufffd..."
+          "doc": "PermissionRole 是 Agent 在 PermissionManager 中的角色（别名为 security.Role，避免与 pkg/agent.Role 重名）"
         },
         {
           "name": "PermissionScope",

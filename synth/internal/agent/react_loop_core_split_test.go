@@ -521,7 +521,12 @@ func TestResolveToolDefinitions(t *testing.T) {
 // TestInvokeLLM_Sync 非流式路径：成功返回思考与耗时；错误路径 llmSpan 仍闭合。
 func TestInvokeLLM_Sync(t *testing.T) {
 	t.Run("成功", func(t *testing.T) {
-		a := newSplitAgent(t)
+		// 注入极短延迟，避免 Windows 低精度时钟下内存 MockLLM 返回 latency == 0 导致偶发失败
+		a := newReActAgent(ReActConfig{
+			Name:     "split-test",
+			Model:    llm.NewMockLLM(t).WithResponse("hello").WithDelay(5 * time.Millisecond),
+			MaxTurns: 3,
+		})
 		tr := &recordingTracer{}
 		thought, latency, err := a.invokeLLM(context.Background(), loopConfig{},
 			nil, nil, tr, &NoopSpan{}, 0)

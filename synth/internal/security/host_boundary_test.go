@@ -7,10 +7,12 @@
 package security
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,16 +184,16 @@ func hasWhitelistPrefix(importPath string) bool {
 func TestA2_NoDynamicPluginLoading(t *testing.T) {
 	root := findRepoRoot(t)
 
-	// ① 源码枚举（全部 .go，排除 vendor/ 检索噪声——本仓无 vendor）
-	cmd := exec.Command("grep", "-rl", "plugin.Open", "--include=*.go", root)
-	out, err := cmd.Output()
-	if err == nil && len(bytes.TrimSpace(out)) > 0 {
-		for _, f := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			if strings.Contains(f, "_test.go") && strings.Contains(f, "host_boundary_test") {
-				continue // 本测试文件自身的字符串字面量
-			}
-			t.Errorf("A2 违例：源码出现 plugin.Open: %s", f)
+	// ① 源码枚举（全部 Go 模块目录的 .go 文件，使用纯 Go fail-closed 扫描，不依赖外部 grep）
+	targets := make([]string, 0, len(grepScanRoots))
+	for _, d := range grepScanRoots {
+		targets = append(targets, filepath.Join(root, d))
+	}
+	for _, line := range grepRepo(t, root, "plugin.Open", targets...) {
+		if strings.Contains(line, "_test.go") && strings.Contains(line, "host_boundary_test") {
+			continue // 本测试文件自身的字符串字面量
 		}
+		t.Errorf("A2 违例：源码出现 plugin.Open: %s", line)
 	}
 
 	// ② 构建产物符号扫描：CGO 关闭构建主 CLI，符号表不得含 plugin.Open
@@ -239,29 +241,97 @@ func TestA3_CodeExecutionDefaultOff(t *testing.T) {
 // synth/ 下，已被前者覆盖，不重复列入以免同一文件被重复报告。
 var grepScanRoots = []string{"synth", "gateway", "pgvector", "wasm"}
 
-// grepRepo 在仓库内执行 grep，返回匹配行。
+// scanGoFiles 纯 Go 实现的静态源码扫描器：遍历 targets 下全部 .go 文件，
+// 返回包含 pattern 的 "相对路径:行号:行内容" 切片。
 //
-// fail-closed：退出码 1（无匹配）返回空切片；其余失败（grep 缺失、路径不可读、
-// 退出码 ≥2）一律 t.Fatalf。静态断言绝不允许把"扫描失败"静默当作"无违例"——
-// 那是断言失效最常见的形态：看起来一直是绿的。
+// fail-closed：任一目标路径缺失、目录遍历报错或文件读取报错都返回 error，
+// 不依赖外部 Unix grep，彻底消除原生 Windows 缺失 grep 导致的失败或静默假绿。
+func scanGoFiles(root, pattern string, targets ...string) ([]string, error) {
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("静态扫描目标不能为空")
+	}
+	var matches []string
+	for _, target := range targets {
+		if _, err := os.Stat(target); err != nil {
+			return nil, fmt.Errorf("扫描目标不可访问 %s: %w", target, err)
+		}
+		err := filepath.WalkDir(target, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				switch d.Name() {
+				case ".git", "node_modules", "vendor", "dist", ".cache":
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if filepath.Ext(d.Name()) != ".go" {
+				return nil
+			}
+			f, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+
+			rel, relErr := filepath.Rel(root, path)
+			if relErr != nil {
+				rel = path
+			}
+			rel = filepath.ToSlash(rel)
+
+			scanner := bufio.NewScanner(f)
+			// 放宽单行缓冲至 2MB，避免生成文件（如 pb.go）超长行触发 bufio.ErrTooLong
+			scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
+			lineNum := 0
+			for scanner.Scan() {
+				lineNum++
+				text := scanner.Text()
+				if strings.Contains(text, pattern) {
+					matches = append(matches, fmt.Sprintf("%s:%d:%s", rel, lineNum, text))
+				}
+			}
+			return scanner.Err()
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return matches, nil
+}
+
+// grepRepo 在仓库内执行纯 Go 静态源码扫描，返回匹配行。
+//
+// fail-closed：任何目录缺失、遍历失败或读取失败一律 t.Fatalf，绝不把扫描失败静默当作无违例。
 func grepRepo(t *testing.T, root, pattern string, targets ...string) []string {
 	t.Helper()
-	args := append([]string{"-rn", pattern, "--include=*.go"}, targets...)
-	cmd := exec.Command("grep", args...)
-	cmd.Dir = root
-	out, err := cmd.Output()
+	matches, err := scanGoFiles(root, pattern, targets...)
 	if err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) && ee.ExitCode() == 1 {
-			return nil // 无匹配
-		}
-		t.Fatalf("静态扫描失败（fail-closed，不得当作无违例）: grep %q: %v", pattern, err)
+		t.Fatalf("静态扫描失败（fail-closed，不得当作无违例）: scan %q: %v", pattern, err)
 	}
-	trimmed := strings.TrimSpace(string(out))
-	if trimmed == "" {
-		return nil
+	return matches
+}
+
+// TestScanGoFiles_FailClosedAndAccurate 验证纯 Go 静态扫描器本身：
+// ① 目录不存在必报错（fail-closed）；② 能准确检出 .go 文件中的匹配行。
+func TestScanGoFiles_FailClosedAndAccurate(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := scanGoFiles(dir, "Setenv", filepath.Join(dir, "does-not-exist")); err == nil {
+		t.Fatal("目标目录缺失时 scanGoFiles 必须返回错误（fail-closed）")
 	}
-	return strings.Split(trimmed, "\n")
+	sample := filepath.Join(dir, "sample.go")
+	content := "package p\nfunc f() { os.Setenv(\"X\", \"1\") }\n"
+	if err := os.WriteFile(sample, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := scanGoFiles(dir, "Setenv", dir)
+	if err != nil {
+		t.Fatalf("scanGoFiles 意外失败: %v", err)
+	}
+	if len(hits) != 1 || !strings.Contains(hits[0], "sample.go:2:") {
+		t.Fatalf("期望命中 sample.go:2，实际: %v", hits)
+	}
 }
 
 // TestA3_ConfigSurfaceCannotEnable 开关不可被 agent 可写配置面触达：

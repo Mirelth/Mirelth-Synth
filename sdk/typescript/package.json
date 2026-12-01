@@ -108,14 +108,14 @@
       "default": "./dist/react/index.js"
     },
     ".": {
+      "types": "./dist/index.d.ts",
       "browser": {
         "types": "./dist/index.d.ts",
         "import": "./dist/browser/index.js"
       },
+      "import": "./dist/index.js",
       "require": "./dist/index.cjs",
-      "default": "./dist/index.js",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "optionalDependencies": {

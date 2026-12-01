@@ -22,6 +22,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/tools"
@@ -219,13 +220,15 @@ func TestRegisteringCreator_VerifiedArtifactRegistered(t *testing.T) {
 		t.Errorf("工具描述 = %q", tool.Description())
 	}
 
-	// 文件以 0644（数据文件）落盘——绝不带可执行位
+	// 文件以 0644（数据文件）落盘——绝不带可执行位。
+	// Windows 文件权限模型无 POSIX group/other 掩码，os.Stat 对可写普通文件固定报告 0666，
+	// 但同样满足无可执行位（&0111 == 0）；POSIX 下精确校验 0644。
 	scriptPath := filepath.Join(dir, ".intel-tools", "hello_tool")
 	info, err := os.Stat(scriptPath)
 	if err != nil {
 		t.Fatalf("工件文件应存在: %v", err)
 	}
-	if info.Mode().Perm() != os.FileMode(0644) {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != os.FileMode(0644) {
 		t.Errorf("工件权限 = %o，期望 0644（无可执行位）", info.Mode().Perm())
 	}
 	if info.Mode().Perm()&0111 != 0 {

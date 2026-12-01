@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"math/big"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,7 +37,7 @@ func TestWriteTrustFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := []byte("github.com/Mirelth/Mirelth-Synth/v7/synth/lifecycle-trust-fixture/v1")
+	payload := []byte("synth/lifecycle-trust-fixture/v1")
 	digest := sha256.Sum256(payload)
 	sig, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
 	if err != nil {
@@ -67,4 +68,41 @@ func TestWriteTrustFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log("信任链夹具已写出")
+}
+
+// TestTrustFixtureConsistency 校验已提交的跨语言权威夹具自身摘要与 ECDSA 签名一致，
+// 防止后续改名或手工编辑 payload 后未重新签发导致 Go/TS 双线静默失步。
+func TestTrustFixtureConsistency(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "trust_fixture.json"))
+	if err != nil {
+		t.Fatalf("读取 trust_fixture.json 失败: %v", err)
+	}
+	var fx trustFixture
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		t.Fatalf("解析 trust_fixture.json 失败: %v", err)
+	}
+	digest := sha256.Sum256([]byte(fx.Payload))
+	gotHex := hex.EncodeToString(digest[:])
+	if gotHex != fx.PayloadSHA256 {
+		t.Fatalf("payload_sha256 不一致: got %s, fixture %s (payload=%q)", gotHex, fx.PayloadSHA256, fx.Payload)
+	}
+	sig, err := base64.StdEncoding.DecodeString(fx.SignatureDERB64)
+	if err != nil {
+		t.Fatalf("解码 signature_der_b64 失败: %v", err)
+	}
+	pubRaw, err := base64.StdEncoding.DecodeString(fx.PubUncompressedB64)
+	if err != nil {
+		t.Fatalf("解码 pub_uncompressed_b64 失败: %v", err)
+	}
+	if len(pubRaw) != 65 || pubRaw[0] != 0x04 {
+		t.Fatalf("非压缩公钥格式无效: len=%d", len(pubRaw))
+	}
+	pub := &ecdsa.PublicKey{
+		Curve: elliptic.P256(),
+		X:     new(big.Int).SetBytes(pubRaw[1:33]),
+		Y:     new(big.Int).SetBytes(pubRaw[33:65]),
+	}
+	if !ecdsa.VerifyASN1(pub, digest[:], sig) {
+		t.Fatalf("trust_fixture.json ECDSA 签名验证失败")
+	}
 }
