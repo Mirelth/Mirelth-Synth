@@ -19,6 +19,16 @@
 #   var  <Name> = <value>               导出变量
 #   const <Name> = <value>              导出常量
 
+const AGUIEventRunError = agent.AGUIEventRunError
+const AGUIEventRunFinished = agent.AGUIEventRunFinished
+const AGUIEventRunStarted = agent.AGUIEventRunStarted
+const AGUIEventTextMessageContent = agent.AGUIEventTextMessageContent
+const AGUIEventTextMessageEnd = agent.AGUIEventTextMessageEnd
+const AGUIEventTextMessageStart = agent.AGUIEventTextMessageStart
+const AGUIEventToolCallArgs = agent.AGUIEventToolCallArgs
+const AGUIEventToolCallEnd = agent.AGUIEventToolCallEnd
+const AGUIEventToolCallResult = agent.AGUIEventToolCallResult
+const AGUIEventToolCallStart = agent.AGUIEventToolCallStart
 const AccessAll = security.AccessAll
 const AccessExecute = security.AccessExecute
 const AccessNone = security.AccessNone
@@ -228,6 +238,7 @@ func NewA2AService(card *A2AAgentCard, tm A2ATaskManager, opts ...A2AServiceOpti
 func NewA2ATaskManager() *a2a.TaskManagerImpl
 func NewA2ATaskManagerWithStore(store A2ATaskStore) (*a2a.TaskManagerImpl, error)
 func NewA2ATextPart(text string) A2ATextPart
+func NewAGUIHandler(a *ReActAgent) *AGUIHandler
 func NewEmbeddingAdapter(provider llm.Provider, dimensions int) memory.EmbeddingProvider
 func NewEventBusAdapter(bus *events.Bus) agent.EventPublisher
 func NewKnowledgeSearcherAdapter(store *memory.RAGStore) builtin.KnowledgeSearcher
@@ -311,6 +322,11 @@ type A2ATextPart = a2a.TextPart
 type A2ATraceContext = a2a.TraceContext
 type ACL = security.ACL
 type ACLRule = security.ACLRule
+type AGUIEvent = agent.AGUIEvent
+type AGUIEventType = agent.AGUIEventType
+type AGUIHandler = agent.AGUIHandler
+type AGUIMessage = agent.AGUIMessage
+type AGUIRequest = agent.AGUIRequest
 type API = builtin.API
 type APIError = llm.APIError
 type AccessLevel = security.AccessLevel

@@ -2008,6 +2008,92 @@
       ]
     },
     {
+      "name": "agui",
+      "file": "pkg/agui.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "AGUIEventType",
+          "kind": "alias",
+          "doc": "AGUIEventType 标识标准 AG-UI 协议事件类型。"
+        },
+        {
+          "name": "AGUIEvent",
+          "kind": "alias",
+          "doc": "AGUIEvent 表示一条标准 AG-UI SSE 事件帧。"
+        },
+        {
+          "name": "AGUIMessage",
+          "kind": "alias",
+          "doc": "AGUIMessage 表示 AG-UI 请求体中的对话消息。"
+        },
+        {
+          "name": "AGUIRequest",
+          "kind": "alias",
+          "doc": "AGUIRequest 表示发往 AG-UI 端点的标准 JSON 请求体。"
+        },
+        {
+          "name": "AGUIHandler",
+          "kind": "alias",
+          "doc": "AGUIHandler 将 ReActAgent 暴露为标准 AG-UI SSE HTTP 处理器。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewAGUIHandler",
+          "params": [
+            "a *ReActAgent"
+          ],
+          "returns": [
+            "*AGUIHandler"
+          ],
+          "doc": "NewAGUIHandler 创建标准 AG-UI SSE HTTP 处理器。"
+        }
+      ],
+      "constants": [
+        {
+          "name": "AGUIEventRunStarted",
+          "value": "agent.AGUIEventRunStarted"
+        },
+        {
+          "name": "AGUIEventRunFinished",
+          "value": "agent.AGUIEventRunFinished"
+        },
+        {
+          "name": "AGUIEventRunError",
+          "value": "agent.AGUIEventRunError"
+        },
+        {
+          "name": "AGUIEventTextMessageStart",
+          "value": "agent.AGUIEventTextMessageStart"
+        },
+        {
+          "name": "AGUIEventTextMessageContent",
+          "value": "agent.AGUIEventTextMessageContent"
+        },
+        {
+          "name": "AGUIEventTextMessageEnd",
+          "value": "agent.AGUIEventTextMessageEnd"
+        },
+        {
+          "name": "AGUIEventToolCallStart",
+          "value": "agent.AGUIEventToolCallStart"
+        },
+        {
+          "name": "AGUIEventToolCallArgs",
+          "value": "agent.AGUIEventToolCallArgs"
+        },
+        {
+          "name": "AGUIEventToolCallEnd",
+          "value": "agent.AGUIEventToolCallEnd"
+        },
+        {
+          "name": "AGUIEventToolCallResult",
+          "value": "agent.AGUIEventToolCallResult"
+        }
+      ]
+    },
+    {
       "name": "cluster",
       "file": "pkg/cluster.go",
       "stability": "Stable",

@@ -10,7 +10,7 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 )
 
-// StreamSeq 返回流式输出迭代器（Go 1.23+ 风格）。
+// StreamSeq 返回流式文本块迭代器（Go 1.23+ range-over-func 风格）。
 //
 // 用法:
 //
@@ -19,14 +19,14 @@ import (
 //	    fmt.Print(chunk.Content)
 //	}
 //
-// 与 StreamRun（返回 <-chan StreamEvent）功能等价，
-// 但使用 Go 1.23 的 range-over-func 语法，
-// 错误处理更自然，无需手动检查 channel 关闭。
-//
-// 原有的 StreamRun 方法仍然保留，向后兼容。
+// 调用方提前 break 时会自动取消下游上下文并排空通道，避免 goroutine 泄漏。
+// 若需同时消费 tool_call / tool_result 等完整事件，请使用 EventsSeq。
 func (a *ReActAgent) StreamSeq(ctx context.Context, input Message) iter.Seq2[llm.Chunk, error] {
 	return func(yield func(llm.Chunk, error) bool) {
-		ch, err := a.StreamRun(ctx, input)
+		subCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		ch, err := a.StreamRun(subCtx, input)
 		if err != nil {
 			yield(llm.Chunk{}, err)
 			return
@@ -41,10 +41,38 @@ func (a *ReActAgent) StreamSeq(ctx context.Context, input Message) iter.Seq2[llm
 				return
 			case StreamEventToken, StreamEventThought:
 				if !yield(llm.Chunk{Content: event.Content}, nil) {
+					cancel()
 					return
 				}
 			}
-			// tool调用等事件不暴露给 Chunk 迭代器
+		}
+	}
+}
+
+// EventsSeq 返回全事件流迭代器（Go 1.23+ range-over-func 风格）。
+//
+// 与 StreamSeq 仅产出文本 Chunk 不同，EventsSeq 完整透传 ReAct 循环中的全部事件
+// （token / thought / tool_call / tool_result / complete），遇到 StreamEventError
+// 时通过第二返回值传递 error。调用方提前 break 会自动取消子上下文避免泄漏。
+func (a *ReActAgent) EventsSeq(ctx context.Context, input Message) iter.Seq2[StreamEvent, error] {
+	return func(yield func(StreamEvent, error) bool) {
+		subCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		ch, err := a.StreamRun(subCtx, input)
+		if err != nil {
+			yield(StreamEvent{}, err)
+			return
+		}
+		for event := range ch {
+			if event.Type == StreamEventError {
+				yield(event, errors.New(event.Content))
+				return
+			}
+			if !yield(event, nil) {
+				cancel()
+				return
+			}
 		}
 	}
 }

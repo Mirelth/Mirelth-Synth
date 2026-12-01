@@ -418,8 +418,8 @@ Apache-2.0 © Synth Contributors
   Update together with the code, then re-run: node scripts/doc-version-consistency.mjs
 
   [![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
-  [![Tests](https://img.shields.io/badge/tests-686%20files-green.svg)](synth/internal/)
-  Red → Green → Refactor，686 个测试文件
-  核心框架主模块（157 个包，1379 个 Go 文件）
+  [![Tests](https://img.shields.io/badge/tests-687%20files-green.svg)](synth/internal/)
+  Red → Green → Refactor，687 个测试文件
+  核心框架主模块（157 个包，1382 个 Go 文件）
   微内核（34 个子包）
 -->
