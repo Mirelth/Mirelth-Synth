@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -229,15 +230,26 @@ func TestAttack_ShellRelativePathTraversal(t *testing.T) {
 // 且 cmd.Dir 不设置，命令相对宿主进程 cwd 解析——等于没有 jail。
 // 修复后必须回退到 allowedWorkdirs[0] 执行。以 jail 内 marker 可读为判据
 // （若仍继承宿主 cwd，则读不到该文件）——该判据与进程 cwd 无关，确定可复现。
+// makeJailReadShell 返回能在当前平台执行"读取文件内容"的 Shell 实例与命令前缀。
+// POSIX（及 Git Bash 环境）直接用默认白名单里的 cat；原生 Windows PATH 中无 cat.exe，
+// 改用系统自带的 findstr.exe（独立二进制，不经 cmd /c）真实执行 jail 内读文件验证。
+func makeJailReadShell(root string) (*Shell, string) {
+	sh := NewShell().WithAllowedWorkdirs([]string{root})
+	if _, err := exec.LookPath("cat"); err == nil {
+		return sh, "cat "
+	}
+	return sh.WithWhitelist([]string{"findstr"}), "findstr . "
+}
+
 func TestAttack_ShellOmittedWorkdirFallsBackToJail(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "marker.txt"), []byte("INJAIL"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sh := NewShell().WithAllowedWorkdirs([]string{root})
+	sh, readPrefix := makeJailReadShell(root)
 	out := mustExecShell(t, sh, map[string]any{
 		"action":  "execute",
-		"command": "cat marker.txt",
+		"command": readPrefix + "marker.txt",
 	})
 	if !strings.Contains(out, "INJAIL") {
 		t.Fatalf("省略 workdir 时未回退到禁锢目录执行（应能读到 jail 内 marker.txt）: %s", out)
@@ -283,12 +295,13 @@ func TestShell_RelativePathInsideJailAllowed(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sub, "ok.txt"), []byte("INSIDE"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sh := NewShell().WithAllowedWorkdirs([]string{root})
-	for _, cmd := range []string{
-		"cat sub/ok.txt",
-		"cat ./sub/ok.txt",
-		"cat sub/../sub/ok.txt", // 含 .. 但回落 jail 内
+	sh, readPrefix := makeJailReadShell(root)
+	for _, relPath := range []string{
+		filepath.FromSlash("sub/ok.txt"),
+		filepath.FromSlash("./sub/ok.txt"),
+		filepath.FromSlash("sub/../sub/ok.txt"), // 含 .. 但回落 jail 内
 	} {
+		cmd := readPrefix + relPath
 		out := mustExecShell(t, sh, map[string]any{
 			"action":  "execute",
 			"command": cmd,

@@ -15,6 +15,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -129,15 +130,23 @@ func TestShell_Blacklist_AllowsSafeCommand(t *testing.T) {
 	defer func() { warnBlacklistRisk = orig }()
 	warnBlacklistRisk = func() {}
 
+	cmd := "echo hello"
+	want := "hello"
+	if _, err := exec.LookPath("echo"); err != nil {
+		// 原生 Windows 无独立 echo.exe（echo 属 cmd 内建命令），改用跨平台自带的 go version 验证
+		cmd = "go version"
+		want = "go version"
+	}
+
 	sh := NewShell().WithBlacklist()
 	result := execShellResult(t, sh, map[string]any{
 		"action":  "execute",
-		"command": "echo hello",
+		"command": cmd,
 	})
 	if result.IsError {
 		t.Errorf("safe command should pass in blacklist mode, got: %s", result.Content)
 	}
-	if !strings.Contains(result.Content, "hello") {
-		t.Errorf("expected 'hello' in output, got: %s", result.Content)
+	if !strings.Contains(result.Content, want) {
+		t.Errorf("expected %q in output, got: %s", want, result.Content)
 	}
 }

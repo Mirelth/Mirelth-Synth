@@ -407,9 +407,11 @@ func jsonValuesEqual(got, want any) bool {
 	return false
 }
 
-// safeJoin 把题面声明的相对路径拼进沙箱根，拒绝越界（绝对路径或 .. 逃逸）。
+// safeJoin 把题面声明的相对路径拼进沙箱根，拒绝越界（绝对路径、根相对路径或 .. 逃逸）。
 func safeJoin(root, rel string) (string, error) {
-	if filepath.IsAbs(rel) {
+	// 跨平台防御：在 Windows 上 filepath.IsAbs("/etc/passwd") 与 filepath.IsAbs(`\etc\passwd`)
+	// 均返回 false，必须额外拦截以 '/' / '\' 开头或携带盘符的路径，防止绕过沙箱校验。
+	if filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) || filepath.VolumeName(rel) != "" {
 		return "", fmt.Errorf("eval: 断言路径须为沙箱相对路径，拒绝越界 %q", rel)
 	}
 	cleanRoot := filepath.Clean(root)

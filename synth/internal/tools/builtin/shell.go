@@ -97,21 +97,32 @@ func isWithinAllowedWorkdirs(p string, allowed []string) bool {
 	return false
 }
 
+// isRootedOrAbsPath 判断路径是否为绝对路径或根相对路径。
+// 在 Windows 上，filepath.IsAbs(`\etc\passwd`) 与 filepath.IsAbs("/etc/passwd") 均返回 false，
+// 若将其当作相对路径直接 filepath.Join(base, p) 会折叠进 jail 内造成禁锢绕过。
+func isRootedOrAbsPath(p string) bool {
+	if p == "" {
+		return false
+	}
+	return filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || filepath.VolumeName(p) != ""
+}
+
 // pathValueNeedsJail 判断一个选项值是否可能被目标命令解释为路径。
 // 相对且不含 ".." 的值会以 workdir 为基准，仍在 jail 内，无需额外拦截；
-// 绝对路径、显式 ./ ../、以及含 .. 段的值必须走 jail 校验。
+// 绝对路径、根相对路径、显式 ./ ../、以及含 .. 段的值必须走 jail 校验。
 func pathValueNeedsJail(v string) bool {
 	if v == "" {
 		return false
 	}
-	if filepath.IsAbs(v) {
+	if isRootedOrAbsPath(v) {
 		return true
 	}
-	if v == "." || v == ".." || strings.HasPrefix(v, "."+string(filepath.Separator)) ||
-		strings.HasPrefix(v, ".."+string(filepath.Separator)) {
+	if v == "." || v == ".." ||
+		strings.HasPrefix(v, "./") || strings.HasPrefix(v, `.\`) ||
+		strings.HasPrefix(v, "../") || strings.HasPrefix(v, `..\`) {
 		return true
 	}
-	for _, part := range strings.Split(v, string(filepath.Separator)) {
+	for _, part := range strings.FieldsFunc(v, func(r rune) bool { return r == '/' || r == '\\' }) {
 		if part == ".." {
 			return true
 		}
@@ -168,10 +179,11 @@ func resolveWithinWorkdir(tok, workdir string, allowed []string) bool {
 	if base == "" {
 		base = allowed[0]
 	}
-	if !filepath.IsAbs(p) {
+	if !isRootedOrAbsPath(p) {
 		p = filepath.Join(base, p) // Join 内部 Clean，正确折叠 ".."
 	} else {
-		// Windows 盘符相对路径：锚定到 jail 参考盘符，消除解析歧义。
+		// Windows 盘符相对路径（如 `\etc\passwd` 或 `/etc/passwd`）：
+		// 锚定到 jail 参考盘符，消除禁锢校验与执行基准不一致的绕过风险。
 		p = anchorJailVolume(p, base)
 	}
 	return isWithinAllowedWorkdirs(p, allowed)
@@ -726,11 +738,23 @@ func tokenizeCommand(cmd string) ([]string, error) {
 		c := cmd[i]
 		switch {
 		case c == '\\' && !inSingleQuote:
-			if i+1 < len(cmd) {
-				current.WriteByte(cmd[i+1])
-				i++
+			// Windows 上反斜杠是合法路径分隔符（如 C:\Users\...\file.txt、..\secret.txt），
+			// 若按 POSIX 规则吞掉反斜杠，不仅破坏路径本身，还会把绝对/穿越路径压扁成普通文件名绕过 jail！
+			// 因此 Windows 下仅转义 \"，其余反斜杠作为路径字符原样保留。
+			if runtime.GOOS == "windows" {
+				if i+1 < len(cmd) && cmd[i+1] == '"' {
+					current.WriteByte('"')
+					i++
+				} else {
+					current.WriteByte(c)
+				}
 			} else {
-				return nil, fmt.Errorf("trailing backslash")
+				if i+1 < len(cmd) {
+					current.WriteByte(cmd[i+1])
+					i++
+				} else {
+					return nil, fmt.Errorf("trailing backslash")
+				}
 			}
 		case c == '\'' && !inDoubleQuote:
 			inSingleQuote = !inSingleQuote
