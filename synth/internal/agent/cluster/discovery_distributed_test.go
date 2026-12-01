@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent/discovery"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/discovery"
 )
 
 func TestMemKVStorePutGet(t *testing.T) {

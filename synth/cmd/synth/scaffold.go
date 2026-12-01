@@ -134,7 +134,7 @@ data/
 // 该占位未必已发布到代理，因此 init 的 standalone 分支会先移除它再执行
 // goGetFrameworkLatest（go get <module>@latest），使 require 落到当前发布版；
 // 用户若跳自动解析手动 tidy，tidy 也会以 @latest 补全缺失的 require（自愈）。
-const apRequirePlaceholder = "v7.0.0"
+const apRequirePlaceholder = "v8.0.0"
 
 // semverCoreRegexp 匹配 X.Y.Z 形式的语义化版本 core 段（允许 -prerelease/+build 后缀）。
 var semverCoreRegexp = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+`)
@@ -170,7 +170,7 @@ var goGetFrameworkLatest = func(dir string) error {
 
 // dropFrameworkRequire 从项目 go.mod 移除框架 require 行（go mod edit，纯本地无网络）。
 //
-// standalone 场景的占位版本可能尚未发布（dev 构建写 v7.0.0，而该 tag 未必已推代理），
+// standalone 场景的占位版本可能尚未发布（dev 构建写 v8.0.0，而该 tag 未必已推代理），
 // 带着不可解析的旧 require 执行 go get @latest 会直接失败；先移除再 get，require
 // 才能干净地落到 @latest。移除失败不致命（go get 成功时会覆写该行；失败时用户
 // 手动 go mod tidy 也会以 @latest 补全）。
@@ -184,7 +184,7 @@ func dropFrameworkRequire(dir string) {
 // frameworkModulePath 框架主模块路径（v7.5：go.mod 位于仓库根，SIV 要求
 // v2+ 模块路径带 /vN 后缀；代码包位于 synth/ 子目录，import 路径
 // 形如 <frameworkModulePath>/synth/pkg）。
-const frameworkModulePath = "github.com/Mirelth/Mirelth-Synth/v7"
+const frameworkModulePath = "github.com/Mirelth/Mirelth-Synth/v8"
 
 // buildGoMod 生成脚手架项目的 go.mod 内容。
 //
@@ -196,7 +196,7 @@ const frameworkModulePath = "github.com/Mirelth/Mirelth-Synth/v7"
 // 代理上已发布的 pgvector v0.0.0 解析，无需 replace）。
 //
 // 策略：
-//   - 从 projectDir 向上探测框架模块（go.mod 声明 module github.com/Mirelth/Mirelth-Synth/v7）：
+//   - 从 projectDir 向上探测框架模块（go.mod 声明 module github.com/Mirelth/Mirelth-Synth/v8）：
 //     找到 → 以相对路径 emit replace，并连带 pgvector 的 require+replace；
 //   - 未找到（standalone）→ 不 emit replace，require 取 frameworkRequireVersion()
 //     （Version 注入即当前发布版，dev 构建为占位），返回 standalone=true 供调用方
@@ -281,7 +281,7 @@ replace github.com/Mirelth/Mirelth-Synth/pgvector => %s
 
 // resolveFrameworkDir 解析框架源码目录：SYNTH_ROOT 显式指定优先，但必须
 // 含框架 go.mod（v7.5 布局：go.mod 位于仓库根，声明 module
-// github.com/Mirelth/Mirelth-Synth/v7）；无效（未设置/目录不存在/
+// github.com/Mirelth/Mirelth-Synth/v8）；无效（未设置/目录不存在/
 // 无 go.mod——如指向旧 synth/ 子目录的过期值）则回退向上探测。
 func resolveFrameworkDir(apRoot, fallbackStart string) string {
 	if apRoot != "" {
@@ -308,7 +308,7 @@ func hasFrameworkGoMod(dir string) bool {
 	return false
 }
 
-// findFrameworkRoot 从 start 向上探测框架模块根（go.mod 声明 module github.com/Mirelth/Mirelth-Synth/v7），
+// findFrameworkRoot 从 start 向上探测框架模块根（go.mod 声明 module github.com/Mirelth/Mirelth-Synth/v8），
 // 最多回溯 6 层；未找到返回空串。
 func findFrameworkRoot(start string) string {
 	dir := start
@@ -318,7 +318,7 @@ func findFrameworkRoot(start string) string {
 		if err == nil {
 			for _, line := range strings.Split(string(data), "\n") {
 				line = strings.TrimSpace(line)
-				if line == "module github.com/Mirelth/Mirelth-Synth/v7" {
+				if line == "module github.com/Mirelth/Mirelth-Synth/v8" {
 					return dir
 				}
 				if strings.HasPrefix(line, "module ") {
@@ -331,7 +331,7 @@ func findFrameworkRoot(start string) string {
 		if data, err := os.ReadFile(filepath.Join(apSubdir, "go.mod")); err == nil {
 			for _, line := range strings.Split(string(data), "\n") {
 				line = strings.TrimSpace(line)
-				if line == "module github.com/Mirelth/Mirelth-Synth/v7" {
+				if line == "module github.com/Mirelth/Mirelth-Synth/v8" {
 					return apSubdir
 				}
 			}
@@ -373,7 +373,7 @@ func hasLocalFrameworkReplace(dir string) bool {
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "replace github.com/Mirelth/Mirelth-Synth/v7 ") ||
+		if strings.HasPrefix(line, "replace github.com/Mirelth/Mirelth-Synth/v8 ") ||
 			strings.HasPrefix(line, "replace github.com/Mirelth/Mirelth-Synth/") {
 			return true
 		}

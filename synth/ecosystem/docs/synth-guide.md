@@ -55,7 +55,7 @@ synth -v
 synth --version
 ```
 
-输出：`Synth CLI v7.9.1`
+输出：`Synth CLI v8.0.0`
 
 ### 1.4 查看帮助
 

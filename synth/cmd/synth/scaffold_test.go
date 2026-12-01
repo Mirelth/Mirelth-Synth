@@ -114,7 +114,7 @@ func TestGenerate_ApYamlContent(t *testing.T) {
 // ===== v7.6：standalone go.mod 版本修复 + 提示文案修正（脚手架修复任务）=====
 //
 // 背景：standalone 场景（探测不到本地框架源码）生成的 go.mod 曾把框架 require
-// 写死为旧占位 v7.0.0，外部用户 go mod tidy 后锁死在旧版而非当前发布版；
+// 写死为旧占位 v8.0.0，外部用户 go mod tidy 后锁死在旧版而非当前发布版；
 // 且 init 的 replace 提示文案漏写 /v7（用户照抄后 tidy 报 unknown module）。
 // 本组测试锁定修复行为：Version 注入优先、dev 回退占位、init 自动 go get @latest、
 // 提示文案带 /v7；网络部分经 goGetFrameworkLatest 注入替身，测试不触网。
@@ -125,9 +125,9 @@ func TestFrameworkRequireVersion_Injected(t *testing.T) {
 	orig := Version
 	defer func() { Version = orig }()
 	cases := map[string]string{
-		"7.5.1":     "v7.5.1",
-		"v7.5.1":    "v7.5.1",
-		"7.6.0-rc1": "v7.6.0-rc1",
+		"8.0.1":     "v8.0.1",
+		"v8.0.1":    "v8.0.1",
+		"8.1.0-rc1": "v8.1.0-rc1",
 	}
 	for in, want := range cases {
 		Version = in
@@ -158,7 +158,7 @@ func TestBuildGoMod_StandalonePlaceholder(t *testing.T) {
 	if !standalone {
 		t.Fatal("空目录应判定为 standalone")
 	}
-	want := "github.com/Mirelth/Mirelth-Synth/v7 " + frameworkRequireVersion()
+	want := "github.com/Mirelth/Mirelth-Synth/v8 " + frameworkRequireVersion()
 	if !strings.Contains(content, want) {
 		t.Errorf("standalone go.mod 应包含 require %s:\n%s", want, content)
 	}
@@ -168,18 +168,18 @@ func TestBuildGoMod_StandalonePlaceholder(t *testing.T) {
 }
 
 // TestBuildGoMod_StandaloneInjectedVersion Version 注入时，standalone require
-// 用注入的当前版本而非旧占位 v7.0.0。
+// 用注入的当前版本而非旧占位 v8.0.0。
 func TestBuildGoMod_StandaloneInjectedVersion(t *testing.T) {
 	orig := Version
 	defer func() { Version = orig }()
 	t.Setenv("SYNTH_ROOT", "")
-	Version = "7.6.0"
+	Version = "8.1.0"
 	content, _ := buildGoMod("my-agent", filepath.Join(t.TempDir(), "my-agent"))
-	if !strings.Contains(content, "github.com/Mirelth/Mirelth-Synth/v7 v7.6.0") {
-		t.Errorf("standalone go.mod 应包含注入版本 v7.6.0:\n%s", content)
+	if !strings.Contains(content, "github.com/Mirelth/Mirelth-Synth/v8 v8.1.0") {
+		t.Errorf("standalone go.mod 应包含注入版本 v8.1.0:\n%s", content)
 	}
-	if strings.Contains(content, "v7.0.0") {
-		t.Errorf("standalone go.mod 不应再写死旧占位 v7.0.0:\n%s", content)
+	if strings.Contains(content, "v8.0.0") {
+		t.Errorf("standalone go.mod 不应再写死旧占位 v8.0.0:\n%s", content)
 	}
 }
 
@@ -189,13 +189,13 @@ func TestBuildGoMod_StandaloneInjectedVersion(t *testing.T) {
 func TestStandaloneHint_ModulePathHasV7(t *testing.T) {
 	for _, autoResolve := range []bool{true, false} {
 		hint := standaloneHint(autoResolve)
-		if !strings.Contains(hint, "replace github.com/Mirelth/Mirelth-Synth/v7 =>") {
+		if !strings.Contains(hint, "replace github.com/Mirelth/Mirelth-Synth/v8 =>") {
 			t.Errorf("autoResolve=%v: 提示文案的 replace 路径应带 /v7:\n%s", autoResolve, hint)
 		}
 		if strings.Contains(hint, "Synth/synth") {
 			t.Errorf("autoResolve=%v: 提示文案不应再出现缺 /v7 的旧路径:\n%s", autoResolve, hint)
 		}
-		if !strings.Contains(hint, "go get github.com/Mirelth/Mirelth-Synth/v7@latest") {
+		if !strings.Contains(hint, "go get github.com/Mirelth/Mirelth-Synth/v8@latest") {
 			t.Errorf("autoResolve=%v: 提示文案应指引 go get @latest 解析当前发布版:\n%s", autoResolve, hint)
 		}
 	}
@@ -234,7 +234,7 @@ func TestRunInit_Standalone_GoGetLatest(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("standalone 模式应触发一次 go get @latest，实际 %d 次", calls)
 	}
-	if !strings.Contains(out, "go get github.com/Mirelth/Mirelth-Synth/v7@latest") {
+	if !strings.Contains(out, "go get github.com/Mirelth/Mirelth-Synth/v8@latest") {
 		t.Errorf("stdout 应包含手动提示 go get ...@latest:\n%s", out)
 	}
 	mod, err := os.ReadFile(filepath.Join(tmp, "demo", "go.mod"))
@@ -246,7 +246,7 @@ func TestRunInit_Standalone_GoGetLatest(t *testing.T) {
 		t.Errorf("go.mod 应正常生成:\n%s", s)
 	}
 	// 自愈设计：占位 require 已被移除，用户随后手动 go mod tidy 也能落到 @latest
-	if strings.Contains(s, "require github.com/Mirelth/Mirelth-Synth/v7") {
+	if strings.Contains(s, "require github.com/Mirelth/Mirelth-Synth/v8") {
 		t.Errorf("standalone 失败路径应已移除占位 require（交由 go get @latest 重建）:\n%s", s)
 	}
 }
@@ -280,7 +280,7 @@ func TestRunInit_Standalone_NoTidy_SkipsGet(t *testing.T) {
 	if called {
 		t.Error("--no-tidy 不应触发 go get @latest")
 	}
-	if !strings.Contains(out, "replace github.com/Mirelth/Mirelth-Synth/v7 =>") {
+	if !strings.Contains(out, "replace github.com/Mirelth/Mirelth-Synth/v8 =>") {
 		t.Errorf("--no-tidy 的 standalone 场景仍应打印带 /v7 的提示:\n%s", out)
 	}
 }

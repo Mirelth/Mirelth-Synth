@@ -14,9 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	gitplugin "github.com/Mirelth/Mirelth-Synth/v7/synth/ecosystem/plugins/git"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/llm"
-	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+	gitplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/git"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // singleSubtaskPlan 是子任务 runLoop 再次触发 Planning 时的应答：
@@ -205,7 +206,7 @@ func TestCodingPipeline_EndToEnd(t *testing.T) {
 		synth.WithToolkit(registry),
 		synth.WithCognition(synth.CognitionConfig{
 			Planner:                     synth.NewLLMPlanner(mock),
-			Reflector:                   synth.NewLLMReflector(mock),
+			Reflector:                   reflection.NewLLMReflector(mock),
 			ReflectionSeverityThreshold: "high",
 		}),
 	)

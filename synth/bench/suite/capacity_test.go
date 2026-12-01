@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // TestCapacity_SingleNode_100ConcurrentAgents 容量：单节点 100+ Agent 并发

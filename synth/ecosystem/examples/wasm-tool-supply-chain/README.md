@@ -110,9 +110,7 @@ go test ./synth/ecosystem/examples/wasm-tool-supply-chain/
 
 ## 已知缺口 / 版本状态
 
-- **pkg 的 WASM 面已标记 v8.0 移除**（`pkg/wasm.go` 全部导出带 `[v8.0-cut]`，
-  理由：仓内 0 外部采用证据）。本 demo 仍可用它跑通；若 v8.0 移除 pkg 面，
-  本 demo 需改走 CLI 或新公共面。安全不变式本身不随 API 形状变动。
+- **v8.0 正式保留 `pkg/wasm.go` 公共面**：本地签名 WASM 沙箱与 Ed25519 验签门作为 Synth 核心安全边界正式保留在公共 API 中。
 - **生成器无生产实现**（见页首）——沙箱管线的正确定位就是「自带工件的安全
   供应链」，不是 agent 自主写代码。
 
@@ -125,5 +123,4 @@ go test ./synth/ecosystem/examples/wasm-tool-supply-chain/
 - 沙箱与 ABI：[wasm/sandbox.go](../../../wasm/sandbox.go)（`ExecuteWithMemory` 调用协议）
 - 生产装配范例（钉扎语义出处）：[cmd/synth/tool_forge.go](../../../cmd/synth/tool_forge.go)
 - 运行时端到端参照测试（本 demo 的范式出处）：[wasm/runtime_e2e_test.go](../../../wasm/runtime_e2e_test.go)
-- 同族示例（工具智能 + 验签门）：[tool-intelligence](../tool-intelligence/README.md)
 - CI 门：[.github/workflows/wasm-smoke.yml](../../../../.github/workflows/wasm-smoke.yml)

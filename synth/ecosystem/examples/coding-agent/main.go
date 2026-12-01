@@ -26,9 +26,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/cmd/example/demo"
-	gitplugin "github.com/Mirelth/Mirelth-Synth/v7/synth/ecosystem/plugins/git"
-	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
+	gitplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/git"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // 计划协议：JSON 数组 [{id, description, depends_on}]。
@@ -87,16 +87,14 @@ func main() {
 		log.Fatalf("注册 git 插件失败: %v", err)
 	}
 
-	// 4. 装配一体化 harness：认知（Planner+Reflector）+ 工具
+	// 4. 装配一体化 harness：任务规划（Planner）+ 工具
 	agent, err := synth.NewAgent("coding-agent",
 		"你是一个全自动编码 Agent，按计划完成编写、测试、审查与发布。",
 		provider,
 		synth.WithMaxTurns(8),
 		synth.WithToolkit(registry),
 		synth.WithCognition(synth.CognitionConfig{
-			Planner:                     synth.NewLLMPlanner(provider),
-			Reflector:                   synth.NewLLMReflector(provider),
-			ReflectionSeverityThreshold: "high",
+			Planner: synth.NewLLMPlanner(provider),
 		}),
 	)
 	if err != nil {

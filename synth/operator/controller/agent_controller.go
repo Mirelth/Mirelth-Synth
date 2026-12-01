@@ -26,7 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	agentv1 "github.com/Mirelth/Mirelth-Synth/v7/synth/operator/api/v1"
+	agentv1 "github.com/Mirelth/Mirelth-Synth/v8/synth/operator/api/v1"
 )
 
 const agentFinalizer = "synth.dev/finalizer"

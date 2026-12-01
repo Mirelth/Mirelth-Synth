@@ -12,16 +12,9 @@ import (
 // agent.AgentConfig），易被误用。新命名 AppOption 让两种 option 类型
 // 在 godoc 自动补全时区分清晰。
 //
-// 兼容：原 Option 类型作为 deprecated alias 保留至少 1 个 minor 版本
-// （计划在 v7.0 移除），调用方可在不改代码情况下迁移到 AppOption。
+// AppOption 配置 Synth 应用级全局选项。
+// 命名与 pkg/agent.AgentOption 区分，在 godoc 自动补全时清晰无歧义。
 type AppOption func(*options)
-
-// Option 是 AppOption 的历史命名（DEPRECATED: 请使用 AppOption）。
-//
-// Deprecated: 自 v6.x 起，pkg/synth 级别的 Option 类型重命名为 AppOption，
-// 避免与 pkg/agent.AgentOption 混淆。保留此类型作为过渡别名，
-// Removed in v7.0.
-type Option = AppOption
 
 // options 是 AppOption 的内部配置结构
 type options struct {

@@ -71,6 +71,7 @@ func TestFindProjectDir_ApYaml(t *testing.T) {
 }
 
 func TestRunInit_BasicTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off") // 保持单测离线确定性，避免联网等待未发布的 v8 tag
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -118,17 +119,15 @@ func TestRunInit_BasicTemplate(t *testing.T) {
 	if !contains(string(modContent), "module my-agent") {
 		t.Error("go.mod 缺 module my-agent")
 	}
-	// v7.6 修复语义：standalone 用户 go mod tidy 后应得到当前发布版，不得再锁死
-	// 旧占位版本 v7.0.0（修复前 init 写死 v7.0.0，外部用户 tidy 后拿到旧版）。
-	// 不断言具体版本号：@latest 解析结果随发布变化，断言具体值会给测试引入网络
-	// 依赖、破坏 hermetic 性；否定式断言在「有网（解析到当前发布版）」与
-	// 「无网（占位已移除、无 require）」两种环境下均稳定成立。
-	if contains(string(modContent), "v7.0.0") {
-		t.Error("go.mod 不应再锁死旧占位版本 v7.0.0")
+	// standalone 用户 go mod tidy 后应得到当前发布版，不得再锁死旧占位版本 v8.0.0。
+	// 否定式断言在「有网（解析到当前发布版）」与「无网（占位已移除）」下均稳定成立。
+	if contains(string(modContent), "v8.0.0") {
+		t.Error("go.mod 不应再锁死旧占位版本 v8.0.0")
 	}
 }
 
 func TestRunInit_WithToolsTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -156,6 +155,7 @@ func TestRunInit_WithToolsTemplate(t *testing.T) {
 }
 
 func TestRunInit_MultiAgentTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -182,6 +182,7 @@ func TestRunInit_GeneratedProjectBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("short 模式跳过 e2e 构建")
 	}
+	t.Setenv("GOPROXY", "off")
 
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
@@ -197,7 +198,7 @@ func TestRunInit_GeneratedProjectBuilds(t *testing.T) {
 	// 验证 go.mod 含 replace 指令
 	modContent, _ := os.ReadFile(filepath.Join(targetDir, "go.mod"))
 	modContentStr := string(modContent)
-	if !contains(modContentStr, "replace github.com/Mirelth/Mirelth-Synth/v7 =>") {
+	if !contains(modContentStr, "replace github.com/Mirelth/Mirelth-Synth/v8 =>") {
 		t.Skip("go.mod 不含 replace，跳过 e2e 构建")
 	}
 	t.Logf("生成 go.mod 包含预期的 replace 指令，%d 字节", len(modContentStr))
@@ -294,6 +295,7 @@ func TestAPConfig_LoadSave(t *testing.T) {
 // ===== Phase 8.2: 新模板 e2e 测试 =====
 
 func TestRunInit_AgentWithCacheTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -315,6 +317,7 @@ func TestRunInit_AgentWithCacheTemplate(t *testing.T) {
 }
 
 func TestRunInit_AgentWithRAGTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -336,6 +339,7 @@ func TestRunInit_AgentWithRAGTemplate(t *testing.T) {
 }
 
 func TestRunInit_AgentWithMetricsTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -363,6 +367,7 @@ func TestRunInit_AgentWithMetricsTemplate(t *testing.T) {
 
 // TestRunInit_QuickstartTemplate 验证 quickstart 模板使用 pkg 而非 internal
 func TestRunInit_QuickstartTemplate(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -376,10 +381,10 @@ func TestRunInit_QuickstartTemplate(t *testing.T) {
 	mainGo := filepath.Join(targetDir, "main.go")
 	content, _ := os.ReadFile(mainGo)
 
-	if contains(string(content), "github.com/Mirelth/Mirelth-Synth/v7/synth/internal/") {
+	if contains(string(content), "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/") {
 		t.Error("quickstart 模板不应直接引用 internal/ 包，应使用 pkg/")
 	}
-	if !contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"`) {
+	if !contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`) {
 		t.Error("quickstart 模板应通过 pkg/ 公共 API 引用框架")
 	}
 }
@@ -387,6 +392,7 @@ func TestRunInit_QuickstartTemplate(t *testing.T) {
 // TestRunInit_GoModVersion 验证生成的 go.mod 版本策略（go 1.26 + 不锁死旧占位）；
 // TempDir 为 standalone 场景：不应包含 replace（框架不在上级）。
 func TestRunInit_GoModVersion(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	origDir, _ := os.Getwd()
 	defer func() { _ = os.Chdir(origDir) }()
@@ -400,13 +406,9 @@ func TestRunInit_GoModVersion(t *testing.T) {
 	if !contains(string(modContent), "go 1.26") {
 		t.Errorf("生成的 go.mod 应包含 go 1.26，实际: %s", string(modContent))
 	}
-	// v7.6 修复语义：standalone 用户 go mod tidy 后应得到当前发布版，不得再写死
-	// 旧占位版本 v7.0.0（修复前 init 生成 require ... v7.0.0，外部用户 tidy 后
-	// 拿到旧版而非当前发布版）。不断言具体版本号：@latest 解析结果随发布变化，
-	// 断言具体值会给测试引入网络依赖、破坏 hermetic 性；否定式断言在「有网
-	// （解析到当前发布版）」与「无网（占位已移除、无 require）」两种环境下均稳定。
-	if contains(string(modContent), "v7.0.0") {
-		t.Errorf("生成的 go.mod 不应再锁死旧占位版本 v7.0.0，实际: %s", string(modContent))
+	// standalone 用户 go mod tidy 后应得到当前发布版，不得再写死旧占位版本 v8.0.0。
+	if contains(string(modContent), "v8.0.0") {
+		t.Errorf("生成的 go.mod 不应再锁死旧占位版本 v8.0.0，实际: %s", string(modContent))
 	}
 	if contains(string(modContent), "replace") {
 		t.Errorf("standalone 场景 go.mod 不应包含 replace，实际: %s", string(modContent))

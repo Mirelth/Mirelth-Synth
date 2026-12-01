@@ -2,7 +2,7 @@ package transport
 
 import (
 	"context"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent/bus"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
 	"net"
 	"testing"
 	"time"

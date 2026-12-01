@@ -1,4 +1,4 @@
-module github.com/Mirelth/Mirelth-Synth/v7
+module github.com/Mirelth/Mirelth-Synth/v8
 
 go 1.26.0
 

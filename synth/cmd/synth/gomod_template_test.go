@@ -19,7 +19,7 @@ import (
 	"testing"
 )
 
-// makeFakeFramework 构造最小假框架布局：<dir>/frame/go.mod(module github.com/Mirelth/Mirelth-Synth/v7) + <dir>/pgvector/go.mod
+// makeFakeFramework 构造最小假框架布局：<dir>/frame/go.mod(module github.com/Mirelth/Mirelth-Synth/v8) + <dir>/pgvector/go.mod
 func makeFakeFramework(t *testing.T, dir string) string {
 	t.Helper()
 	frame := filepath.Join(dir, "frame")
@@ -34,7 +34,7 @@ func makeFakeFramework(t *testing.T, dir string) string {
 			t.Fatalf("write %s: %v", p, err)
 		}
 	}
-	write(filepath.Join(frame, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/v7\n\ngo 1.26\n")
+	write(filepath.Join(frame, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/v8\n\ngo 1.26\n")
 	write(filepath.Join(pgv, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/pgvector\n\ngo 1.26\n")
 	return frame
 }
@@ -49,8 +49,8 @@ func TestBuildGoMod_Standalone(t *testing.T) {
 	if !strings.Contains(content, "go 1.26") {
 		t.Errorf("go.mod 应声明 go 1.26:\n%s", content)
 	}
-	if !strings.Contains(content, "github.com/Mirelth/Mirelth-Synth/v7 v7.0.0") {
-		t.Errorf("go.mod 应包含 require github.com/Mirelth/Mirelth-Synth/v7（SIV 合法占位版本 v7.0.0）:\n%s", content)
+	if !strings.Contains(content, "github.com/Mirelth/Mirelth-Synth/v8 v8.0.0") {
+		t.Errorf("go.mod 应包含 require github.com/Mirelth/Mirelth-Synth/v8（SIV 合法占位版本 v8.0.0）:\n%s", content)
 	}
 	if strings.Contains(content, "replace") {
 		t.Errorf("standalone 场景不应包含 replace:\n%s", content)
@@ -68,9 +68,9 @@ func TestBuildGoMod_InRepoWithPgvector(t *testing.T) {
 	}
 	for _, want := range []string{
 		"go 1.26",
-		"github.com/Mirelth/Mirelth-Synth/v7 v7.0.0",
+		"github.com/Mirelth/Mirelth-Synth/v8 v8.0.0",
 		"github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0",
-		"replace github.com/Mirelth/Mirelth-Synth/v7 => ..",
+		"replace github.com/Mirelth/Mirelth-Synth/v8 => ..",
 		"replace github.com/Mirelth/Mirelth-Synth/pgvector => ../../pgvector",
 	} {
 		if !strings.Contains(content, want) {
@@ -81,6 +81,7 @@ func TestBuildGoMod_InRepoWithPgvector(t *testing.T) {
 
 // TestRunInit_GoModInRepo 端到端：在假框架内 init，生成的 go.mod 可闭合 pgvector 链路。
 func TestRunInit_GoModInRepo(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
 	tmpDir := t.TempDir()
 	frame := makeFakeFramework(t, tmpDir)
 	origDir, _ := os.Getwd()
@@ -113,7 +114,7 @@ func TestGenerate_GoModVersion(t *testing.T) {
 		t.Fatalf("Generate 失败: %v", err)
 	}
 	mod := string(files["go.mod"])
-	if !strings.Contains(mod, "go 1.26") || !strings.Contains(mod, "github.com/Mirelth/Mirelth-Synth/v7 v7.0.0") {
-		t.Errorf("go.mod 版本未对齐（期望 go 1.26 + github.com/Mirelth/Mirelth-Synth/v7 v7.0.0 占位）:\n%s", mod)
+	if !strings.Contains(mod, "go 1.26") || !strings.Contains(mod, "github.com/Mirelth/Mirelth-Synth/v8 v8.0.0") {
+		t.Errorf("go.mod 版本未对齐（期望 go 1.26 + github.com/Mirelth/Mirelth-Synth/v8 v8.0.0 占位）:\n%s", mod)
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
 )
 
 var (

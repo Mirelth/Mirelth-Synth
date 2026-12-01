@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
 )
 
 // PlanCheckpoint 计划级检查点

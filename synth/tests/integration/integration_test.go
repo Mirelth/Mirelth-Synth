@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v7/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func synthBinaryName() string {
@@ -156,8 +156,8 @@ func TestApProfileCommand(t *testing.T) {
 		t.Fatalf("编译 synth 失败: %v\n%s", err, output)
 	}
 
-	// 创建项目
-	initCmd := exec.Command(apBin, "init", "profile-test")
+	// 创建项目（离线模式，避免等待未发布 tag 的 GOPROXY）
+	initCmd := exec.Command(apBin, "init", "profile-test", "--no-tidy")
 	initCmd.Dir = tmpDir
 	if output, err := initCmd.CombinedOutput(); err != nil {
 		t.Fatalf("synth init 失败: %v\n%s", err, output)
@@ -297,8 +297,8 @@ func TestProjectStructure(t *testing.T) {
 		t.Fatalf("编译 synth 失败: %v\n%s", err, output)
 	}
 
-	// 创建项目
-	initCmd := exec.Command(apBin, "init", "structure-test")
+	// 创建项目（离线模式，避免等待未发布 tag 的 GOPROXY）
+	initCmd := exec.Command(apBin, "init", "structure-test", "--no-tidy")
 	initCmd.Dir = tmpDir
 	if output, err := initCmd.CombinedOutput(); err != nil {
 		t.Fatalf("synth init 失败: %v\n%s", err, output)

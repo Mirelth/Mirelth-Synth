@@ -44,61 +44,43 @@ var v8WorldModelExports = []string{"WithWorldModel", "WorldModelTracker"}
 
 // ===== 测试 =====
 
-// TestV8CutScopeFullyMarked 断言 a：清单（决定稿）⊆ 已标记。
-// 清单里每个符号都必须存在于 pkg 导出面，且其文档注释含 [v8.0-cut]。
-func TestV8CutScopeFullyMarked(t *testing.T) {
+// TestV8CutScopeFullyRemoved 断言 a（v8.0 瘦身防回流）：
+// 清单中已移出 pkg 公共面的符号不得再次出现在 pkg/ 导出面中。
+func TestV8CutScopeFullyRemoved(t *testing.T) {
 	scope := loadV8CutScope(t)
 	exports := collectPkgExportedSymbols(t)
 
-	var missing, unmarked []string
+	var resurrected []string
 	for _, name := range scope {
-		sym, ok := exports[name]
-		if !ok {
-			missing = append(missing, name)
-			continue
-		}
-		if !sym.marked {
-			unmarked = append(unmarked, fmt.Sprintf("%s（%s）", name, sym.file))
+		if sym, ok := exports[name]; ok {
+			resurrected = append(resurrected, fmt.Sprintf("%s（%s）", name, sym.file))
 		}
 	}
-	if len(missing) > 0 {
-		t.Errorf("清单登记了 %d 个但 pkg 中不存在对应导出符号（决定稿 §登记了没标）:\n  %s",
-			len(missing), strings.Join(sortedCopy(missing), "\n  "))
-	}
-	if len(unmarked) > 0 {
-		t.Errorf("清单中 %d 个符号缺少 %s 标记（决定稿 ⊆ 已标记 不成立）:\n  %s",
-			len(unmarked), v8CutToken, strings.Join(sortedCopy(unmarked), "\n  "))
-	}
-	if len(missing) == 0 && len(unmarked) == 0 {
-		t.Logf("决定稿 ⊆ 已标记：清单 %d 个符号全部存在且带 %s 标记", len(scope), v8CutToken)
-	}
-}
-
-// TestNoUnregisteredV8CutMarkers 断言 b：已标记 ⊆ 决定稿（防漏登记）。
-// 任何带 [v8.0-cut] 的导出符号都必须登记在 v8_cut_scope.txt 中。
-func TestNoUnregisteredV8CutMarkers(t *testing.T) {
-	scope := setOf(loadV8CutScope(t))
-	exports := collectPkgExportedSymbols(t)
-
-	var extra []string
-	for name, sym := range exports {
-		if sym.marked && !scope[name] {
-			extra = append(extra, fmt.Sprintf("%s（%s）", name, sym.file))
-		}
-	}
-	if len(extra) > 0 {
-		t.Errorf("%d 个符号带 %s 标记但未登记在 %s（已标记 ⊆ 决定稿 不成立）:\n  %s\n"+
-			"处置：补登记该符号，或撤掉其 Deprecated 注释。",
-			len(extra), v8CutToken, v8CutScopePath, strings.Join(sortedCopy(extra), "\n  "))
+	if len(resurrected) > 0 {
+		t.Errorf("v8.0 已移除清单中有 %d 个符号回流到 pkg/ 导出面:\n  %s",
+			len(resurrected), strings.Join(sortedCopy(resurrected), "\n  "))
 		return
 	}
-	marked := 0
-	for _, sym := range exports {
+	t.Logf("v8.0 瘦身防回流通过：%d 个已移除符号均不在 pkg/ 导出面", len(scope))
+}
+
+// TestNoResidualV8CutMarkers 断言 b（v8.0 清理完成）：
+// 瘦身完成后，pkg/ 中不得再残留任何带 [v8.0-cut] 的待删标记。
+func TestNoResidualV8CutMarkers(t *testing.T) {
+	exports := collectPkgExportedSymbols(t)
+
+	var residual []string
+	for name, sym := range exports {
 		if sym.marked {
-			marked++
+			residual = append(residual, fmt.Sprintf("%s（%s）", name, sym.file))
 		}
 	}
-	t.Logf("已标记 ⊆ 决定稿：%d 个带标记符号全部在案", marked)
+	if len(residual) > 0 {
+		t.Errorf("%d 个符号仍残留 %s 标记（v8.0 瘦身完成后应已移除或正式转正保留）:\n  %s",
+			len(residual), v8CutToken, strings.Join(sortedCopy(residual), "\n  "))
+		return
+	}
+	t.Log("v8.0 标记清理通过：pkg/ 中 0 残留 [v8.0-cut]")
 }
 
 // TestWorldModelNotInV8CutScope 断言 c：worldmodel 导出不在移除清单、也不带标记。

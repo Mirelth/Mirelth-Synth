@@ -20,12 +20,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent/multimodal"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/multimodal"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/builtin"
 )
 
 // mmTask 多模态题面

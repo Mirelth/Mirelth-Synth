@@ -1,25 +1,21 @@
-# Synth v8.0「pkg 公共面移除范围」事实来源（v7.8 彩排）
+# Synth v8.0「pkg 公共面已移除符号」防回流事实来源
 #
-# 本文件是 8.0 移除范围的事实来源（single source of truth）：pkg/v8_cut_scope_test.go
-# 以它做双边包含断言——清单里的每个符号必须已在代码中带 [v8.0-cut] 标记，
-# 且任何带 [v8.0-cut] 标记的符号必须登记在本清单中（防漏登记）。
+# 本文件是 v8.0 已切除公共符号的事实来源（single source of truth）：
+# pkg/v8_cut_scope_test.go 以它做防回流断言——清单中的已移除符号不得再次
+# 回到 pkg/ 公共导出面（保留在 internal/，CLI 与内部测试照常运行），
+# 且 pkg/ 中不得残留 [v8.0-cut] 标记。
 #
 # 【纪律——增删需维护者批准】
-#   1. 新增一行 = 一次维护者批准的 8.0 破坏面扩大：必须在提交信息中说明
-#      （改了什么、为什么、影响面），或 deliverables/gstack/8.0-范围决定稿-2026-10-12.md
-#      中登记对应条目与回退条件；
-#   2. 删除一行 = 一次维护者批准的 8.0 破坏面收缩（该项划出移除范围），同样需登记理由；
-#   3. 本清单只覆盖「移出 pkg 公共面」的符号：实现保留在 internal/，cmd/synth 与
-#      ecosystem 迁到 internal/ 后功能不变——砍的是兼容性承诺，不是能力；
+#   1. 新增一行 = 维护者批准的公共面继续收缩；
+#   2. 删除一行 = 维护者批准的符号恢复导出（需在提交信息与决定稿中登记理由）；
+#   3. 本轮保留的核心公共面：pkg/otel.go（12 符号，脚手架零配置 OTel 依赖）、
+#      pkg/wasm.go（14 符号，本地签名 WASM 沙箱核心安全护城河）、
+#      ErrOutputTooLong（迁入 pkg/errors.go，保持错误码 GOV_003 完整）；
 #   4. worldmodel 相关导出（synth.WithWorldModel / synth.WorldModelTracker）明确不在本清单：
 #      v6.1 起维持 opt-in、默认关闭，E-1 阴性（+5.4pp, p=0.1796，112 对）后翻默认否决，
 #      但保留导出供实验性使用（版本路线 §四「D1 已决，不动」）。
 #
-# 【行格式】每行一个符号名；# 开头为注释行，解析时忽略。
-#   同名符号在 pkg/ 内唯一（测试断言），故不带类型前缀；符号归属文件见分组注释。
-#
-# 【当前规模】387 个符号 / pkg 1367 个导出符号 = 28.3%；覆盖 16 个 pkg 源文件
-#   （15 个「周边能力」文件 + planning.go 的 EnhancedPlanner 族）。
+# 【当前规模】360 个已移除符号（覆盖 13 个周边 pkg 文件 + planning.go 的 EnhancedPlanner 族）。
 
 # ---- governance.go（60 个符号）----
 AlertCallback
@@ -42,7 +38,6 @@ EnforcerSnapshot
 ErrBlockedArgument
 ErrCostLimitExceeded
 ErrNoTenantInContext
-ErrOutputTooLong
 ErrPIIDetected
 ErrPolicyNotFound
 ErrToolCallLimitExceeded
@@ -374,19 +369,6 @@ StepPattern
 TrendDegrading
 TrendImproving
 TrendStable
-# ---- otel.go（12 个符号）----
-NewNoopTracer
-NewOTLPExporter
-NewTelemetryProvider
-NoopTracer
-OTLPConfig
-OTLPExporter
-TelemetryConfig
-TelemetryFromEnv
-TelemetryProvider
-Tracer
-TracerDebug
-WithTelemetry
 # ---- tool_learning.go（8 个符号）----
 BestPractice
 MemoryToolLearner
@@ -396,21 +378,6 @@ TLEpisode
 ToolLearner
 ToolLearningMemoryStore
 ToolUsageRecord
-# ---- wasm.go（14 个符号）----
-DefaultWASMSandboxConfig
-NewWASMSandbox
-NewWASMToolAdapter
-WASMGenerateKeyPair
-WASMKeyFingerprint
-WASMSandbox
-WASMSandboxConfig
-WASMSignWASM
-WASMToolAdapter
-WASMToolMetadata
-WASMToolResult
-WASMUploadRequest
-WASMUploadResponse
-WASMVerifySignature
 # ---- debugger.go（8 个符号）----
 DebugServer
 LifecycleStep

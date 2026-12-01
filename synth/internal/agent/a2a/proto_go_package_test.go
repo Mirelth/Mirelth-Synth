@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	a2av1 "github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent/a2a/proto/a2a/v1"
+	a2av1 "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/a2a/proto/a2a/v1"
 )
 
 // TestProtoGoPackageMatchesImportPath 守住 protobuf 描述符里的 go_package 与真实

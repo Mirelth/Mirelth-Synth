@@ -8,9 +8,9 @@ import (
 	"maps"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
 )
 
 // Stats returns current agent statistics

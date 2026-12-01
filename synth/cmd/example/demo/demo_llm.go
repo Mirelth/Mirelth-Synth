@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 )
 
 type DemoLLM struct {

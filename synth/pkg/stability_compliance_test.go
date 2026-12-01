@@ -34,12 +34,9 @@ var documentedStableModules = []string{
 	"errors.go",
 	"guardrail.go",
 	"security.go",
-	"governance.go",
 	"logger.go",
-	"chaos.go",
 	"cluster.go",
 	"otel.go",
-	"strategy.go",
 }
 
 var (

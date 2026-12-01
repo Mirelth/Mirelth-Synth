@@ -2,7 +2,7 @@
 package synth
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/orchestration"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/orchestration"
 )
 
 // Debater 辩论参与者接口

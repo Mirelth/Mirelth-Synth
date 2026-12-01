@@ -110,7 +110,7 @@ const SUITE_SYMBOLS = {
     tsSearchPaths: ['sdk/typescript/src'],
   },
   chaos_config: {
-    go: ['ChaosEngine', 'ChaosExperiment'],
+    go: [], // v8.0 已移出 Go pkg 公共面（实现保留在 internal/chaos）
     ts: ['ChaosEngine', 'Experiment'],
     tsSearchPaths: ['sdk/typescript/src/chaos'],
   },
@@ -120,7 +120,7 @@ const SUITE_SYMBOLS = {
     tsSearchPaths: ['sdk/typescript/src/orchestration'],
   },
   governance_quota: {
-    go: ['QuotaManager', 'NewQuotaManager', 'TenantManager'],
+    go: [], // v8.0 已移出 Go pkg 公共面（实现保留在 internal/governance）
     ts: ['QuotaManager', 'TokenBucket', 'TenantManager'],
     tsSearchPaths: ['sdk/typescript/src/governance'],
   },
@@ -140,12 +140,12 @@ const SUITE_SYMBOLS = {
     tsSearchPaths: ['sdk/typescript/src/persist'],
   },
   autonomy_goal: {
-    go: ['AgentGoal', 'NewAgentGoal', 'GoalState'],
+    go: [], // v8.0 已移出 Go pkg 公共面（实现保留在 internal/agent/autonomy）
     ts: ['GoalState', 'createGoal', 'AgentGoal'],
     tsSearchPaths: ['sdk/typescript/src/autonomy'],
   },
   skills_lifecycle: {
-    go: ['Skill', 'NewSkill', 'SkillStore'],
+    go: [], // v8.0 已移出 Go pkg 公共面（实现保留在 internal/agent/skills）
     ts: ['createSkill', 'SkillStore', 'Skill'],
     tsSearchPaths: ['sdk/typescript/src/skills'],
   },
@@ -155,7 +155,7 @@ const SUITE_SYMBOLS = {
     tsSearchPaths: ['sdk/typescript/src/a2a'],
   },
   realtime_session: {
-    go: ['RealtimeHub', 'NewRealtimeHub', 'RealtimeSession'],
+    go: [], // v8.0 已移出 Go pkg 公共面（实现保留在 internal/agent/realtime）
     ts: ['SessionState', 'RealtimeSession', 'RealtimeHub'],
     tsSearchPaths: ['sdk/typescript/src/realtime'],
   },

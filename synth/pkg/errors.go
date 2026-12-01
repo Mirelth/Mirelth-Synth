@@ -4,15 +4,16 @@ package synth
 import (
 	"errors"
 
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/concurrency"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/events"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/pool"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/security"
-	"github.com/Mirelth/Mirelth-Synth/v7/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/concurrency"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/events"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/governance"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/pool"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/security"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
 )
 
 // CodeError 是带错误码的错误类型，用于结构化错误返回
@@ -137,6 +138,8 @@ var (
 	ErrQuotaExceeded = errors.New("synth: quota exceeded")
 	// ErrPolicyDenied 表示策略执行被拒绝
 	ErrPolicyDenied = errors.New("synth: policy enforcement denied")
+	// ErrOutputTooLong 表示输出长度超过策略上限（v8.0 随 governance.go 移出时保留核心错误码 GOV_003）
+	ErrOutputTooLong = governance.ErrOutputTooLong
 
 	// --- Guardrail 错误 ---
 	// ErrInputBlocked 表示输入被护栏拦截
