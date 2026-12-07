@@ -68,6 +68,20 @@ func (c *CapabilityAgent) EventsSeq(ctx context.Context, input Message) iter.Seq
 	return c.inner.EventsSeq(ctx, input)
 }
 
+// EventsSeqMessages 支持携带完整多轮历史消息的全事件流迭代器。
+func (a *ReActAgent) EventsSeqMessages(ctx context.Context, messages []Message) iter.Seq2[StreamEvent, error] {
+	return agentEventsSeqMessages(ctx, a, messages)
+}
+
+// EventsSeqMessages 委托给内部 ReActAgent，支持携带完整多轮历史消息的全事件流迭代器。
+func (c *CapabilityAgent) EventsSeqMessages(ctx context.Context, messages []Message) iter.Seq2[StreamEvent, error] {
+	return c.inner.EventsSeqMessages(ctx, messages)
+}
+
+type multiTurnStreamAgent interface {
+	StreamRunMessages(ctx context.Context, messages []Message) (<-chan StreamEvent, error)
+}
+
 // agentEventsSeq 为任意实现 Agent 接口的对象提供统一的全事件流迭代器。
 func agentEventsSeq(ctx context.Context, a Agent, input Message) iter.Seq2[StreamEvent, error] {
 	return func(yield func(StreamEvent, error) bool) {
@@ -75,6 +89,33 @@ func agentEventsSeq(ctx context.Context, a Agent, input Message) iter.Seq2[Strea
 		defer cancel()
 
 		ch, err := a.StreamRun(subCtx, input)
+		if err != nil {
+			yield(StreamEvent{}, err)
+			return
+		}
+		for event := range ch {
+			if event.Type == StreamEventError {
+				yield(event, errors.New(event.Content))
+				return
+			}
+			if !yield(event, nil) {
+				cancel()
+				return
+			}
+		}
+	}
+}
+
+func agentEventsSeqMessages(ctx context.Context, a Agent, messages []Message) iter.Seq2[StreamEvent, error] {
+	mt, ok := a.(multiTurnStreamAgent)
+	if !ok {
+		return agentEventsSeq(ctx, a, lastUserOrLastMessage(messages))
+	}
+	return func(yield func(StreamEvent, error) bool) {
+		subCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		ch, err := mt.StreamRunMessages(subCtx, messages)
 		if err != nil {
 			yield(StreamEvent{}, err)
 			return

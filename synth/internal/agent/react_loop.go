@@ -235,6 +235,8 @@ type loopConfig struct {
 	streamCh  chan StreamEvent
 	streamCtx context.Context
 	requestID string
+	// history 可选多轮对话历史；非空时 reactLoopEngine 将完整保留前置消息上下文。
+	history []Message
 	// v3.6-1：自愈降级时跳过 plan 分支，防止递归进入 executePlanWithSelfHealing
 	skipPlan bool
 	// v7.3-P2fix：子任务轮次预算，非零时覆盖 a.config.MaxTurns。
@@ -448,4 +450,102 @@ func (a *ReActAgent) StreamRun(ctx context.Context, input Message) (<-chan Strea
 		}
 	}()
 	return ch, nil
+}
+
+// RunMessages 使用完整多轮历史消息同步执行 Agent。
+func (a *ReActAgent) RunMessages(ctx context.Context, messages []Message) (*Response, error) {
+	reqID := RequestIDFromCtx(ctx)
+	if reqID == "" {
+		reqID = NewRequestID()
+		ctx = WithRequestID(ctx, reqID)
+	}
+	a.mu.Lock()
+	a.currentRequestID = reqID
+	a.mu.Unlock()
+
+	input := lastUserOrLastMessage(messages)
+	copied := append([]Message(nil), messages...)
+	return a.reactLoopEngine(ctx, input, loopConfig{
+		stream:    false,
+		requestID: reqID,
+		history:   copied,
+	})
+}
+
+// StreamRunMessages 使用完整多轮历史消息流式执行 Agent。
+func (a *ReActAgent) StreamRunMessages(ctx context.Context, messages []Message) (<-chan StreamEvent, error) {
+	reqID := RequestIDFromCtx(ctx)
+	if reqID == "" {
+		reqID = NewRequestID()
+		ctx = WithRequestID(ctx, reqID)
+	}
+	a.mu.Lock()
+	a.currentRequestID = reqID
+	a.mu.Unlock()
+
+	input := lastUserOrLastMessage(messages)
+	copied := append([]Message(nil), messages...)
+	ch := make(chan StreamEvent, 32)
+	go func() {
+		defer close(ch)
+		if _, err := a.reactLoopEngine(ctx, input, loopConfig{
+			stream:    true,
+			streamCh:  ch,
+			streamCtx: ctx,
+			requestID: reqID,
+			history:   copied,
+		}); err != nil {
+			select {
+			case ch <- StreamEvent{Type: StreamEventError, RequestID: reqID, Content: err.Error()}:
+			case <-ctx.Done():
+			}
+		}
+	}()
+	return ch, nil
+}
+
+// CloneForSession 为单个并发请求/会话创建轻量独立的运行态实例：
+// 共享只读配置与线程安全依赖（Model/Toolkit/Memory/Hooks 等），分配全新锁、统计与 Lifecycle，
+// 从而消除高并发 HTTP/AG-UI 场景下单一 ReActAgent 实例上的 runMu 全局串行排队。
+func (a *ReActAgent) CloneForSession(sessionID string) *ReActAgent {
+	if a == nil {
+		return nil
+	}
+	cfg := a.config
+	cfg.Lifecycle = NewLifecycle()
+	if sessionID != "" {
+		cfg.SessionID = sessionID
+	}
+	cloned := newReActAgent(cfg)
+	cloned.hooks = a.hooks
+	cloned.hitlMgr = a.hitlMgr
+	cloned.subtaskExecutor = a.subtaskExecutor
+	if capAgent, ok := a.self.(*CapabilityAgent); ok && capAgent != nil {
+		clonedCap := cloneCapabilityAgentWithInner(capAgent, cloned)
+		cloned.self = clonedCap
+	}
+	return cloned
+}
+
+func (a *ReActAgent) cloneForAGUI(sessionID string) Agent {
+	cloned := a.CloneForSession(sessionID)
+	if cloned == nil {
+		return nil
+	}
+	if capAgent, ok := cloned.self.(*CapabilityAgent); ok && capAgent != nil {
+		return capAgent
+	}
+	return cloned
+}
+
+func lastUserOrLastMessage(messages []Message) Message {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == RoleUser {
+			return messages[i]
+		}
+	}
+	if len(messages) > 0 {
+		return messages[len(messages)-1]
+	}
+	return UserMessage("")
 }

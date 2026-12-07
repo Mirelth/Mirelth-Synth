@@ -83,6 +83,70 @@ func (c *CapabilityAgent) StreamRun(ctx context.Context, input Message) (<-chan 
 	return c.inner.StreamRun(ctx, input)
 }
 
+// RunMessages 使用完整多轮历史消息同步执行，委托给内部 ReActAgent
+func (c *CapabilityAgent) RunMessages(ctx context.Context, messages []Message) (*Response, error) {
+	return c.inner.RunMessages(ctx, messages)
+}
+
+// StreamRunMessages 使用完整多轮历史消息流式执行，委托给内部 ReActAgent
+func (c *CapabilityAgent) StreamRunMessages(ctx context.Context, messages []Message) (<-chan StreamEvent, error) {
+	return c.inner.StreamRunMessages(ctx, messages)
+}
+
+// CloneForSession 为单个并发请求/会话创建轻量独立的 CapabilityAgent 运行态克隆。
+func (c *CapabilityAgent) CloneForSession(sessionID string) *CapabilityAgent {
+	if c == nil {
+		return nil
+	}
+	clonedInner := c.inner.CloneForSession(sessionID)
+	if capAgent, ok := clonedInner.self.(*CapabilityAgent); ok && capAgent != nil {
+		return capAgent
+	}
+	cloned := cloneCapabilityAgentWithInner(c, clonedInner)
+	clonedInner.self = cloned
+	return cloned
+}
+
+func (c *CapabilityAgent) cloneForAGUI(sessionID string) Agent {
+	return c.CloneForSession(sessionID)
+}
+
+func cloneCapabilityAgentWithInner(src *CapabilityAgent, clonedInner *ReActAgent) *CapabilityAgent {
+	return &CapabilityAgent{
+		inner:           clonedInner,
+		memory:          src.memory,
+		rag:             src.rag,
+		hitl:            src.hitl,
+		hooks:           src.hooks,
+		tracer:          src.tracer,
+		costTracker:     src.costTracker,
+		ctxWindow:       src.ctxWindow,
+		eventPub:        src.eventPub,
+		metrics:         src.metrics,
+		checkpoint:      src.checkpoint,
+		failureStore:    src.failureStore,
+		summarizer:      src.summarizer,
+		fileScope:       append([]string(nil), src.fileScope...),
+		cache:           src.cache,
+		toolkit:         src.toolkit,
+		planner:         src.planner,
+		reflector:       src.reflector,
+		toolLearner:     src.toolLearner,
+		outputGuard:     src.outputGuard,
+		inputGuard:      src.inputGuard,
+		auditLogger:     src.auditLogger,
+		observability:   src.observability,
+		distiller:       src.distiller,
+		evolver:         src.evolver,
+		feedbackLearner: src.feedbackLearner,
+		worldModel:      src.worldModel,
+		autonomyRT:      src.autonomyRT,
+		skillStore:      src.skillStore,
+		skillMatch:      src.skillMatch,
+		realtimeHub:     src.realtimeHub,
+	}
+}
+
 // Stop 停止当前运行，委托给内部 ReActAgent
 func (c *CapabilityAgent) Stop() {
 	c.inner.Stop()
