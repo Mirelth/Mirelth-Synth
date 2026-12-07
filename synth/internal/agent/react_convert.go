@@ -14,8 +14,11 @@ func convertToLLMMessages(history []Message) []llm.ChatMessage {
 	msgs := make([]llm.ChatMessage, 0, len(history))
 	for _, m := range history {
 		msg := llm.ChatMessage{
-			Role:    string(m.Role),
-			Content: m.Content,
+			Role:              string(m.Role),
+			Content:           m.Content,
+			ReasoningContent:  m.ReasoningContent,
+			ThinkingSignature: m.ThinkingSignature,
+			CacheControl:      m.CacheControl,
 		}
 
 		if m.HasMultimodal() {

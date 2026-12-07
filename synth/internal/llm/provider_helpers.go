@@ -13,11 +13,12 @@ func ResolveModel(reqModel, configModel string) string {
 // OpenAIMessage 序列化 DTO（perf-v6 Task 2：typed struct 替代 map[string]any）
 // 反射比 typed struct 慢 2-5x；10k token prompt 单次 JSON Marshal 节省 5-10ms
 type OpenAIMessage struct {
-	Role       string           `json:"role"`
-	Content    string           `json:"content,omitempty"`
-	ToolCallID string           `json:"tool_call_id,omitempty"`
-	ToolCalls  []OpenAIToolCall `json:"tool_calls,omitempty"`
-	Name       string           `json:"name,omitempty"`
+	Role             string           `json:"role"`
+	Content          string           `json:"content,omitempty"`
+	ToolCallID       string           `json:"tool_call_id,omitempty"`
+	ToolCalls        []OpenAIToolCall `json:"tool_calls,omitempty"`
+	Name             string           `json:"name,omitempty"`
+	ReasoningContent string           `json:"reasoning_content,omitempty"`
 }
 
 // OpenAIToolCall OpenAI tool调用结构
@@ -41,7 +42,7 @@ func BuildOpenAIMessages(msgs []ChatMessage) []map[string]any {
 	result := make([]map[string]any, 0, len(msgs))
 	for _, m := range msgs {
 		isSimple := true
-		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+		if (m.Role == "assistant" && (len(m.ToolCalls) > 0 || m.ReasoningContent != "")) {
 			isSimple = false
 		}
 
@@ -58,8 +59,9 @@ func BuildOpenAIMessages(msgs []ChatMessage) []map[string]any {
 
 		// 复杂消息：使用 typed DTO 减少反射
 		dto := OpenAIMessage{
-			Role:    m.Role,
-			Content: m.Content,
+			Role:             m.Role,
+			Content:          m.Content,
+			ReasoningContent: m.ReasoningContent,
 		}
 		if len(m.ToolCalls) > 0 {
 			dto.ToolCalls = make([]OpenAIToolCall, len(m.ToolCalls))
@@ -77,9 +79,6 @@ func BuildOpenAIMessages(msgs []ChatMessage) []map[string]any {
 		if m.Role == "tool" && m.ToolCallID != "" {
 			dto.ToolCallID = m.ToolCallID
 		}
-		// 序列化为 JSON bytes，再 unmarshal 为 map（用于嵌入到外层 request body）
-		// 这一步在调用方会更高效：直接用 typed DTO 嵌入外层 body
-		// 当前保持 API 兼容
 		buf, _ := json.Marshal(dto)
 		var msg map[string]any
 		_ = json.Unmarshal(buf, &msg)

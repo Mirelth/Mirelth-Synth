@@ -4,13 +4,15 @@ import "encoding/json"
 
 // openaiChatRequest OpenAI 兼容的 chat completions 请求体（perf-v6 Task C: 减少反射）
 type openaiChatRequest struct {
-	Model          string            `json:"model"`
-	Messages       []map[string]any  `json:"messages"`
-	Temperature    *float64          `json:"temperature,omitempty"`
-	MaxTokens      int               `json:"max_tokens,omitempty"`
-	Stream         bool              `json:"stream,omitempty"`
-	Tools          []openaiTool      `json:"tools,omitempty"`
-	ResponseFormat *openaiRespFormat `json:"response_format,omitempty"`
+	Model           string               `json:"model"`
+	Messages        []map[string]any     `json:"messages"`
+	Temperature     *float64             `json:"temperature,omitempty"`
+	MaxTokens       int                  `json:"max_tokens,omitempty"`
+	Stream          bool                 `json:"stream,omitempty"`
+	StreamOptions   *openaiStreamOptions `json:"stream_options,omitempty"`
+	Tools           []openaiTool         `json:"tools,omitempty"`
+	ReasoningEffort string               `json:"reasoning_effort,omitempty"`
+	ResponseFormat  *openaiRespFormat    `json:"response_format,omitempty"`
 }
 
 // openaiRespFormat OpenAI response_format typed struct

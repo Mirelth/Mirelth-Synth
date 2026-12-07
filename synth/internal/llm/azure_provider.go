@@ -1,20 +1,14 @@
 package llm
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"strings"
 	"time"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
 )
 
 const (
@@ -145,7 +139,6 @@ func (p *AzureOpenAIProvider) Complete(ctx context.Context, req *CompletionReque
 
 // Stream 执行流式补全请求
 func (p *AzureOpenAIProvider) Stream(ctx context.Context, req *CompletionRequest) (<-chan Chunk, error) {
-	// perf-v6 round 8 Task 4: typed request struct 减少反射
 	azureReq := azureChatRequest{
 		Messages: p.buildMessages(req.Messages),
 		Stream:   true,
@@ -159,105 +152,40 @@ func (p *AzureOpenAIProvider) Stream(ctx context.Context, req *CompletionRequest
 		azureReq.MaxTokens = p.config.MaxTokens
 	}
 
-	bodyBytes, err := jsonutil.MarshalBody(azureReq) // perf-v6 round 6 Task 1
+	path := fmt.Sprintf("/openai/deployments/%s/chat/completions", p.config.DeploymentName)
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, p.buildURL(path), map[string]string{
+		"api-key": p.config.APIKey,
+	}, azureReq, "azure")
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+		return nil, err
+	}
+	return streamOpenAISSE(ctx, resp, "azure"), nil
+}
+
+// StreamWithTools 支持 Azure OpenAI 流式文本与工具调用参数 delta。
+func (p *AzureOpenAIProvider) StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error) {
+	azureReq := azureChatRequest{
+		Messages: p.buildMessages(req.Messages),
+		Tools:    convertOpenAITools(req.Tools),
+		Stream:   true,
+	}
+	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil {
+		azureReq.Temperature = temp
+	}
+	if req.MaxTokens > 0 {
+		azureReq.MaxTokens = req.MaxTokens
+	} else if p.config.MaxTokens > 0 {
+		azureReq.MaxTokens = p.config.MaxTokens
 	}
 
 	path := fmt.Sprintf("/openai/deployments/%s/chat/completions", p.config.DeploymentName)
-	url := p.buildURL(path)
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(bodyBytes))
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, p.buildURL(path), map[string]string{
+		"api-key": p.config.APIKey,
+	}, azureReq, "azure")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
-	p.setHeaders(httpReq)
-
-	// v6.x 评估 §4.2 P1-4：流式路径使用无整体超时的 stream client
-	resp, err := p.streamClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		limitedReader := io.LimitReader(resp.Body, maxResponseSize)
-		respBody, _ := io.ReadAll(limitedReader)
-		var apiErr APIError
-		parsed := json.Unmarshal(respBody, &apiErr) == nil && apiErr.Message != ""
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPErrorOrAPIError("azure", resp.StatusCode, respBody, resp.Header, &apiErr, parsed)
-	}
-
-	ch := make(chan Chunk, 32)
-
-	go func() {
-		defer close(ch)
-		defer resp.Body.Close()
-
-		scanner := bufio.NewScanner(resp.Body)
-		scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-		for scanner.Scan() {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-			}
-
-			line := scanner.Text()
-			if !strings.HasPrefix(line, "data: ") {
-				continue
-			}
-			data := strings.TrimPrefix(line, "data: ")
-			if data == "[DONE]" {
-				select {
-				case ch <- Chunk{Done: true}:
-				case <-ctx.Done():
-				}
-				return
-			}
-
-			var sseResp openaiChatResponse
-			// perf-v6 round 8 Task 1：使用 pooled stringReader 避免每条 SSE 消息分配
-			if err := jsonutil.DecodeString(data, &sseResp); err != nil {
-				continue
-			}
-			if sseResp.Error != nil {
-				continue
-			}
-			if len(sseResp.Choices) == 0 {
-				continue
-			}
-
-			chunk := Chunk{
-				Content: sseResp.Choices[0].Delta.Content,
-			}
-			if sseResp.Choices[0].FinishReason == "stop" {
-				chunk.Done = true
-				chunk.Usage = &Usage{
-					PromptTokens:     sseResp.Usage.PromptTokens,
-					CompletionTokens: sseResp.Usage.CompletionTokens,
-					TotalTokens:      sseResp.Usage.TotalTokens,
-				}
-			}
-			if !sendChunk(ctx, ch, chunk) {
-				return
-			}
-			if chunk.Done {
-				return
-			}
-		}
-
-		if err := scanner.Err(); err != nil {
-			slog.Warn("Azure 流式读取错误", "error", err)
-		}
-		select {
-		case ch <- Chunk{Done: true}:
-		case <-ctx.Done():
-		}
-	}()
-
-	return ch, nil
+	return streamOpenAISSE(ctx, resp, "azure"), nil
 }
 
 // CallTools 执行tool调用请求
@@ -391,13 +319,6 @@ func (p *AzureOpenAIProvider) Info() ModelInfo {
 // buildURL 构建完整的 Azure OpenAI 请求 URL
 func (p *AzureOpenAIProvider) buildURL(path string) string {
 	return fmt.Sprintf("%s%s?api-version=%s", p.config.BaseURL, path, p.config.APIVersion)
-}
-
-// setHeaders 设置 Azure OpenAI 请求头
-func (p *AzureOpenAIProvider) setHeaders(req *http.Request) {
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("api-key", p.config.APIKey) // Azure 使用 api-key 而非 Bearer
-	req.Header.Set("User-Agent", userAgent)
 }
 
 // doRequest 委托 BaseProvider.DoRequestCustom 复用共享 HTTP 底座。

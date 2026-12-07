@@ -83,6 +83,13 @@ func (p *BaseProvider) DoRequest(ctx context.Context, baseURL, path, authHeader 
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error *APIError `json:"error"`
+		}
+		parsed := json.Unmarshal(respBody, &errResp) == nil && errResp.Error != nil
+		if parsed {
+			return nil, NewHTTPErrorOrAPIError(targetProvider, resp.StatusCode, respBody, resp.Header, errResp.Error, true)
+		}
 		return nil, NewHTTPError(targetProvider, resp.StatusCode, respBody, resp.Header)
 	}
 
@@ -140,6 +147,42 @@ func (p *BaseProvider) DoRequestCustom(ctx context.Context, url, method string, 
 		return nil, NewHTTPError(targetProvider, resp.StatusCode, respBody, resp.Header)
 	}
 	return respBody, nil
+}
+
+// DoStreamRequest 发送流式 HTTP POST 请求（复用无整体超时的 streamClient），
+// 成功时返回未关闭的 *http.Response，由调用方负责关闭；非 200 响应统一封装为 RetryableError。
+func (p *BaseProvider) DoStreamRequest(ctx context.Context, url string, headers map[string]string, body any, targetProvider string) (*http.Response, error) {
+	bodyBytes, err := jsonutil.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("User-Agent", userAgent)
+	for k, v := range headers {
+		httpReq.Header.Set(k, v)
+	}
+
+	resp, err := p.streamClient.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
+		var errResp struct {
+			Error *APIError `json:"error"`
+		}
+		parsed := json.Unmarshal(respBody, &errResp) == nil && errResp.Error != nil
+		return nil, NewHTTPErrorOrAPIError(targetProvider, resp.StatusCode, respBody, resp.Header, errResp.Error, parsed)
+	}
+
+	return resp, nil
 }
 
 // ResolveModel 解析模型名称：优先使用请求中的模型，否则回退到配置默认值。

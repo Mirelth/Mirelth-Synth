@@ -6,12 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
 )
 
 const (
@@ -22,12 +23,10 @@ const (
 
 const defaultOllamaTimeout = 300 * time.Second
 
-// OllamaProvider 实现本地 Ollama 模型调用
+// OllamaProvider 实现本地 Ollama 模型调用（嵌入 BaseProvider 复用共享 HTTP 底座）。
 type OllamaProvider struct {
 	config Config
-	client *http.Client
-	// v6.x 评估 §4.2 P1-4：流式专用 client（无整体超时 + ResponseHeaderTimeout）
-	streamClient *http.Client
+	*BaseProvider
 }
 
 // NewOllamaProvider 创建 Ollama 本地模型 Provider
@@ -44,8 +43,7 @@ func NewOllamaProvider(cfg Config) (*OllamaProvider, error) {
 
 	return &OllamaProvider{
 		config:       cfg,
-		client:       NewDefaultLLMClient(defaultOllamaTimeout), // 本地模型可能更慢
-		streamClient: NewDefaultLLMStreamClient(),
+		BaseProvider: NewBaseProvider(defaultOllamaTimeout), // 本地模型可能更慢
 	}, nil
 }
 
@@ -109,29 +107,9 @@ func (p *OllamaProvider) Stream(ctx context.Context, req *CompletionRequest) (<-
 		p.injectResponseFormat(body, req.ResponseFormat)
 	}
 
-	bodyBytes, err := jsonutil.MarshalBody(body)
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, p.config.BaseURL+"/api/chat", nil, body, "ollama")
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.config.BaseURL+"/api/chat", bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("User-Agent", userAgent)
-
-	// v6.x 评估 §4.2 P1-4：流式路径使用无整体超时的 stream client
-	resp, err := p.streamClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPError("ollama", resp.StatusCode, respBody, resp.Header)
+		return nil, err
 	}
 
 	ch := make(chan Chunk, 32)
@@ -299,36 +277,7 @@ func (p *OllamaProvider) Info() ModelInfo {
 // ===== 内部方法 =====
 
 func (p *OllamaProvider) doRequest(ctx context.Context, path string, body any) (json.RawMessage, error) {
-	bodyBytes, err := jsonutil.MarshalBody(body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.config.BaseURL+path, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("User-Agent", userAgent)
-
-	resp, err := p.client.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	limitedReader := io.LimitReader(resp.Body, maxResponseSize)
-	respBody, err := io.ReadAll(limitedReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPError("ollama", resp.StatusCode, respBody, resp.Header)
-	}
-
-	return respBody, nil
+	return p.BaseProvider.DoRequestCustom(ctx, p.config.BaseURL+path, "POST", nil, body, "ollama")
 }
 
 func (p *OllamaProvider) buildMessages(msgs []ChatMessage) []map[string]any {

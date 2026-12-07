@@ -100,3 +100,30 @@ func (p *QwenProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*To
 
 	return result, nil
 }
+
+// StreamWithTools 支持通义千问 OpenAI 兼容流式工具调用。
+func (p *QwenProvider) StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error) {
+	model := p.resolveModel(req.Model)
+	body := map[string]any{
+		"model":    model,
+		"messages": p.buildMessages(req.Messages),
+		"tools":    convertOpenAITools(req.Tools),
+		"stream":   true,
+	}
+	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil {
+		body["temperature"] = *temp
+	}
+	if req.MaxTokens > 0 {
+		body["max_tokens"] = req.MaxTokens
+	} else if p.config.MaxTokens > 0 {
+		body["max_tokens"] = p.config.MaxTokens
+	}
+	base := &BaseProvider{client: p.client, streamClient: p.streamClient}
+	resp, err := base.DoStreamRequest(ctx, p.config.BaseURL+"/chat/completions", map[string]string{
+		"Authorization": "Bearer " + p.config.APIKey,
+	}, body, p.profile.errorLabel)
+	if err != nil {
+		return nil, err
+	}
+	return streamOpenAISSE(ctx, resp, p.profile.errorLabel), nil
+}

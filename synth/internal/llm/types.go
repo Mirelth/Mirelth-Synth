@@ -20,6 +20,34 @@ type Embedder interface {
 	Embeddings(ctx context.Context, texts []string) ([][]float32, error)
 }
 
+// ToolStreamProvider 是可选扩展接口：支持在同一流中增量产出文本、思考链与工具调用参数 delta。
+// 实现者可被 ReActAgent 流式路径自动发现并使用，无需破坏既有 Provider 接口。
+type ToolStreamProvider interface {
+	Provider
+	StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error)
+}
+
+// CacheControl 描述 Prompt Caching 断点控制（Anthropic cache_control 等）。
+type CacheControl struct {
+	Type string `json:"type"`          // 例如 "ephemeral"
+	TTL  string `json:"ttl,omitempty"` // 例如 "5m" | "1h"
+}
+
+// ThinkingConfig 描述推理/思考链配置（Anthropic Extended Thinking / OpenAI reasoning_effort / Gemini thinking）。
+type ThinkingConfig struct {
+	Enabled      bool   `json:"enabled,omitempty"`
+	BudgetTokens int    `json:"budget_tokens,omitempty"`
+	Effort       string `json:"effort,omitempty"` // "low" | "medium" | "high"
+}
+
+// ToolCallDelta 表示流式返回中的工具调用参数增量片段。
+type ToolCallDelta struct {
+	Index          int    `json:"index"`
+	ID             string `json:"id,omitempty"`
+	Name           string `json:"name,omitempty"`
+	ArgumentsDelta string `json:"arguments_delta,omitempty"`
+}
+
 type Config struct {
 	APIKey      string         `json:"-"`
 	BaseURL     string         `json:"base_url,omitempty"`
@@ -30,43 +58,59 @@ type Config struct {
 }
 
 type CompletionRequest struct {
-	Messages       []ChatMessage   `json:"messages"`
-	Model          string          `json:"model,omitempty"`
-	Temperature    *float64        `json:"temperature,omitempty"` // 指针类型，用于区分"未设置"和显式设为 0
-	MaxTokens      int             `json:"max_tokens,omitempty"`
-	Stream         bool            `json:"stream,omitempty"`
-	ResponseFormat *ResponseFormat `json:"response_format,omitempty"` // 结构化输出格式控制
+	Messages        []ChatMessage    `json:"messages"`
+	Model           string           `json:"model,omitempty"`
+	Temperature     *float64         `json:"temperature,omitempty"` // 指针类型，用于区分"未设置"和显式设为 0
+	MaxTokens       int              `json:"max_tokens,omitempty"`
+	Stream          bool             `json:"stream,omitempty"`
+	Tools           []ToolDefinition `json:"tools,omitempty"`
+	Thinking        *ThinkingConfig  `json:"thinking,omitempty"`
+	UseResponsesAPI bool             `json:"use_responses_api,omitempty"`
+	ResponseFormat  *ResponseFormat  `json:"response_format,omitempty"` // 结构化输出格式控制
 }
 
 type ChatMessage struct {
-	Role        string         `json:"role"`
-	Content     string         `json:"content"`
-	ToolCalls   []FunctionCall `json:"tool_calls,omitempty"`
-	ToolCallID  string         `json:"tool_call_id,omitempty"`
-	IsToolError bool           `json:"is_error,omitempty"`
+	Role              string         `json:"role"`
+	Content           string         `json:"content"`
+	ToolCalls         []FunctionCall `json:"tool_calls,omitempty"`
+	ToolCallID        string         `json:"tool_call_id,omitempty"`
+	IsToolError       bool           `json:"is_error,omitempty"`
+	ReasoningContent  string         `json:"reasoning_content,omitempty"`
+	ThinkingSignature string         `json:"thinking_signature,omitempty"`
+	CacheControl      *CacheControl  `json:"cache_control,omitempty"`
 }
 
 type CompletionResponse struct {
-	ID      string `json:"id"`
-	Model   string `json:"model"`
-	Content string `json:"content"`
-	Role    string `json:"role"`
-	Usage   Usage  `json:"usage"`
+	ID                string `json:"id"`
+	Model             string `json:"model"`
+	Content           string `json:"content"`
+	Role              string `json:"role"`
+	ReasoningContent  string `json:"reasoning_content,omitempty"`
+	ThinkingSignature string `json:"thinking_signature,omitempty"`
+	Usage             Usage  `json:"usage"`
 }
 
 type Chunk struct {
-	Content string `json:"content"`
-	Done    bool   `json:"done"`
-	Usage   *Usage `json:"usage,omitempty"`
+	Content        string          `json:"content"`
+	Done           bool            `json:"done"`
+	Usage          *Usage          `json:"usage,omitempty"`
+	ReasoningDelta string          `json:"reasoning_delta,omitempty"`
+	ToolCallDeltas []ToolCallDelta `json:"tool_call_deltas,omitempty"`
+	FinishReason   string          `json:"finish_reason,omitempty"`
 	// Error 携带流中途的错误帧（如 provider 返回 429/5xx JSON error）。
 	// 消费者必须检查该字段；空字符串表示正常 chunk。
 	Error string `json:"error,omitempty"`
 }
 
 type ToolCallRequest struct {
-	Messages []ChatMessage    `json:"messages"`
-	Tools    []ToolDefinition `json:"tools"`
-	Model    string           `json:"model,omitempty"`
+	Messages        []ChatMessage    `json:"messages"`
+	Tools           []ToolDefinition `json:"tools"`
+	Model           string           `json:"model,omitempty"`
+	Temperature     *float64         `json:"temperature,omitempty"`
+	MaxTokens       int              `json:"max_tokens,omitempty"`
+	Thinking        *ThinkingConfig  `json:"thinking,omitempty"`
+	UseResponsesAPI bool             `json:"use_responses_api,omitempty"`
+	ResponseFormat  *ResponseFormat  `json:"response_format,omitempty"`
 }
 
 type ToolDefinition struct {
@@ -81,9 +125,11 @@ type FunctionDefinition struct {
 }
 
 type ToolCallResponse struct {
-	Content   string         `json:"content"`
-	ToolCalls []FunctionCall `json:"tool_calls,omitempty"`
-	Usage     Usage          `json:"usage"`
+	Content           string         `json:"content"`
+	ToolCalls         []FunctionCall `json:"tool_calls,omitempty"`
+	ReasoningContent  string         `json:"reasoning_content,omitempty"`
+	ThinkingSignature string         `json:"thinking_signature,omitempty"`
+	Usage             Usage          `json:"usage"`
 }
 
 type FunctionCall struct {
@@ -101,9 +147,12 @@ type ModelInfo struct {
 }
 
 type Usage struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	TotalTokens      int `json:"total_tokens"`
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	TotalTokens         int `json:"total_tokens"`
+	CachedPromptTokens  int `json:"cached_prompt_tokens,omitempty"`
+	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
+	ReasoningTokens     int `json:"reasoning_tokens,omitempty"`
 }
 
 // ResolveTemperature 从请求和配置中解析有效温度。

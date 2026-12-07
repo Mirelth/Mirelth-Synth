@@ -1,19 +1,12 @@
 package llm
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
-	"net/http"
 	"strings"
 	"time"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 5 Task 1：JSON 池化
 )
 
 const (
@@ -69,9 +62,7 @@ func (e *APIError) Error() string {
 
 type OpenAIProvider struct {
 	config Config
-	client *http.Client
-	// v6.x 评估 §4.2 P1-4：流式专用 client（无整体超时 + ResponseHeaderTimeout）
-	streamClient *http.Client
+	*BaseProvider
 }
 
 func NewOpenAIProvider(cfg Config) (*OpenAIProvider, error) {
@@ -91,13 +82,31 @@ func NewOpenAIProvider(cfg Config) (*OpenAIProvider, error) {
 
 	return &OpenAIProvider{
 		config:       cfg,
-		client:       NewDefaultLLMClient(defaultTimeout),
-		streamClient: NewDefaultLLMStreamClient(),
+		BaseProvider: NewBaseProvider(defaultTimeout),
 	}, nil
 }
 
 func (p *OpenAIProvider) Complete(ctx context.Context, req *CompletionRequest) (*CompletionResponse, error) {
 	model := p.resolveModel(req.Model)
+	if req.UseResponsesAPI {
+		maxTok := req.MaxTokens
+		if maxTok == 0 {
+			maxTok = p.config.MaxTokens
+		}
+		tr, err := callOpenAIResponsesAPI(ctx, p.BaseProvider, p.config.BaseURL, p.config.APIKey, model,
+			req.Messages, req.Tools, ResolveTemperature(req.Temperature, p.config.Temperature), maxTok, req.Thinking)
+		if err != nil {
+			return nil, err
+		}
+		return &CompletionResponse{
+			ID:               "resp",
+			Model:            model,
+			Content:          tr.Content,
+			Role:             "assistant",
+			ReasoningContent: tr.ReasoningContent,
+			Usage:            tr.Usage,
+		}, nil
+	}
 
 	// perf-v6 round 8 Task 4: typed request struct 减少反射
 	oaiReq := openaiChatRequest{
@@ -111,6 +120,12 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req *CompletionRequest) (
 		oaiReq.MaxTokens = req.MaxTokens
 	} else if p.config.MaxTokens > 0 {
 		oaiReq.MaxTokens = p.config.MaxTokens
+	}
+	if req.Thinking != nil && req.Thinking.Effort != "" {
+		oaiReq.ReasoningEffort = req.Thinking.Effort
+	}
+	if len(req.Tools) > 0 {
+		oaiReq.Tools = convertOpenAITools(req.Tools)
 	}
 	if req.ResponseFormat != nil {
 		oaiReq.ResponseFormat = convertResponseFormatToTyped(req.ResponseFormat)
@@ -134,199 +149,117 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req *CompletionRequest) (
 
 	choice := resp.Choices[0]
 	return &CompletionResponse{
-		ID:      resp.ID,
-		Model:   model,
-		Content: strings.TrimSpace(choice.Message.Content),
-		Role:    choice.Message.Role,
-		Usage: Usage{
-			PromptTokens:     resp.Usage.PromptTokens,
-			CompletionTokens: resp.Usage.CompletionTokens,
-			TotalTokens:      resp.Usage.TotalTokens,
-		},
+		ID:               resp.ID,
+		Model:            model,
+		Content:          strings.TrimSpace(choice.Message.Content),
+		Role:             choice.Message.Role,
+		ReasoningContent: choice.Message.ReasoningContent,
+		Usage:            usageFromOpenAI(resp.Usage),
 	}, nil
 }
 
 func (p *OpenAIProvider) Stream(ctx context.Context, req *CompletionRequest) (<-chan Chunk, error) {
 	model := p.resolveModel(req.Model)
 
-	// perf-v6 round 8 Task 4: typed request struct 减少反射
 	oaiReq := openaiChatRequest{
-		Model:    model,
-		Messages: p.buildMessages(req.Messages),
-		Stream:   true,
+		Model:         model,
+		Messages:      p.buildMessages(req.Messages),
+		Stream:        true,
+		StreamOptions: &openaiStreamOptions{IncludeUsage: true},
 	}
 	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil {
 		oaiReq.Temperature = temp
 	}
 	if req.MaxTokens > 0 {
 		oaiReq.MaxTokens = req.MaxTokens
-	}
-	if p.config.MaxTokens > 0 && req.MaxTokens == 0 {
+	} else if p.config.MaxTokens > 0 {
 		oaiReq.MaxTokens = p.config.MaxTokens
+	}
+	if req.Thinking != nil && req.Thinking.Effort != "" {
+		oaiReq.ReasoningEffort = req.Thinking.Effort
+	}
+	if len(req.Tools) > 0 {
+		oaiReq.Tools = convertOpenAITools(req.Tools)
 	}
 	if req.ResponseFormat != nil {
 		oaiReq.ResponseFormat = convertResponseFormatToTyped(req.ResponseFormat)
 	}
 
-	bodyBytes, err := jsonutil.Marshal(oaiReq) // perf-v6 round 5 Task 1
+	headers := map[string]string{
+		"Authorization": "Bearer " + p.config.APIKey,
+	}
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, p.config.BaseURL+"/chat/completions", headers, oaiReq, "openai")
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+		return nil, err
+	}
+	return streamOpenAISSE(ctx, resp, "openai"), nil
+}
+
+// StreamWithTools 支持在同一流中实时产出文本、reasoning_content 与 tool_call delta。
+func (p *OpenAIProvider) StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error) {
+	model := p.resolveModel(req.Model)
+
+	oaiReq := openaiChatRequest{
+		Model:         model,
+		Messages:      p.buildMessages(req.Messages),
+		Stream:        true,
+		StreamOptions: &openaiStreamOptions{IncludeUsage: true},
+		Tools:         convertOpenAITools(req.Tools),
+	}
+	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil {
+		oaiReq.Temperature = temp
+	}
+	if req.MaxTokens > 0 {
+		oaiReq.MaxTokens = req.MaxTokens
+	} else if p.config.MaxTokens > 0 {
+		oaiReq.MaxTokens = p.config.MaxTokens
+	}
+	if req.Thinking != nil && req.Thinking.Effort != "" {
+		oaiReq.ReasoningEffort = req.Thinking.Effort
+	}
+	if req.ResponseFormat != nil {
+		oaiReq.ResponseFormat = convertResponseFormatToTyped(req.ResponseFormat)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.config.BaseURL+"/chat/completions", bytes.NewReader(bodyBytes))
+	headers := map[string]string{
+		"Authorization": "Bearer " + p.config.APIKey,
+	}
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, p.config.BaseURL+"/chat/completions", headers, oaiReq, "openai")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.config.APIKey)
-	httpReq.Header.Set("User-Agent", userAgent)
-
-	// v6.x 评估 §4.2 P1-4：流式路径使用无整体超时的 stream client
-	resp, err := p.streamClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		limitedReader := io.LimitReader(resp.Body, maxResponseSize)
-		// 错误响应通常较小，io.ReadAll 在内部已经做了优化
-		respBody, _ := io.ReadAll(limitedReader)
-		var apiErr APIError
-		parsed := json.Unmarshal(respBody, &apiErr) == nil && apiErr.Message != ""
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPErrorOrAPIError("openai", resp.StatusCode, respBody, resp.Header, &apiErr, parsed)
-	}
-
-	ch := make(chan Chunk, 32)
-
-	// 背压超时（perf-v11 stage-3）：如果消费者在 streamBackpressureTimeout 内未读取，
-	// 跳过当前 chunk 而非无限阻塞。防止慢消费者拖垮 LLM 流的 goroutine 生命周期。
-	const streamBackpressureTimeout = 5 * time.Second
-	droppedChunks := 0
-	const maxDroppedChunks = 10 // 连续丢弃 N 个 chunk 后中断流（消费者可能已崩溃）
-
-	go func() {
-		defer close(ch)
-		defer resp.Body.Close()
-
-		scanner := bufio.NewScanner(resp.Body)
-		scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-		for scanner.Scan() {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-			}
-
-			line := scanner.Text()
-			if !strings.HasPrefix(line, "data: ") {
-				continue
-			}
-			data := strings.TrimPrefix(line, "data: ")
-			if data == "[DONE]" {
-				select {
-				case ch <- Chunk{Done: true}:
-				case <-ctx.Done():
-				}
-				return
-			}
-
-			// perf-v6 round 8 Task 1：使用 pooled *bytes.Reader 避免每条 SSE 消息分配
-			var sseResp openaiChatResponse
-			if err := jsonutil.DecodeString(data, &sseResp); err != nil {
-				continue
-			}
-			if sseResp.Error != nil {
-				_ = sendChunk(ctx, ch, Chunk{Error: sseResp.Error.Message, Done: true})
-				return
-			}
-			if len(sseResp.Choices) == 0 {
-				continue
-			}
-
-			chunk := Chunk{
-				Content: sseResp.Choices[0].Delta.Content,
-			}
-			if sseResp.Choices[0].FinishReason == "stop" {
-				chunk.Done = true
-				chunk.Usage = &Usage{
-					PromptTokens:     sseResp.Usage.PromptTokens,
-					CompletionTokens: sseResp.Usage.CompletionTokens,
-					TotalTokens:      sseResp.Usage.TotalTokens,
-				}
-			}
-			// 背压控制：限时发送，超时则丢弃并计数
-			timer := time.NewTimer(streamBackpressureTimeout)
-			select {
-			case ch <- chunk:
-				if !timer.Stop() {
-					<-timer.C
-				}
-				droppedChunks = 0 // 成功发送，重置计数器
-			case <-ctx.Done():
-				timer.Stop()
-				return
-			case <-timer.C:
-				// 消费者慢：丢弃当前 chunk
-				droppedChunks++
-				if droppedChunks >= maxDroppedChunks {
-					// 连续丢弃过多，放弃整个流
-					slog.Warn("OpenAI 流式背压超时，消费者可能已停止读取",
-						"dropped", droppedChunks, "timeout", streamBackpressureTimeout)
-					return
-				}
-			}
-			if chunk.Done {
-				return
-			}
-		}
-
-		if err := scanner.Err(); err != nil {
-			slog.Warn("OpenAI 流式读取错误", "error", err)
-		}
-		select {
-		case ch <- Chunk{Done: true}:
-		case <-ctx.Done():
-		}
-	}()
-
-	return ch, nil
+	return streamOpenAISSE(ctx, resp, "openai"), nil
 }
 
 func (p *OpenAIProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*ToolCallResponse, error) {
 	model := p.resolveModel(req.Model)
-
-	// perf-v6 Task C：typed struct 减少反射
-	tools := make([]openaiTool, len(req.Tools))
-	for i, t := range req.Tools {
-		// 将 map[string]any 转 json.RawMessage
-		var paramsRaw json.RawMessage
-		if t.Function.Parameters != nil {
-			if b, err := json.Marshal(t.Function.Parameters); err == nil {
-				paramsRaw = b
-			}
+	if req.UseResponsesAPI {
+		maxTok := req.MaxTokens
+		if maxTok == 0 {
+			maxTok = p.config.MaxTokens
 		}
-		tools[i] = openaiTool{
-			Type: t.Type,
-			Function: openaiToolFunction{
-				Name:        t.Function.Name,
-				Description: t.Function.Description,
-				Parameters:  paramsRaw,
-			},
-		}
+		return callOpenAIResponsesAPI(ctx, p.BaseProvider, p.config.BaseURL, p.config.APIKey, model,
+			req.Messages, req.Tools, ResolveTemperature(req.Temperature, p.config.Temperature), maxTok, req.Thinking)
 	}
 
 	oaiReq := openaiChatRequest{
 		Model:    model,
 		Messages: p.buildMessages(req.Messages),
-		Tools:    tools,
+		Tools:    convertOpenAITools(req.Tools),
 	}
-	if temp := ResolveTemperature(nil, p.config.Temperature); temp != nil {
+	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil {
 		oaiReq.Temperature = temp
 	}
-	if p.config.MaxTokens > 0 {
+	if req.MaxTokens > 0 {
+		oaiReq.MaxTokens = req.MaxTokens
+	} else if p.config.MaxTokens > 0 {
 		oaiReq.MaxTokens = p.config.MaxTokens
+	}
+	if req.Thinking != nil && req.Thinking.Effort != "" {
+		oaiReq.ReasoningEffort = req.Thinking.Effort
+	}
+	if req.ResponseFormat != nil {
+		oaiReq.ResponseFormat = convertResponseFormatToTyped(req.ResponseFormat)
 	}
 
 	raw, err := p.doRequest(ctx, "/chat/completions", oaiReq)
@@ -347,12 +280,9 @@ func (p *OpenAIProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*
 
 	choice := resp.Choices[0]
 	result := &ToolCallResponse{
-		Content: strings.TrimSpace(choice.Message.Content),
-		Usage: Usage{
-			PromptTokens:     resp.Usage.PromptTokens,
-			CompletionTokens: resp.Usage.CompletionTokens,
-			TotalTokens:      resp.Usage.TotalTokens,
-		},
+		Content:          strings.TrimSpace(choice.Message.Content),
+		ReasoningContent: choice.Message.ReasoningContent,
+		Usage:            usageFromOpenAI(resp.Usage),
 	}
 
 	if len(choice.Message.ToolCalls) > 0 {
@@ -413,43 +343,7 @@ func (p *OpenAIProvider) Info() ModelInfo {
 }
 
 func (p *OpenAIProvider) doRequest(ctx context.Context, path string, body any) (json.RawMessage, error) {
-	bodyBytes, err := jsonutil.Marshal(body) // perf-v6 round 5 Task 1
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.config.BaseURL+path, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.config.APIKey)
-	httpReq.Header.Set("User-Agent", userAgent)
-
-	resp, err := p.client.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	limitedReader := io.LimitReader(resp.Body, maxResponseSize)
-	// 优化（perf-v11 stage-2）：成功响应使用 io.ReadAll（标准库已优化），
-	// 避免 sync.Pool 在并行测试中可能引入的字节级竞态。错误响应（短）走池化路径。
-	respBody, err := io.ReadAll(limitedReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		var errResp struct {
-			Error *APIError `json:"error"`
-		}
-		parsed := json.Unmarshal(respBody, &errResp) == nil && errResp.Error != nil
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPErrorOrAPIError("openai", resp.StatusCode, respBody, resp.Header, errResp.Error, parsed)
-	}
-
-	return respBody, nil
+	return p.BaseProvider.DoRequest(ctx, p.config.BaseURL, path, "Bearer "+p.config.APIKey, body, "openai")
 }
 
 func (p *OpenAIProvider) resolveModel(reqModel string) string {
@@ -515,9 +409,10 @@ type openaiChatResponse struct {
 	Choices []struct {
 		Index   int `json:"index"`
 		Message struct {
-			Role      string `json:"role"`
-			Content   string `json:"content"`
-			ToolCalls []struct {
+			Role             string `json:"role"`
+			Content          string `json:"content"`
+			ReasoningContent string `json:"reasoning_content,omitempty"`
+			ToolCalls        []struct {
 				ID       string `json:"id"`
 				Type     string `json:"type"`
 				Function struct {
@@ -527,14 +422,20 @@ type openaiChatResponse struct {
 			} `json:"tool_calls"`
 		} `json:"message"`
 		Delta struct {
-			Content string `json:"content"`
+			Content          string `json:"content"`
+			ReasoningContent string `json:"reasoning_content,omitempty"`
+			ToolCalls        []struct {
+				Index    int    `json:"index"`
+				ID       string `json:"id,omitempty"`
+				Type     string `json:"type,omitempty"`
+				Function struct {
+					Name      string `json:"name,omitempty"`
+					Arguments string `json:"arguments,omitempty"`
+				} `json:"function,omitempty"`
+			} `json:"tool_calls,omitempty"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-		TotalTokens      int `json:"total_tokens"`
-	} `json:"usage"`
-	Error *APIError `json:"error,omitempty"`
+	Usage openaiUsage `json:"usage"`
+	Error *APIError   `json:"error,omitempty"`
 }

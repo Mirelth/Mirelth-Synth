@@ -324,9 +324,11 @@ func (a *ReActAgent) runLoopTurn(
 	}
 
 	assistantMsg := Message{
-		Role:      RoleAssistant,
-		Content:   thought.Content,
-		ToolCalls: thought.ToolCalls,
+		Role:              RoleAssistant,
+		Content:           thought.Content,
+		ToolCalls:         thought.ToolCalls,
+		ReasoningContent:  thought.ReasoningContent,
+		ThinkingSignature: thought.ThinkingSignature,
 	}
 	a.saveMemory(ctx, assistantMsg)
 

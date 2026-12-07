@@ -143,11 +143,14 @@ const (
 
 // Message represents a single message in the conversation
 type Message struct {
-	Role         Role                     `json:"role"`
-	Content      string                   `json:"content"`
-	ContentParts []multimodal.ContentPart `json:"content_parts,omitempty"`
-	ToolCalls    []ToolCall               `json:"tool_calls,omitempty"`
-	Metadata     Metadata                 `json:"metadata,omitempty"`
+	Role              Role                     `json:"role"`
+	Content           string                   `json:"content"`
+	ContentParts      []multimodal.ContentPart `json:"content_parts,omitempty"`
+	ToolCalls         []ToolCall               `json:"tool_calls,omitempty"`
+	ReasoningContent  string                   `json:"reasoning_content,omitempty"`
+	ThinkingSignature string                   `json:"thinking_signature,omitempty"`
+	CacheControl      *llm.CacheControl        `json:"cache_control,omitempty"`
+	Metadata          Metadata                 `json:"metadata,omitempty"`
 }
 
 // HasMultimodal 判断消息是否包含多模态内容
@@ -236,9 +239,11 @@ func (tr *ToolResult) ToMessage() Message {
 
 // Thought represents the LLM's reasoning output
 type Thought struct {
-	Content   string     `json:"content"`
-	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
-	Usage     llm.Usage  `json:"usage,omitempty"`
+	Content           string     `json:"content"`
+	ToolCalls         []ToolCall `json:"tool_calls,omitempty"`
+	ReasoningContent  string     `json:"reasoning_content,omitempty"`
+	ThinkingSignature string     `json:"thinking_signature,omitempty"`
+	Usage             llm.Usage  `json:"usage,omitempty"`
 }
 
 // Response represents the final response from an Agent
@@ -318,12 +323,14 @@ type PlanRecovery struct {
 type StreamEventType string
 
 const (
-	StreamEventToken      StreamEventType = "token"       // 逐 token 输出
-	StreamEventThought    StreamEventType = "thought"     // 思考/推理
-	StreamEventToolCall   StreamEventType = "tool_call"   // tool调用开始
-	StreamEventToolResult StreamEventType = "tool_result" // tool执行结果
-	StreamEventComplete   StreamEventType = "complete"    // 运行完成
-	StreamEventError      StreamEventType = "error"       // 错误
+	StreamEventToken         StreamEventType = "token"           // 逐 token 输出
+	StreamEventThought       StreamEventType = "thought"         // 思考/推理
+	StreamEventThinking      StreamEventType = "thinking"        // 原生思考链增量（Extended Thinking / Reasoning）
+	StreamEventToolCall      StreamEventType = "tool_call"       // tool调用开始
+	StreamEventToolCallDelta StreamEventType = "tool_call_delta" // 流式 tool 参数增量片段
+	StreamEventToolResult    StreamEventType = "tool_result"     // tool执行结果
+	StreamEventComplete      StreamEventType = "complete"        // 运行完成
+	StreamEventError         StreamEventType = "error"           // 错误
 )
 
 // StreamEvent 是流式输出的事件

@@ -135,12 +135,14 @@ type StreamEventType = core.StreamEventType
 
 // 流式事件类型常量
 const (
-	StreamEventToken      = core.StreamEventToken
-	StreamEventThought    = core.StreamEventThought
-	StreamEventToolCall   = core.StreamEventToolCall
-	StreamEventToolResult = core.StreamEventToolResult
-	StreamEventComplete   = core.StreamEventComplete
-	StreamEventError      = core.StreamEventError
+	StreamEventToken         = core.StreamEventToken
+	StreamEventThought       = core.StreamEventThought
+	StreamEventThinking      = core.StreamEventThinking
+	StreamEventToolCall      = core.StreamEventToolCall
+	StreamEventToolCallDelta = core.StreamEventToolCallDelta
+	StreamEventToolResult    = core.StreamEventToolResult
+	StreamEventComplete      = core.StreamEventComplete
+	StreamEventError         = core.StreamEventError
 )
 
 // StreamEvent 是流式输出的事件

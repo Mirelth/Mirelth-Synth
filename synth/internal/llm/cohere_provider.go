@@ -2,15 +2,13 @@ package llm
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
-	"io"
 	"log/slog"
-	"net/http"
 	"strings"
+
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
 )
 
 const (
@@ -18,12 +16,10 @@ const (
 	defaultCohereMaxContext = 128000
 )
 
-// CohereProvider 实现 Cohere v2 API 模型调用
+// CohereProvider 实现 Cohere v2 API 模型调用（嵌入 BaseProvider 复用共享 HTTP 底座）。
 type CohereProvider struct {
 	config Config
-	client *http.Client
-	// v6.x 评估 §4.2 P1-4：流式专用 client（无整体超时 + ResponseHeaderTimeout）
-	streamClient *http.Client
+	*BaseProvider
 }
 
 // NewCohereProvider 创建 Cohere Provider
@@ -44,8 +40,7 @@ func NewCohereProvider(cfg Config) (*CohereProvider, error) {
 
 	return &CohereProvider{
 		config:       cfg,
-		client:       NewDefaultLLMClient(defaultTimeout),
-		streamClient: NewDefaultLLMStreamClient(),
+		BaseProvider: NewBaseProvider(defaultTimeout),
 	}, nil
 }
 
@@ -112,28 +107,11 @@ func (p *CohereProvider) Stream(ctx context.Context, req *CompletionRequest) (<-
 		p.injectResponseFormat(body, req.ResponseFormat)
 	}
 
-	bodyBytes, err := jsonutil.MarshalBody(body)
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, p.config.BaseURL+"/chat", map[string]string{
+		"Authorization": "Bearer " + p.config.APIKey,
+	}, body, "cohere")
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.config.BaseURL+"/chat", bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	p.setHeaders(httpReq)
-
-	// v6.x 评估 §4.2 P1-4：流式路径使用无整体超时的 stream client
-	resp, err := p.streamClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPError("cohere", resp.StatusCode, respBody, resp.Header)
+		return nil, err
 	}
 
 	ch := make(chan Chunk, 32)
@@ -294,46 +272,8 @@ func (p *CohereProvider) Info() ModelInfo {
 
 // ===== 内部方法 =====
 
-func (p *CohereProvider) setHeaders(req *http.Request) {
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+p.config.APIKey)
-	req.Header.Set("User-Agent", userAgent)
-}
-
 func (p *CohereProvider) doRequest(ctx context.Context, path string, body any) (json.RawMessage, error) {
-	bodyBytes, err := jsonutil.MarshalBody(body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.config.BaseURL+path, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	p.setHeaders(httpReq)
-
-	resp, err := p.client.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	limitedReader := io.LimitReader(resp.Body, maxResponseSize)
-	respBody, err := io.ReadAll(limitedReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		var errResp struct {
-			Error *APIError `json:"error"`
-		}
-		parsed := json.Unmarshal(respBody, &errResp) == nil && errResp.Error != nil
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPErrorOrAPIError("cohere", resp.StatusCode, respBody, resp.Header, errResp.Error, parsed)
-	}
-
-	return respBody, nil
+	return p.BaseProvider.DoRequest(ctx, p.config.BaseURL, path, "Bearer "+p.config.APIKey, body, "cohere")
 }
 
 // buildMessages 将通用 ChatMessage 转换为 Cohere v2 格式

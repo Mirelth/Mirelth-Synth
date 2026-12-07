@@ -139,9 +139,11 @@ func (a *ReActAgent) syncReasoning(ctx context.Context, llmMessages []llm.ChatMe
 			thought = Thought{Content: completeResp.Content, Usage: addLLMUsage(resp.Usage, completeResp.Usage)}
 		} else {
 			thought = Thought{
-				Content:   resp.Content,
-				ToolCalls: convertToToolCalls(resp.ToolCalls),
-				Usage:     resp.Usage,
+				Content:           resp.Content,
+				ToolCalls:         convertToToolCalls(resp.ToolCalls),
+				ReasoningContent:  resp.ReasoningContent,
+				ThinkingSignature: resp.ThinkingSignature,
+				Usage:             resp.Usage,
 			}
 		}
 		a.recordLLM(time.Since(llmStart), nil)
@@ -151,7 +153,12 @@ func (a *ReActAgent) syncReasoning(ctx context.Context, llmMessages []llm.ChatMe
 			a.recordLLM(time.Since(llmStart), err)
 			return Thought{}, err
 		}
-		thought = Thought{Content: resp.Content, Usage: resp.Usage}
+		thought = Thought{
+			Content:           resp.Content,
+			ReasoningContent:  resp.ReasoningContent,
+			ThinkingSignature: resp.ThinkingSignature,
+			Usage:             resp.Usage,
+		}
 		a.recordLLM(time.Since(llmStart), nil)
 	}
 
@@ -163,9 +170,12 @@ func (a *ReActAgent) syncReasoning(ctx context.Context, llmMessages []llm.ChatMe
 // 只带 completion 的流式 chunk 把总量算成 0。
 func addLLMUsage(a, b llm.Usage) llm.Usage {
 	out := llm.Usage{
-		PromptTokens:     a.PromptTokens + b.PromptTokens,
-		CompletionTokens: a.CompletionTokens + b.CompletionTokens,
-		TotalTokens:      a.TotalTokens + b.TotalTokens,
+		PromptTokens:        a.PromptTokens + b.PromptTokens,
+		CompletionTokens:    a.CompletionTokens + b.CompletionTokens,
+		TotalTokens:         a.TotalTokens + b.TotalTokens,
+		CachedPromptTokens:  a.CachedPromptTokens + b.CachedPromptTokens,
+		CacheCreationTokens: a.CacheCreationTokens + b.CacheCreationTokens,
+		ReasoningTokens:     a.ReasoningTokens + b.ReasoningTokens,
 	}
 	if out.TotalTokens == 0 {
 		out.TotalTokens = out.PromptTokens + out.CompletionTokens
@@ -178,9 +188,8 @@ func addLLMUsage(a, b llm.Usage) llm.Usage {
 // 优化（Task 1.5 / Task 2.5 / P2）：
 //   - 流式拼接改用 strings.Builder，避免 O(n^2) 的字符串拼接
 //   - toolDefs 一次性转换，复用传入的 []llm.ToolDefinition，不再重复 tk.Definitions()
-//   - P2：provider 支持流式 tool_calls（StreamingToolCallProvider）时，从单次
-//     流式请求中累积 tool_calls，不再发第二次非流式请求；Usage 取流式最终
-//     chunk 或按字符数估算，成本追踪不再丢失。不支持的 provider 回退原路径。
+//   - P2：provider 支持流式 tool_calls（StreamingToolCallProvider 或 llm.ToolStreamProvider）时，
+//     从单次流式请求中实时分发思考链与 tool_call 参数增量并累积 tool_calls，不再发第二次非流式请求。
 func (a *ReActAgent) streamReasoning(ctx context.Context, cfg loopConfig, llmMessages []llm.ChatMessage, toolDefs []llm.ToolDefinition, llmStart time.Time) (Thought, error) {
 	// P2：单次流式请求直接获取 tool_calls（消除双倍 LLM 调用）
 	if len(toolDefs) > 0 {
@@ -191,6 +200,16 @@ func (a *ReActAgent) streamReasoning(ctx context.Context, cfg loopConfig, llmMes
 				return thought, nil
 			}
 			// ctx 取消等真实错误不回退；仅"流式 tool_calls 不可用"时回退原路径
+			if !errors.Is(err, errStreamToolCallsUnavailable) {
+				return Thought{}, err
+			}
+		}
+		if tsp, ok := a.config.Model.(llm.ToolStreamProvider); ok {
+			thought, err := a.streamReasoningWithLLMToolStream(ctx, cfg, tsp, llmMessages, toolDefs)
+			if err == nil {
+				a.recordLLM(time.Since(llmStart), nil)
+				return thought, nil
+			}
 			if !errors.Is(err, errStreamToolCallsUnavailable) {
 				return Thought{}, err
 			}
@@ -364,6 +383,88 @@ func (a *ReActAgent) streamReasoningToolCalls(ctx context.Context, cfg loopConfi
 		thought.Usage = *usage
 	default:
 		// 拿不到时按字符数估算（含 tool 参数），无任何文本则如实置零
+		output := thought.Content
+		for _, c := range thought.ToolCalls {
+			output += c.Name + c.Args
+		}
+		thought.Usage = estimateStreamUsage(llmMessages, output)
+	}
+	return thought, nil
+}
+
+// streamReasoningWithLLMToolStream 使用 llm.ToolStreamProvider 在单次 SSE 流中
+// 同时产出 StreamEventThinking、StreamEventToken 与 StreamEventToolCallDelta，并拼装完整工具调用。
+func (a *ReActAgent) streamReasoningWithLLMToolStream(ctx context.Context, cfg loopConfig, tsp llm.ToolStreamProvider, llmMessages []llm.ChatMessage, toolDefs []llm.ToolDefinition) (Thought, error) {
+	streamCh, err := tsp.StreamWithTools(ctx, &llm.ToolCallRequest{
+		Messages:    llmMessages,
+		Tools:       toolDefs,
+		Temperature: llm.Float64Ptr(a.config.Temperature),
+	})
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return Thought{}, ctxErr
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return Thought{}, err
+		}
+		return Thought{}, fmt.Errorf("%w: %v", errStreamToolCallsUnavailable, err)
+	}
+
+	var contentBuilder strings.Builder
+	var reasoningBuilder strings.Builder
+	contentBuilder.Grow(4096)
+	acc := newStreamToolCallAccumulator()
+	var usage *llm.Usage
+
+	for chunk := range streamCh {
+		if ctx.Err() != nil {
+			_ = a.lifecycle.SetStatus(StatusCancelled)
+			a.emitStream(cfg, StreamEvent{Type: StreamEventError, Content: ctx.Err().Error()})
+			return Thought{}, ctx.Err()
+		}
+		if chunk.Error != "" {
+			return Thought{}, fmt.Errorf("stream error: %s", chunk.Error)
+		}
+		if chunk.ReasoningDelta != "" {
+			reasoningBuilder.WriteString(chunk.ReasoningDelta)
+			a.emitStream(cfg, StreamEvent{Type: StreamEventThinking, Content: chunk.ReasoningDelta})
+		}
+		if chunk.Content != "" {
+			contentBuilder.WriteString(chunk.Content)
+			a.emitStream(cfg, StreamEvent{Type: StreamEventToken, Content: chunk.Content})
+		}
+		for _, d := range chunk.ToolCallDeltas {
+			a.emitStream(cfg, StreamEvent{
+				Type:    StreamEventToolCallDelta,
+				Content: d.Name,
+				Data:    d,
+			})
+			acc.add(ToolCallDelta{
+				Index:     d.Index,
+				ID:        d.ID,
+				Name:      d.Name,
+				Arguments: d.ArgumentsDelta,
+			})
+		}
+		if chunk.Usage != nil {
+			u := *chunk.Usage
+			usage = &u
+		}
+		if chunk.Done {
+			break
+		}
+	}
+
+	thought := Thought{
+		Content:          contentBuilder.String(),
+		ReasoningContent: reasoningBuilder.String(),
+	}
+	if calls := acc.result(); len(calls) > 0 {
+		thought.ToolCalls = convertToToolCalls(calls)
+	}
+	if usage != nil {
+		thought.Usage = *usage
+	} else {
 		output := thought.Content
 		for _, c := range thought.ToolCalls {
 			output += c.Name + c.Args

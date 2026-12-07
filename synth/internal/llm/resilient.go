@@ -165,6 +165,80 @@ func (r *ResilientProvider) CallTools(ctx context.Context, req *ToolCallRequest)
 	return resp, nil
 }
 
+// StreamWithTools 实现 ToolStreamProvider 接口，带熔断、重试与 Fallback；
+// 若底层 Provider 未实现 ToolStreamProvider，则透明包装 CallTools 为流式事件。
+func (r *ResilientProvider) StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error) {
+	if err := r.checkCircuit(); err != nil {
+		return nil, err
+	}
+
+	callOrStream := func(p Provider) (<-chan Chunk, error) {
+		if tsp, ok := p.(ToolStreamProvider); ok {
+			return tsp.StreamWithTools(ctx, req)
+		}
+		resp, err := p.CallTools(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		ch := make(chan Chunk, 2)
+		var deltas []ToolCallDelta
+		for i, tc := range resp.ToolCalls {
+			deltas = append(deltas, ToolCallDelta{
+				Index:          i,
+				ID:             tc.ID,
+				Name:           tc.Name,
+				ArgumentsDelta: tc.Arguments,
+			})
+		}
+		u := resp.Usage
+		ch <- Chunk{
+			Content:        resp.Content,
+			ReasoningDelta: resp.ReasoningContent,
+			ToolCallDeltas: deltas,
+			Usage:          &u,
+			Done:           true,
+		}
+		close(ch)
+		return ch, nil
+	}
+
+	var lastErr error
+	for attempt := 0; attempt <= 1; attempt++ {
+		if attempt > 0 {
+			backoff := r.computeRetryBackoff(attempt, lastErr)
+			timer := time.NewTimer(backoff)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			}
+			timer.Stop()
+		}
+		ch, err := callOrStream(r.primary)
+		if err == nil {
+			r.recordSuccess()
+			return ch, nil
+		}
+		lastErr = err
+		if re := AsRetryableError(err); re != nil && !re.IsRetryable() {
+			return nil, err
+		}
+	}
+
+	for _, fb := range r.getFallbacks() {
+		ch, fbErr := callOrStream(fb)
+		if fbErr == nil {
+			r.recordSuccess()
+			return ch, nil
+		}
+		lastErr = fbErr
+	}
+
+	r.recordFailure(lastErr)
+	return nil, fmt.Errorf("%w: stream with tools failed on all providers: %v", ErrFallbackFailed, lastErr)
+}
+
 func (r *ResilientProvider) Embeddings(ctx context.Context, texts []string) ([][]float32, error) {
 	if embedder, ok := r.primary.(Embedder); ok {
 		resp, err := embedder.Embeddings(ctx, texts)

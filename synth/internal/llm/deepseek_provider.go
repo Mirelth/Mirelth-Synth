@@ -92,3 +92,11 @@ func (p *DeepSeekProvider) CallTools(ctx context.Context, req *ToolCallRequest) 
 	}
 	return p.OpenAIProvider.CallTools(ctx, req)
 }
+
+// StreamWithTools 重写 StreamWithTools 以确保使用 DeepSeek 默认配置
+func (p *DeepSeekProvider) StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error) {
+	if req.Model == "" {
+		req.Model = p.config.Model
+	}
+	return p.OpenAIProvider.StreamWithTools(ctx, req)
+}

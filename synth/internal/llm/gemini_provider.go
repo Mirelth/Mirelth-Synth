@@ -2,14 +2,10 @@ package llm
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
-	"io"
 	"log/slog"
-	"net/http"
 	"strings"
 )
 
@@ -20,12 +16,10 @@ const (
 	geminiEmptyContentsFallback = "Hello"
 )
 
-// GeminiProvider 实现 Google Gemini 系列模型调用
+// GeminiProvider 实现 Google Gemini 系列模型调用（嵌入 BaseProvider 复用共享 HTTP 底座）。
 type GeminiProvider struct {
 	config Config
-	client *http.Client
-	// v6.x 评估 §4.2 P1-4：流式专用 client（无整体超时 + ResponseHeaderTimeout）
-	streamClient *http.Client
+	*BaseProvider
 }
 
 // NewGeminiProvider 创建 Google Gemini Provider
@@ -46,36 +40,13 @@ func NewGeminiProvider(cfg Config) (*GeminiProvider, error) {
 
 	return &GeminiProvider{
 		config:       cfg,
-		client:       NewDefaultLLMClient(defaultTimeout),
-		streamClient: NewDefaultLLMStreamClient(),
+		BaseProvider: NewBaseProvider(defaultTimeout),
 	}, nil
 }
 
 func (p *GeminiProvider) Complete(ctx context.Context, req *CompletionRequest) (*CompletionResponse, error) {
 	model := p.resolveModel(req)
-	contents := p.buildContents(req.Messages)
-
-	body := map[string]any{
-		"contents": contents,
-	}
-	if sysParts := p.buildSystemInstruction(req.Messages); len(sysParts) > 0 {
-		body["systemInstruction"] = map[string]any{
-			"parts": sysParts,
-		}
-	}
-	generationConfig := map[string]any{}
-	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil && *temp > 0 {
-		generationConfig["temperature"] = temp
-	}
-	if maxTok := p.resolveMaxTokens(req); maxTok > 0 {
-		generationConfig["maxOutputTokens"] = maxTok
-	}
-	if req.ResponseFormat != nil {
-		p.injectResponseFormat(generationConfig, req.ResponseFormat)
-	}
-	if len(generationConfig) > 0 {
-		body["generationConfig"] = generationConfig
-	}
+	body := p.buildGenerateBody(req.Messages, ResolveTemperature(req.Temperature, p.config.Temperature), p.resolveMaxTokens(req), req.Thinking, req.ResponseFormat, req.Tools)
 
 	raw, err := p.doRequest(ctx, model, ":generateContent", body)
 	if err != nil {
@@ -87,76 +58,54 @@ func (p *GeminiProvider) Complete(ctx context.Context, req *CompletionRequest) (
 		return nil, fmt.Errorf("%w: %w", ErrResponseParseFailed, err)
 	}
 
-	content := ""
-	if len(resp.Candidates) > 0 && len(resp.Candidates[0].Content.Parts) > 0 {
-		content = resp.Candidates[0].Content.Parts[0].Text
+	var textParts, thinkParts []string
+	if len(resp.Candidates) > 0 {
+		for _, part := range resp.Candidates[0].Content.Parts {
+			if part.Thought {
+				thinkParts = append(thinkParts, part.Text)
+			} else if part.Text != "" {
+				textParts = append(textParts, part.Text)
+			}
+		}
 	}
 
 	return &CompletionResponse{
-		ID:      fmt.Sprintf("gemini-%d", resp.UsageMetadata.TotalTokenCount),
-		Model:   model,
-		Content: content,
-		Role:    "assistant",
-		Usage: Usage{
-			PromptTokens:     resp.UsageMetadata.PromptTokenCount,
-			CompletionTokens: resp.UsageMetadata.CandidatesTokenCount,
-			TotalTokens:      resp.UsageMetadata.TotalTokenCount,
-		},
+		ID:               fmt.Sprintf("gemini-%d", resp.UsageMetadata.TotalTokenCount),
+		Model:            model,
+		Content:          strings.Join(textParts, ""),
+		Role:             "assistant",
+		ReasoningContent: strings.Join(thinkParts, ""),
+		Usage:            usageFromGemini(resp.UsageMetadata),
 	}, nil
 }
 
 func (p *GeminiProvider) Stream(ctx context.Context, req *CompletionRequest) (<-chan Chunk, error) {
 	model := p.resolveModel(req)
-	contents := p.buildContents(req.Messages)
+	body := p.buildGenerateBody(req.Messages, ResolveTemperature(req.Temperature, p.config.Temperature), p.resolveMaxTokens(req), req.Thinking, req.ResponseFormat, req.Tools)
+	return p.streamGenerate(ctx, model, body)
+}
 
-	body := map[string]any{
-		"contents": contents,
+// StreamWithTools 支持在同一流中实时产出文本、思考链（thought）与 functionCall。
+func (p *GeminiProvider) StreamWithTools(ctx context.Context, req *ToolCallRequest) (<-chan Chunk, error) {
+	model := p.config.Model
+	if req.Model != "" {
+		model = req.Model
 	}
-	if sysParts := p.buildSystemInstruction(req.Messages); len(sysParts) > 0 {
-		body["systemInstruction"] = map[string]any{
-			"parts": sysParts,
-		}
+	maxTok := req.MaxTokens
+	if maxTok == 0 {
+		maxTok = p.config.MaxTokens
 	}
-	generationConfig := map[string]any{}
-	if temp := ResolveTemperature(req.Temperature, p.config.Temperature); temp != nil && *temp > 0 {
-		generationConfig["temperature"] = temp
-	}
-	if maxTok := p.resolveMaxTokens(req); maxTok > 0 {
-		generationConfig["maxOutputTokens"] = maxTok
-	}
-	if req.ResponseFormat != nil {
-		p.injectResponseFormat(generationConfig, req.ResponseFormat)
-	}
-	if len(generationConfig) > 0 {
-		body["generationConfig"] = generationConfig
-	}
+	body := p.buildGenerateBody(req.Messages, ResolveTemperature(req.Temperature, p.config.Temperature), maxTok, req.Thinking, req.ResponseFormat, req.Tools)
+	return p.streamGenerate(ctx, model, body)
+}
 
-	bodyBytes, err := jsonutil.MarshalBody(body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
+func (p *GeminiProvider) streamGenerate(ctx context.Context, model string, body map[string]any) (<-chan Chunk, error) {
 	url := fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s",
 		p.config.BaseURL, model, p.config.APIKey)
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(bodyBytes))
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, url, nil, body, "gemini")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("User-Agent", userAgent)
-
-	// v6.x 评估 §4.2 P1-4：流式路径使用无整体超时的 stream client
-	resp, err := p.streamClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPError("gemini", resp.StatusCode, respBody, resp.Header)
+		return nil, err
 	}
 
 	ch := make(chan Chunk, 32)
@@ -164,6 +113,7 @@ func (p *GeminiProvider) Stream(ctx context.Context, req *CompletionRequest) (<-
 		defer close(ch)
 		defer resp.Body.Close()
 
+		toolIdx := 0
 		scanner := bufio.NewScanner(resp.Body)
 		scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
 		for scanner.Scan() {
@@ -180,29 +130,55 @@ func (p *GeminiProvider) Stream(ctx context.Context, req *CompletionRequest) (<-
 			data := strings.TrimPrefix(line, "data: ")
 
 			var sseResp geminiResponse
-			// perf-v6 round 8 Task 1：使用 pooled stringReader 避免每条 SSE 消息分配
-			if err := jsonutil.DecodeString(data, &sseResp); err != nil {
+			if err := json.Unmarshal([]byte(data), &sseResp); err != nil {
 				continue
 			}
 
-			if len(sseResp.Candidates) > 0 && len(sseResp.Candidates[0].Content.Parts) > 0 {
-				chunk := Chunk{
-					Content: sseResp.Candidates[0].Content.Parts[0].Text,
-				}
-				if sseResp.Candidates[0].FinishReason == "STOP" {
-					chunk.Done = true
-					chunk.Usage = &Usage{
-						PromptTokens:     sseResp.UsageMetadata.PromptTokenCount,
-						CompletionTokens: sseResp.UsageMetadata.CandidatesTokenCount,
-						TotalTokens:      sseResp.UsageMetadata.TotalTokenCount,
+			var chunk Chunk
+			var emit bool
+			if len(sseResp.Candidates) > 0 {
+				cand := sseResp.Candidates[0]
+				for _, part := range cand.Content.Parts {
+					if part.Thought && part.Text != "" {
+						chunk.ReasoningDelta += part.Text
+						emit = true
+					} else if part.Text != "" {
+						chunk.Content += part.Text
+						emit = true
+					}
+					if part.FunctionCall.Name != "" {
+						argsJSON, mErr := json.Marshal(part.FunctionCall.Args)
+						if mErr == nil {
+							chunk.ToolCallDeltas = append(chunk.ToolCallDeltas, ToolCallDelta{
+								Index:          toolIdx,
+								ID:             fmt.Sprintf("gemini_fc_%s_%d", part.FunctionCall.Name, toolIdx),
+								Name:           part.FunctionCall.Name,
+								ArgumentsDelta: string(argsJSON),
+							})
+							toolIdx++
+							emit = true
+						}
 					}
 				}
-				if !sendChunk(ctx, ch, chunk) {
-					return
+				if cand.FinishReason != "" {
+					chunk.FinishReason = cand.FinishReason
+					if cand.FinishReason == "STOP" {
+						chunk.Done = true
+					}
+					u := usageFromGemini(sseResp.UsageMetadata)
+					chunk.Usage = &u
+					emit = true
 				}
-				if chunk.Done {
-					return
-				}
+			}
+
+			if !emit {
+				continue
+			}
+			if !sendChunk(ctx, ch, chunk) {
+				return
+			}
+			if chunk.Done {
+				return
 			}
 		}
 		if err := scanner.Err(); err != nil {
@@ -222,24 +198,11 @@ func (p *GeminiProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*
 	if req.Model != "" {
 		model = req.Model
 	}
-
-	contents := p.buildContents(req.Messages)
-
-	declarations := make([]geminiFunctionDeclaration, len(req.Tools))
-	for i, t := range req.Tools {
-		declarations[i] = geminiFunctionDeclaration{
-			Name:        t.Function.Name,
-			Description: t.Function.Description,
-			Parameters:  t.Function.Parameters,
-		}
+	maxTok := req.MaxTokens
+	if maxTok == 0 {
+		maxTok = p.config.MaxTokens
 	}
-
-	body := map[string]any{
-		"contents": contents,
-		"tools": []geminiToolContainer{
-			{FunctionDeclarations: declarations},
-		},
-	}
+	body := p.buildGenerateBody(req.Messages, ResolveTemperature(req.Temperature, p.config.Temperature), maxTok, req.Thinking, req.ResponseFormat, req.Tools)
 
 	raw, err := p.doRequest(ctx, model, ":generateContent", body)
 	if err != nil {
@@ -252,17 +215,16 @@ func (p *GeminiProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*
 	}
 
 	result := &ToolCallResponse{
-		Usage: Usage{
-			PromptTokens:     resp.UsageMetadata.PromptTokenCount,
-			CompletionTokens: resp.UsageMetadata.CandidatesTokenCount,
-			TotalTokens:      resp.UsageMetadata.TotalTokenCount,
-		},
+		Usage: usageFromGemini(resp.UsageMetadata),
 	}
 
 	if len(resp.Candidates) > 0 {
+		var textParts, thinkParts []string
 		for _, part := range resp.Candidates[0].Content.Parts {
-			if part.Text != "" {
-				result.Content = part.Text
+			if part.Thought && part.Text != "" {
+				thinkParts = append(thinkParts, part.Text)
+			} else if part.Text != "" {
+				textParts = append(textParts, part.Text)
 			}
 			if part.FunctionCall.Name != "" {
 				argsJSON, err := json.Marshal(part.FunctionCall.Args)
@@ -276,6 +238,8 @@ func (p *GeminiProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*
 				})
 			}
 		}
+		result.Content = strings.Join(textParts, "")
+		result.ReasoningContent = strings.Join(thinkParts, "")
 	}
 
 	return result, nil
@@ -352,44 +316,70 @@ func (p *GeminiProvider) Info() ModelInfo {
 
 // ===== 内部方法 =====
 
-func (p *GeminiProvider) doRequest(ctx context.Context, model, action string, body any) (json.RawMessage, error) {
-	bodyBytes, err := jsonutil.MarshalBody(body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+func (p *GeminiProvider) buildGenerateBody(
+	msgs []ChatMessage,
+	temp *float64,
+	maxTokens int,
+	thinking *ThinkingConfig,
+	rf *ResponseFormat,
+	tools []ToolDefinition,
+) map[string]any {
+	body := map[string]any{
+		"contents": p.buildContents(msgs),
 	}
+	if sysParts := p.buildSystemInstruction(msgs); len(sysParts) > 0 {
+		body["systemInstruction"] = map[string]any{
+			"parts": sysParts,
+		}
+	}
+	generationConfig := map[string]any{}
+	if temp != nil && *temp > 0 {
+		generationConfig["temperature"] = temp
+	}
+	if maxTokens > 0 {
+		generationConfig["maxOutputTokens"] = maxTokens
+	}
+	if thinking != nil && thinking.Enabled && thinking.BudgetTokens > 0 {
+		generationConfig["thinkingConfig"] = map[string]any{
+			"thinkingBudget": thinking.BudgetTokens,
+		}
+	}
+	if rf != nil {
+		p.injectResponseFormat(generationConfig, rf)
+	}
+	if len(generationConfig) > 0 {
+		body["generationConfig"] = generationConfig
+	}
+	if len(tools) > 0 {
+		declarations := make([]geminiFunctionDeclaration, len(tools))
+		for i, t := range tools {
+			declarations[i] = geminiFunctionDeclaration{
+				Name:        t.Function.Name,
+				Description: t.Function.Description,
+				Parameters:  t.Function.Parameters,
+			}
+		}
+		body["tools"] = []geminiToolContainer{
+			{FunctionDeclarations: declarations},
+		}
+	}
+	return body
+}
 
+func usageFromGemini(u geminiUsageMetadata) Usage {
+	return Usage{
+		PromptTokens:       u.PromptTokenCount,
+		CompletionTokens:   u.CandidatesTokenCount,
+		TotalTokens:        u.TotalTokenCount,
+		CachedPromptTokens: u.CachedContentTokenCount,
+		ReasoningTokens:    u.ThoughtsTokenCount,
+	}
+}
+
+func (p *GeminiProvider) doRequest(ctx context.Context, model, action string, body any) (json.RawMessage, error) {
 	url := fmt.Sprintf("%s/v1beta/models/%s%s?key=%s",
 		p.config.BaseURL, model, action, p.config.APIKey)
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("User-Agent", userAgent)
-
-	resp, err := p.client.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	limitedReader := io.LimitReader(resp.Body, maxResponseSize)
-	respBody, err := io.ReadAll(limitedReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		var errResp struct {
-			Error *APIError `json:"error"`
-		}
-		parsed := json.Unmarshal(respBody, &errResp) == nil && errResp.Error != nil
-		// perf-v6 round 8 Task 3：携带 Retry-After + 错误分类
-		return nil, NewHTTPErrorOrAPIError("gemini", resp.StatusCode, respBody, resp.Header, errResp.Error, parsed)
-	}
-
-	return respBody, nil
+	return p.BaseProvider.DoRequestCustom(ctx, url, "POST", nil, body, "gemini")
 }
 
 // buildContents 将通用 ChatMessage 转换为 Gemini contents 格式
@@ -445,11 +435,20 @@ func (p *GeminiProvider) resolveMaxTokens(req *CompletionRequest) int {
 
 // ===== Gemini API 响应类型 =====
 
+type geminiUsageMetadata struct {
+	PromptTokenCount        int `json:"promptTokenCount"`
+	CandidatesTokenCount    int `json:"candidatesTokenCount"`
+	TotalTokenCount         int `json:"totalTokenCount"`
+	CachedContentTokenCount int `json:"cachedContentTokenCount,omitempty"`
+	ThoughtsTokenCount      int `json:"thoughtsTokenCount,omitempty"`
+}
+
 type geminiResponse struct {
 	Candidates []struct {
 		Content struct {
 			Parts []struct {
 				Text         string `json:"text,omitempty"`
+				Thought      bool   `json:"thought,omitempty"`
 				FunctionCall struct {
 					Name string         `json:"name,omitempty"`
 					Args map[string]any `json:"args,omitempty"`
@@ -459,11 +458,7 @@ type geminiResponse struct {
 		} `json:"content"`
 		FinishReason string `json:"finishReason,omitempty"`
 	} `json:"candidates"`
-	UsageMetadata struct {
-		PromptTokenCount     int `json:"promptTokenCount"`
-		CandidatesTokenCount int `json:"candidatesTokenCount"`
-		TotalTokenCount      int `json:"totalTokenCount"`
-	} `json:"usageMetadata"`
+	UsageMetadata geminiUsageMetadata `json:"usageMetadata"`
 }
 
 type geminiFunctionDeclaration struct {
