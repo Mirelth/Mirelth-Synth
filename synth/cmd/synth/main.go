@@ -64,6 +64,7 @@ Commands:
   profile      display agent growth profile
   live            常驻长活模式（自唤醒/闲时自调度/崩溃自愈）
   a2a          A2A protocol interop (interop-check)
+  wasm         WASM plugin supply-chain & Guest SDK toolchain (keygen/sign/verify/inspect/init)
   migrate      rewrite module import paths for the next major (v7 -> v8)
   realtime     realtime multimodal session (voice)
   create-edge-agent  create an Edge Agent project
@@ -118,6 +119,8 @@ func main() {
 		err = runProfile(args)
 	case "a2a":
 		err = runA2A(args)
+	case "wasm":
+		err = runWASM(args)
 	case "realtime":
 		err = runRealtime(args)
 	case "create-edge-agent":

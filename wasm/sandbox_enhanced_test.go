@@ -109,3 +109,39 @@ func TestEnhancedSandbox_ExecuteMinimalModule(t *testing.T) {
 		t.Log("module without exports - this is expected behavior")
 	}
 }
+
+func TestEnhancedSandbox_ConcurrentExecute(t *testing.T) {
+	ctx := context.Background()
+	sb := NewEnhancedSandbox(ctx, DefaultSandboxConfig())
+	defer sb.Close(ctx)
+
+	// (module (func (export "ans") (result i64) i64.const 7))
+	mod := []byte{
+		0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+		0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7e,
+		0x03, 0x02, 0x01, 0x00,
+		0x07, 0x07, 0x01, 0x03, 'a', 'n', 's', 0x00, 0x00,
+		0x0a, 0x06, 0x01, 0x04, 0x00, 0x42, 0x07, 0x0b,
+	}
+
+	errCh := make(chan error, 12)
+	for i := 0; i < 12; i++ {
+		go func() {
+			v, err := sb.Execute(ctx, mod, "ans")
+			if err != nil {
+				errCh <- err
+				return
+			}
+			if v != 7 {
+				errCh <- context.DeadlineExceeded
+				return
+			}
+			errCh <- nil
+		}()
+	}
+	for i := 0; i < 12; i++ {
+		if err := <-errCh; err != nil {
+			t.Fatalf("concurrent Execute failed: %v", err)
+		}
+	}
+}

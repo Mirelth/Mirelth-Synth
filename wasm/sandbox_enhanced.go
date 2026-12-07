@@ -37,7 +37,16 @@ type EnhancedSandbox struct {
 
 // NewEnhancedSandbox 创建增强 WASM 沙箱
 func NewEnhancedSandbox(ctx context.Context, config SandboxConfig) *EnhancedSandbox {
-	rt := wazero.NewRuntime(ctx)
+	if config.MaxMemoryPages <= 0 {
+		config.MaxMemoryPages = 16
+	}
+	if config.MaxExecutionTime <= 0 {
+		config.MaxExecutionTime = 5 * time.Second
+	}
+	rtCfg := wazero.NewRuntimeConfig().
+		WithMemoryLimitPages(uint32(config.MaxMemoryPages)).
+		WithCloseOnContextDone(true)
+	rt := wazero.NewRuntimeWithConfig(ctx, rtCfg)
 	return &EnhancedSandbox{
 		runtime: rt,
 		config:  config,
@@ -49,13 +58,14 @@ func (s *EnhancedSandbox) Close(ctx context.Context) error {
 	return s.runtime.Close(ctx)
 }
 
-// Execute 执行 WASM 模块中的指定函数
+// Execute 执行 WASM 模块中的指定函数（匿名实例化支持并发调用）。
 func (s *EnhancedSandbox) Execute(ctx context.Context, wasmBytes []byte, funcName string, args ...uint64) (uint64, error) {
 	compiled, err := s.runtime.CompileModule(ctx, wasmBytes)
 	if err != nil {
 		return 0, fmt.Errorf("compile module failed: %w", err)
 	}
-	modConfig := wazero.NewModuleConfig().WithName(funcName)
+	defer compiled.Close(ctx)
+	modConfig := wazero.NewModuleConfig().WithName("")
 	if s.config.MaxExecutionTime > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, s.config.MaxExecutionTime)

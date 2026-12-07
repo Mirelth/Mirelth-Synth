@@ -133,6 +133,9 @@ func (r *Runtime) Call(parent context.Context, moduleName, function string, args
 	if err != nil {
 		return nil, fmt.Errorf("wasm: alloc: %w", err)
 	}
+	if len(offset) == 0 {
+		return nil, errors.New("wasm: alloc returned no offset")
+	}
 
 	if !mem.Write(uint32(offset[0]), args) {
 		return nil, errors.New("wasm: memory write failed")
