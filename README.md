@@ -58,11 +58,11 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ## Core v8.0 capabilities
 
-- **ReAct engine & modern Go DX** — `synth.NewAgent` functional options, per-turn SQLite/etcd/Redis checkpoints, crash resume, context trimming, 30+ lifecycle hooks, and native `iter.Seq2` full-event streaming (`EventsSeq`).
-- **Standard protocols out of the box** — **MCP** client/registry, **A2A** cross-process delegation with atomic file persistence and `ResumePendingTasks()`, and **AG-UI** SSE HTTP streaming (`synth.NewAGUIHandler`).
-- **Hardened security & signed WASM sandbox** — ACL, shell allowlist, cross-platform path-traversal/symlink jail, in-loop guardrails (injection / PII / topic), plus zero-CGO `wazero` WASM execution gated by Ed25519 signatures.
-- **Three-tier embedded memory** — pure-Go SQLite (`modernc.org/sqlite`) + FTS5 + HNSW vector index + RRF hybrid RAG (with optional `pgvector/` module).
-- **10+ LLM providers behind one interface** — OpenAI, Anthropic, Gemini, Ollama (local), Azure, DeepSeek, Qwen, GLM, Mistral, Cohere — with exponential-backoff retry, fallback chain, and circuit breaker.
+- **ReAct engine & modern Go DX** — `synth.NewAgent` functional options, concurrent per-session isolation (`CloneForSession`), per-turn SQLite/etcd/Redis checkpoints, crash resume, context trimming, 30+ lifecycle hooks, and native `iter.Seq2` full-event streaming (`EventsSeq`).
+- **Standard protocols out of the box** — **MCP** client/registry (vs `internal/tools/mcp` server protocol), **A2A** cross-process delegation with atomic file persistence and `ResumePendingTasks()`, and concurrent multi-turn **AG-UI** SSE HTTP streaming (`synth.NewAGUIHandler` with `STATE_SNAPSHOT`, `THINKING_*`, streaming `TOOL_CALL_ARGS`, `WithAGUICORS`, `WithAGUIStateStore`).
+- **Hardened security & signed WASM sandbox** — ACL, shell allowlist, cross-platform path-traversal/symlink jail, in-loop guardrails, plus zero-CGO `wazero` WASM execution gated by Ed25519 signatures and `synth wasm` CLI (`keygen` / `sign` / `verify` / `inspect` / `init --lang tinygo|rust`).
+- **Modular public packages & embedded memory** — Use umbrella `synth/pkg` or import lightweight subpackages (`synth/pkg/core` with 285 deps / zero gRPC/WASM/pgx, `synth/pkg/llm` with 209 stdlib-only deps, `synth/pkg/wasm`, `synth/pkg/a2a`); pure-Go SQLite (`modernc.org/sqlite`) + FTS5 + HNSW vector index + RRF hybrid RAG (with optional `internal/memory/pgvectorstore`).
+- **10+ LLM providers at the 2026 baseline** — OpenAI (Chat Completions + Responses API `/responses`), Anthropic (Prompt Caching `CacheControl` + Extended Thinking), Gemini, Ollama (local), Azure, DeepSeek, Qwen, GLM, Mistral, Cohere — with unified `ToolStreamProvider` (`StreamWithTools`), exponential-backoff retry, fallback chain, and circuit breaker.
 - **Concurrency & orchestration** — `Pool` bounded worker scheduler with session isolation & autoscaling, plus Pipeline, Handoff, DAG, GroupChat, Debate, and MapReduce.
 - **Production observability & ops** — OpenTelemetry OTLP export (`TelemetryFromEnv`), Prometheus metrics, 35 structured error codes, and a Kubernetes `AgentDeployment` Operator.
 
@@ -70,7 +70,11 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ## Code examples (v8.0 public API)
 
-All snippets import a single public package: `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`.
+Import the umbrella package `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"` (484 transitive packages), or pick focused subpackages when minimizing dependency trees:
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 transitive packages, zero third-party heavy deps (stdlib only)
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core` — 285 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml`
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/wasm` — 270 transitive packages (`wazero` sandbox + Ed25519 signature verification)
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/a2a` — 360 transitive packages (A2A HTTP JSON-RPC + gRPC transport)
 
 ### 1. Minimal agent
 
@@ -111,8 +115,8 @@ for ev, err := range agent.EventsSeq(ctx, synth.UserMessage("Audit ./service for
     }
 }
 
-// Or expose any synth.Agent directly as a standard AG-UI SSE endpoint (CopilotKit / AG-UI compatible)
-http.Handle("/agui", synth.NewAGUIHandler(agent))
+// Or expose any synth.Agent as a concurrent multi-turn AG-UI SSE endpoint (with CORS & state store)
+http.Handle("/agui", synth.NewAGUIHandler(agent, synth.WithAGUICORS("https://app.example.com")))
 log.Fatal(http.ListenAndServe(":8090", nil))
 ```
 
@@ -169,6 +173,15 @@ task, err := client.SendTask(ctx, synth.OpenMessage{
 ```
 
 ### 5. Signed `wazero` WASM tool sandbox (INV-0)
+
+```go
+# CLI signing / inspection / scaffolding workflow (TinyGo or Rust)
+synth wasm init my-tool --lang tinygo
+synth wasm keygen --out-dir ./keys
+synth wasm sign --in my-tool.wasm --key ./keys/wasm_ed25519.key
+synth wasm verify --in my-tool.wasm --sig my-tool.wasm.sig --pub ./keys/wasm_ed25519.pub
+synth wasm inspect --in my-tool.wasm
+```
 
 ```go
 // Fail-closed: verify Ed25519 signature against a pinned public key before registering
@@ -276,8 +289,8 @@ Apache-2.0 © Synth Contributors
   Update together with the code, then re-run: node scripts/doc-version-consistency.mjs
 
   [![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
-  [![Tests](https://img.shields.io/badge/tests-688%20files-green.svg)](synth/internal/)
-  Red → Green → Refactor，688 个测试文件
-  核心框架主模块（158 个包，1386 个 Go 文件）
+  [![Tests](https://img.shields.io/badge/tests-694%20files-green.svg)](synth/internal/)
+  Red → Green → Refactor，694 个测试文件
+  核心框架主模块（164 个包，1399 个 Go 文件）
   微内核（34 个子包）
 -->

@@ -20,11 +20,14 @@ most is the **use case**, not the name.
 
 ## What we do with this list
 
-- **Version direction.** The v7.8 → v8.0 roadmap gates the 8.0 release on
-  evidence of external use (see
-  [`deliverables/gstack/版本路线-7.5.2到8.0-2026-10-10.md`](deliverables/gstack/版本路线-7.5.2到8.0-2026-10-10.md)
-  §五). An empty list keeps that gate closed — which is the intended behavior,
-  not a bug to route around.
+- **Version direction.** `/v8` (`v8.0.0`) has been cut as the clean public
+  baseline — consolidating API slimming, modular public subpackages
+  (`synth/pkg/{core,llm,wasm,a2a}`), 2026 LLM streaming/thinking/caching
+  support, concurrent multi-turn AG-UI, and hardened `wazero` WASM isolation.
+  Major-version churn is now intentionally frozen until real external
+  adopters and production feedback justify breaking evolution (historical
+  pre-cut roadmap notes live in
+  [`deliverables/gstack/版本路线-7.5.2到8.0-2026-10-10.md`](deliverables/gstack/版本路线-7.5.2到8.0-2026-10-10.md)).
 - **Priorities.** Reported pain in the [quickstart path](synth/docs/getting-started/five-minutes.md),
   the [A2A demo](synth/ecosystem/examples/a2a-handoff/), or the API
   surface outranks internal roadmap items at the same severity.

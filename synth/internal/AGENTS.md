@@ -12,6 +12,8 @@
 | `admin/` | Admin HTTP API（调试/管理接口） |
 | `agent/` | ReActLoop 引擎 + 协议式微内核（顶层入口） |
 | `agent/a2a/` | Agent2Agent 协议实现（JSON-RPC / SSE / gRPC） |
+| `agent/transport/` | 跨进程传输核心接口与 HTTP 实现（轻量，零 gRPC 传递依赖） |
+| `agent/transport/grpctransport/` | 跨进程 gRPC 传输子包（仅显式引入 gRPC 时拉入 protobuf/grpc） |
 | `agent/planning/` | 任务规划器 |
 | `agent/reflection/` | Agent 自反思能力 |
 | `agent/tool_learning/` | 工具学习/自动发现 |
@@ -30,7 +32,8 @@
 | `llm/` | LLM 抽象层与多家 Provider 实现 |
 | `logger/` | 日志抽象 |
 | `marketplace/` | 插件远程协议 + cosign 验签 |
-| `memory/` | 记忆存储（SQLite / InMemory / RAG / Vector） |
+| `memory/` | 记忆存储（SQLite / InMemory / RAG / HNSW Vector，零 pgx 传递依赖） |
+| `memory/pgvectorstore/` | PostgreSQL/pgvector 向量存储隔离扩展子包（包装根 `pgvector/` 模块） |
 | `metrics/` | Prometheus 指标收集 |
 | `multi_agent/` | 多 Agent Swarm 编排（经 pkg Experimental 导出） |
 | `observability/` | trace → 指标 → 审计 全链路关联；OTel 桥接与 OTLP 导出在 `observability/export/otel` |
@@ -41,8 +44,13 @@
 | `security/` | ACL / Sandbox / 路径校验 |
 | `self_bootstrap/` | Synth 用 Synth 自举 |
 | `studio/` | Studio 面板后端 |
-| `tools/` | 工具系统（注册表、执行器、MCP、内置工具） |
+| `tools/` | 工具系统（注册表、执行器、`mcp.go` 生产 MCP 客户端/注册表、内置工具） |
+| `tools/mcp/` | 独立 MCP Server / 低层协议子包（服务端工具暴露，与父包客户端职责分离） |
 | `tools/builtin/` | filesystem / shell / web / api / database / code_execution |
+
+> **公共 API 模块化分层（`synth/pkg` vs `synth/pkg/*`）**：
+> - `synth/pkg/` 为完整汇总公共入口（含全部可选能力，与 `api_surface.golden` 对齐）；
+> - `synth/pkg/core/`（纯标准库核心 + SQLite/Tools/Memory，零 `grpc`/`wazero`/`pgx`/`yaml`）、`synth/pkg/llm/`（纯标准库 LLM 抽象与 10+ Provider，零重三方依赖）、`synth/pkg/wasm/`（`wazero` 沙箱公共封装）、`synth/pkg/a2a/`（A2A HTTP/gRPC 公共封装）提供按需裁剪入口，并由 `deps_boundary_test.go` 强制回归门禁。
 
 ## 依赖方向约束（与根 AGENTS.md §4.2 一致）
 
@@ -86,10 +94,10 @@
 在 internal/ 内使用白名单外依赖的限制（详见根 AGENTS.md §2.1）：
 
 - `modernc.org/sqlite` → `memory/`、`llm/`（cache_sqlite）、`persist/`（sqlite_checkpoint）、`tools/`（builtin database / data_tools）
-- `google.golang.org/grpc` + `protobuf` → 仅 `agent/a2a/` 及其子包、`agent/cluster/`（grpc_bus）、`agent/transport/`（grpc）
+- `google.golang.org/grpc` + `protobuf` → 仅 `agent/a2a/` 及其子包、`agent/cluster/`（grpc_bus）、`agent/transport/grpctransport/`（及 `pkg/a2a/` 导出）
 - `go.etcd.io/etcd/client/v3` → 仅 `persist/` 与 `agent/cluster/`（均带 `etcd` build tag）
 - `github.com/redis/go-redis/v9` → 仅 `persist/`（`redis` build tag）
-- `github.com/jackc/pgx/v5` → **禁止在 internal/ 直接 import**；仅由 `pgvector/` 独立模块 require，internal 通过 `github.com/Mirelth/Mirelth-Synth/pgvector` 间接使用
+- `github.com/jackc/pgx/v5` → **禁止在 internal/ 直接 import**；仅由 `pgvector/` 独立模块 require，internal 仅在隔离扩展子包 `memory/pgvectorstore/` 中通过 `github.com/Mirelth/Mirelth-Synth/pgvector` 间接使用
 - `gopkg.in/yaml.v3` → 仅 `config/`、`governance/`（策略/配置 YAML 解析）
 
 ## 编码约定

@@ -58,11 +58,11 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ## v8.0 核心能力
 
-- **ReAct 引擎与现代 Go 体验**：`synth.NewAgent` 函数式选项构造、每轮 SQLite/etcd/Redis 检查点与崩溃恢复、上下文裁剪、30+ 生命周期钩子，以及 Go 1.23+ `iter.Seq2` 全事件流迭代器（`EventsSeq`）。
-- **原生开放协议**：内置 **MCP** 客户端/注册表、支持持久化断点恢复的 **A2A** 双协议面（`A2AFileTaskStore` + `ResumePendingTasks()`），以及零第三方依赖的标准 **AG-UI** SSE 服务端适配器（`synth.NewAGUIHandler`）。
-- **纵深安全与签名 WASM 沙箱**：ACL、Shell 命令白名单、跨平台路径穿越与符号链接逃逸防护、循环内护栏（注入/PII/主题过滤），以及 Ed25519 验签门控的 `wazero` WASM 沙箱。
-- **三层嵌入式记忆**：纯 Go SQLite（`modernc.org/sqlite`）+ FTS5 全文检索 + HNSW 向量索引 + RRF 混合检索（另有可选独立 `pgvector/` 模块）。
-- **10+ LLM Provider 统一抽象**：OpenAI、Anthropic、Gemini、Ollama（本地）、Azure、DeepSeek、通义千问、智谱 GLM、Mistral、Cohere，统一接口之上内置指数退避重试、降级链与熔断器。
+- **ReAct 引擎与现代 Go 体验**：`synth.NewAgent` 函数式选项构造、基于 `CloneForSession` 的并发请求会话隔离、每轮 SQLite/etcd/Redis 检查点与崩溃恢复、上下文裁剪、30+ 生命周期钩子，以及 Go 1.23+ `iter.Seq2` 全事件流迭代器（`EventsSeq`）。
+- **原生开放协议**：**MCP** 生产客户端/注册表（与 `internal/tools/mcp` 服务端低层协议解耦）、支持持久化断点恢复的 **A2A** 双协议面（`A2AFileTaskStore` + `ResumePendingTasks()`），以及支持并发多轮对话的 **AG-UI** SSE 适配器（`synth.NewAGUIHandler`，内置 `STATE_SNAPSHOT`、`THINKING_*`、流式 `TOOL_CALL_ARGS` 增量、`WithAGUICORS` 与 `WithAGUIStateStore`）。
+- **纵深安全与签名 WASM 沙箱**：ACL、Shell 命令白名单、跨平台路径穿越与符号链接逃逸防护、循环内护栏、Ed25519 验签门控的 `wazero` WASM 沙箱（修复并发实例化与真实内存页/超时限制），以及 `synth wasm` 工具链（`keygen` / `sign` / `verify` / `inspect` / `init --lang tinygo|rust`）。
+- **模块化按需引入与三层嵌入式记忆**：既可一键导入汇总包 `synth/pkg`，也可按需导入轻量子包（`synth/pkg/core` 仅 285 个传递依赖、零 `grpc`/`wazero`/`pgx`/`yaml`；`synth/pkg/llm` 仅 209 个纯标准库传递依赖；`synth/pkg/wasm`、`synth/pkg/a2a`）；内置纯 Go SQLite（`modernc.org/sqlite`）+ FTS5 + HNSW + RRF 混合检索（pgvector 已拆分为独立子包 `internal/memory/pgvectorstore`）。
+- **10+ LLM Provider（对齐 2026 基线）**：OpenAI（支持 Chat Completions 与 Responses API `/responses`）、Anthropic（Prompt Caching `CacheControl` + Extended Thinking）、Gemini、Ollama（本地）、Azure、DeepSeek、通义千问、智谱 GLM、Mistral、Cohere；全线支持 `ToolStreamProvider`（`StreamWithTools`）流式工具增量、思考链透传、指数退避重试、降级链与熔断器。
 - **高并发调度与多模式编排**：`Pool` 有界并发调度器（会话隔离 + 自动扩缩），以及 Pipeline、Handoff、DAG、GroupChat、Debate、MapReduce 编排。
 - **生产可观测与云原生运维**：OpenTelemetry OTLP 导出（`TelemetryFromEnv`）、Prometheus 指标、35 个结构化错误码，以及 Kubernetes `AgentDeployment` Operator。
 
@@ -70,7 +70,11 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ## 代码示例（v8.0 公共 API）
 
-所有示例均只需导入单一公共包：`synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`。
+既可一键导入完整汇总入口 `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`（484 个传递依赖），也可按场景单独导入轻量模块化公共子包以大幅收敛依赖体积：
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 个传递依赖，零第三方重依赖（纯标准库 + 多厂商 2026 LLM 能力）
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core` — 285 个传递依赖，不含 `grpc` / `wazero` / `pgx` / `yaml`
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/wasm` — 270 个传递依赖（`wazero` 沙箱与 Ed25519 验签）
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/a2a` — 360 个传递依赖（A2A HTTP JSON-RPC 与 gRPC 跨节点传输）
 
 ### 1. 最简 Agent
 
@@ -111,8 +115,8 @@ for ev, err := range agent.EventsSeq(ctx, synth.UserMessage("检查当前目录�
     }
 }
 
-// 一行将任意 synth.Agent 暴露为标准 AG-UI SSE HTTP 端点（直接对接 CopilotKit 等前端）
-http.Handle("/agui", synth.NewAGUIHandler(agent))
+// 一行暴露支持并发多轮、CORS 与状态快照的标准 AG-UI SSE HTTP 端点（直接对接 CopilotKit 等前端）
+http.Handle("/agui", synth.NewAGUIHandler(agent, synth.WithAGUICORS("https://app.example.com")))
 log.Fatal(http.ListenAndServe(":8090", nil))
 ```
 
@@ -169,6 +173,15 @@ task, err := client.SendTask(ctx, synth.OpenMessage{
 ```
 
 ### 5. Ed25519 签名 + `wazero` WASM 沙箱（INV-0）
+
+```go
+# CLI 一键初始化 WASM 插件骨架（TinyGo 或 Rust）、密钥生成、签名与静态检视
+synth wasm init my-tool --lang tinygo
+synth wasm keygen --out-dir ./keys
+synth wasm sign --in my-tool.wasm --key ./keys/wasm_ed25519.key
+synth wasm verify --in my-tool.wasm --sig my-tool.wasm.sig --pub ./keys/wasm_ed25519.pub
+synth wasm inspect --in my-tool.wasm
+```
 
 ```go
 // fail-closed：注册前必须通过受信钉扎公钥的 Ed25519 签名校验

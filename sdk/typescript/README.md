@@ -2,7 +2,9 @@
 
 TypeScript SDK for Synth — Universal AI Agent Development Framework.
 
-**100% feature parity with the Go framework.**
+> **Status: Protocol-interop maintenance mode.**
+> The pure-Go single-binary runtime (`/v8`) is Synth's primary active development track.
+> `@mirelth/synth` remains supported for A2A / AG-UI protocol interoperability, Ed25519 WASM artifact signing/verification, and security fixes rather than 1:1 experimental feature parity with Go internals.
 
 ## Installation
 
