@@ -32,6 +32,7 @@ type auditOptions struct {
 	FailOnHigh  bool
 	JSONOutput  bool
 	ServeAGUI   string
+	CORSOrigins string
 	Output      io.Writer
 }
 
@@ -235,14 +236,28 @@ func extractToolTelemetry(content string, summary *auditSummary) {
 }
 
 // newAGUIMux 将安全巡检 Agent 暴露为标准 AG-UI SSE HTTP 服务。
-func newAGUIMux(agent *synth.CapabilityAgent) *http.ServeMux {
+func newAGUIMux(agent *synth.CapabilityAgent, opts ...synth.AGUIOption) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok","service":"secops-audit","synth_version":"` + synth.Version + `"}`))
 	})
-	mux.Handle("/agui", synth.NewAGUIHandler(agent))
+	mux.Handle("/agui", synth.NewAGUIHandler(agent, opts...))
 	return mux
+}
+
+func parseCORSOrigins(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	origins := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+	return origins
 }
 
 func main() {
@@ -253,6 +268,7 @@ func main() {
 	flag.BoolVar(&opts.FailOnHigh, "fail-on-high", false, "CI 门禁模式：若存在高危风险则返回退出码 2")
 	flag.BoolVar(&opts.JSONOutput, "json", false, "以结构化 JSON 输出巡检摘要与报告")
 	flag.StringVar(&opts.ServeAGUI, "serve-agui", "", "启动标准 AG-UI SSE HTTP 服务监听地址（例如 :8090）")
+	flag.StringVar(&opts.CORSOrigins, "cors-origin", "", "可选：AG-UI 服务端允许的 CORS Origin（逗号分隔，例如 http://localhost:3000）")
 	flag.Parse()
 	opts.Output = os.Stdout
 
@@ -266,9 +282,14 @@ func main() {
 		}
 		defer bundle.Close()
 
+		var aguiOpts []synth.AGUIOption
+		if origins := parseCORSOrigins(opts.CORSOrigins); len(origins) > 0 {
+			aguiOpts = append(aguiOpts, synth.WithAGUICORS(origins...))
+		}
+
 		srv := &http.Server{
 			Addr:              opts.ServeAGUI,
-			Handler:           newAGUIMux(bundle.Agent),
+			Handler:           newAGUIMux(bundle.Agent, aguiOpts...),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
 		fmt.Printf("secops-audit (Synth %s) AG-UI SSE 服务监听于 http://%s/agui （模式: %s, WASM 密钥指纹: %s）\n",

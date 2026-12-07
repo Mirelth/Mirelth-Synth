@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 
 	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
@@ -494,15 +493,17 @@ func (t *configRiskTool) Execute(ctx context.Context, args json.RawMessage) (*sy
 	return synth.NewToolResult(string(b)), nil
 }
 
-// ===== 零凭据离线巡检编排 Provider（确定性触发全部 4 个真实工具并汇总报告） =====
+// ===== 零凭据离线巡检编排 Provider（无共享可变状态，确定性触发全部 4 个真实工具并汇总报告） =====
+
+type offlineAuditSnapshot struct {
+	invRaw     string
+	secretRaw  string
+	configRaw  string
+	wasmRaw    string
+	toolCount  int
+}
 
 type offlineAuditProvider struct {
-	mu          sync.Mutex
-	turn        int
-	invRaw      string
-	secretRaw   string
-	configRaw   string
-	wasmRaw     string
 	targetLabel string
 }
 
@@ -522,24 +523,20 @@ func (p *offlineAuditProvider) Info() synth.ModelInfo {
 }
 
 func (p *offlineAuditProvider) Complete(_ context.Context, req *synth.CompletionRequest) (*synth.CompletionResponse, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.captureToolMessages(req.Messages)
+	snap := captureOfflineAuditSnapshot(req.Messages)
 	return &synth.CompletionResponse{
-		Content: p.renderMarkdownReport(),
+		Content: p.renderMarkdownReport(snap),
 		Role:    "assistant",
 	}, nil
 }
 
 func (p *offlineAuditProvider) Stream(_ context.Context, req *synth.CompletionRequest) (<-chan synth.Chunk, error) {
-	p.mu.Lock()
-	p.captureToolMessages(req.Messages)
-	ready := p.wasmRaw != ""
+	snap := captureOfflineAuditSnapshot(req.Messages)
+	ready := snap.wasmRaw != ""
 	var report string
 	if ready {
-		report = p.renderMarkdownReport()
+		report = p.renderMarkdownReport(snap)
 	}
-	p.mu.Unlock()
 
 	ch := make(chan synth.Chunk, 2)
 	if ready {
@@ -551,14 +548,10 @@ func (p *offlineAuditProvider) Stream(_ context.Context, req *synth.CompletionRe
 }
 
 func (p *offlineAuditProvider) CallTools(_ context.Context, req *synth.ToolCallRequest) (*synth.ToolCallResponse, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	snap := captureOfflineAuditSnapshot(req.Messages)
 
-	p.captureToolMessages(req.Messages)
-	p.turn++
-
-	switch p.turn {
-	case 1:
+	switch {
+	case snap.toolCount == 0:
 		return &synth.ToolCallResponse{
 			ToolCalls: []synth.FunctionCall{
 				{ID: "audit-1", Name: "inventory_workspace", Arguments: `{"subdir":"."}`},
@@ -566,8 +559,8 @@ func (p *offlineAuditProvider) CallTools(_ context.Context, req *synth.ToolCallR
 				{ID: "audit-3", Name: "scan_config_risks", Arguments: `{"subdir":"."}`},
 			},
 		}, nil
-	case 2:
-		high, med, files := p.summarizeCounts()
+	case snap.wasmRaw == "":
+		high, med, files := snap.summarizeCounts()
 		payload, _ := json.Marshal(map[string]int{
 			"high":   high,
 			"medium": med,
@@ -579,45 +572,59 @@ func (p *offlineAuditProvider) CallTools(_ context.Context, req *synth.ToolCallR
 			},
 		}, nil
 	default:
-		// 重置轮次以支持 AG-UI 多次连续对话请求
-		p.turn = 0
 		return &synth.ToolCallResponse{
-			Content: p.renderMarkdownReport(),
+			Content: p.renderMarkdownReport(snap),
 		}, nil
 	}
 }
 
-func (p *offlineAuditProvider) captureToolMessages(msgs []synth.ChatMessage) {
-	for _, m := range msgs {
+func captureOfflineAuditSnapshot(msgs []synth.ChatMessage) offlineAuditSnapshot {
+	// 仅读取最近一条 user 消息之后的本轮 tool 产物，保证多轮历史与并发请求完全无状态隔离。
+	start := 0
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "user" {
+			start = i
+			break
+		}
+	}
+
+	var snap offlineAuditSnapshot
+	for _, m := range msgs[start:] {
 		if m.Role != "tool" {
 			continue
 		}
+		snap.toolCount++
 		switch {
-		case strings.Contains(m.Content, `"by_ext"`):
-			p.invRaw = m.Content
-		case strings.Contains(m.Content, `"SEC-`) || (strings.Contains(m.Content, `"scanned_files"`) && p.secretRaw == ""):
-			p.secretRaw = m.Content
-		case strings.Contains(m.Content, `"CFG-`) || (strings.Contains(m.Content, `"scanned_files"`) && m.Content != p.secretRaw):
-			p.configRaw = m.Content
-		case strings.Contains(m.Content, "wasm-audit-digest:"):
-			p.wasmRaw = m.Content
+		case m.ToolCallID == "audit-1" || strings.Contains(m.Content, `"by_ext"`):
+			snap.invRaw = m.Content
+		case m.ToolCallID == "audit-2" || strings.Contains(m.Content, `"SEC-`):
+			snap.secretRaw = m.Content
+		case m.ToolCallID == "audit-3" || strings.Contains(m.Content, `"CFG-`):
+			snap.configRaw = m.Content
+		case m.ToolCallID == "audit-4" || strings.Contains(m.Content, "wasm-audit-digest:"):
+			snap.wasmRaw = m.Content
+		case strings.Contains(m.Content, `"scanned_files"`) && snap.secretRaw == "":
+			snap.secretRaw = m.Content
+		case strings.Contains(m.Content, `"scanned_files"`) && m.Content != snap.secretRaw:
+			snap.configRaw = m.Content
 		}
 	}
+	return snap
 }
 
-func (p *offlineAuditProvider) summarizeCounts() (high, med, files int) {
+func (s offlineAuditSnapshot) summarizeCounts() (high, med, files int) {
 	var inv inventoryOutput
-	if p.invRaw != "" {
-		_ = json.Unmarshal([]byte(p.invRaw), &inv)
+	if s.invRaw != "" {
+		_ = json.Unmarshal([]byte(s.invRaw), &inv)
 		files = inv.TotalFiles
 	}
 	var sec secretScanOutput
-	if p.secretRaw != "" {
-		_ = json.Unmarshal([]byte(p.secretRaw), &sec)
+	if s.secretRaw != "" {
+		_ = json.Unmarshal([]byte(s.secretRaw), &sec)
 	}
 	var cfg configRiskOutput
-	if p.configRaw != "" {
-		_ = json.Unmarshal([]byte(p.configRaw), &cfg)
+	if s.configRaw != "" {
+		_ = json.Unmarshal([]byte(s.configRaw), &cfg)
 	}
 	for _, f := range append(sec.Findings, cfg.Findings...) {
 		switch f.Severity {
@@ -630,13 +637,13 @@ func (p *offlineAuditProvider) summarizeCounts() (high, med, files int) {
 	return high, med, files
 }
 
-func (p *offlineAuditProvider) renderMarkdownReport() string {
+func (p *offlineAuditProvider) renderMarkdownReport(snap offlineAuditSnapshot) string {
 	var inv inventoryOutput
-	_ = json.Unmarshal([]byte(p.invRaw), &inv)
+	_ = json.Unmarshal([]byte(snap.invRaw), &inv)
 	var sec secretScanOutput
-	_ = json.Unmarshal([]byte(p.secretRaw), &sec)
+	_ = json.Unmarshal([]byte(snap.secretRaw), &sec)
 	var cfg configRiskOutput
-	_ = json.Unmarshal([]byte(p.configRaw), &cfg)
+	_ = json.Unmarshal([]byte(snap.configRaw), &cfg)
 
 	allFindings := append([]auditFinding{}, sec.Findings...)
 	allFindings = append(allFindings, cfg.Findings...)
@@ -647,15 +654,15 @@ func (p *offlineAuditProvider) renderMarkdownReport() string {
 		return allFindings[i].File < allFindings[j].File
 	})
 
-	high, med, _ := p.summarizeCounts()
+	high, med, _ := snap.summarizeCounts()
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# secops-audit 安全巡检报告\n\n")
 	fmt.Fprintf(&b, "- **目标目录**: `%s`\n", p.targetLabel)
 	fmt.Fprintf(&b, "- **资产盘点**: 共扫描 %d 个文件（%d 字节）\n", inv.TotalFiles, inv.TotalBytes)
 	fmt.Fprintf(&b, "- **风险统计**: 高危 %d 项 / 中危 %d 项\n", high, med)
-	if p.wasmRaw != "" {
-		fmt.Fprintf(&b, "- **WASM 沙箱完整性摘要**: `%s`\n", strings.TrimSpace(p.wasmRaw))
+	if snap.wasmRaw != "" {
+		fmt.Fprintf(&b, "- **WASM 沙箱完整性摘要**: `%s`\n", strings.TrimSpace(snap.wasmRaw))
 	}
 	b.WriteString("\n## 检出明细\n\n")
 	if len(allFindings) == 0 {

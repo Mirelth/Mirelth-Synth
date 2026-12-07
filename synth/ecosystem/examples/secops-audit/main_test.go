@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
@@ -299,5 +301,156 @@ func TestAGUIServerEndpointSmoke(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("AG-UI SSE 流缺少预期事件 %s（已见: %+v）", want, seen)
 		}
+	}
+}
+
+func TestAGUIServerConcurrentMultiTurnAndCORS(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("tls: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	bundle, err := buildAuditAgent(context.Background(), auditOptions{TargetDir: dir})
+	if err != nil {
+		t.Fatalf("构建审计 Agent 失败: %v", err)
+	}
+	defer bundle.Close()
+
+	srv := httptest.NewServer(newAGUIMux(bundle.Agent, synth.WithAGUICORS("https://console.example.com")))
+	defer srv.Close()
+
+	// 1. 验证 CORS OPTIONS 预检响应
+	preReq, _ := http.NewRequest(http.MethodOptions, srv.URL+"/agui", nil)
+	preReq.Header.Set("Origin", "https://console.example.com")
+	preResp, err := http.DefaultClient.Do(preReq)
+	if err != nil {
+		t.Fatalf("OPTIONS /agui 失败: %v", err)
+	}
+	preResp.Body.Close()
+	if preResp.StatusCode != http.StatusNoContent {
+		t.Fatalf("期望 OPTIONS 返回 204，实际 %d", preResp.StatusCode)
+	}
+	if got := preResp.Header.Get("Access-Control-Allow-Origin"); got != "https://console.example.com" {
+		t.Fatalf("CORS Access-Control-Allow-Origin = %q, want https://console.example.com", got)
+	}
+
+	// 2. 6 路并发多轮 AG-UI 请求 + 状态快照验证
+	const workers = 6
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			reqBody, _ := json.Marshal(synth.AGUIRequest{
+				ThreadID: fmt.Sprintf("secops-thread-%d", i),
+				RunID:    fmt.Sprintf("secops-run-%d", i),
+				State:    map[string]any{"worker": i, "scope": "readonly"},
+				Messages: []synth.AGUIMessage{
+					{Role: "user", Content: "先确认只读巡检范围"},
+					{Role: "assistant", Content: "收到，仅执行受限目录只读审计。"},
+					{Role: "user", Content: "请对当前目录执行安全巡检"},
+				},
+			})
+			req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agui", bytes.NewReader(reqBody))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", "https://console.example.com")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				errCh <- fmt.Errorf("worker %d POST 失败: %w", i, err)
+				return
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				errCh <- fmt.Errorf("worker %d HTTP %d", i, resp.StatusCode)
+				return
+			}
+			seen := map[synth.AGUIEventType]bool{}
+			scanner := bufio.NewScanner(resp.Body)
+			for scanner.Scan() {
+				line := scanner.Text()
+				if !strings.HasPrefix(line, "data: ") {
+					continue
+				}
+				var evt synth.AGUIEvent
+				if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &evt); err != nil {
+					errCh <- fmt.Errorf("worker %d SSE 解析失败: %w", i, err)
+					return
+				}
+				seen[evt.Type] = true
+			}
+			if err := scanner.Err(); err != nil {
+				errCh <- fmt.Errorf("worker %d 读取 SSE 失败: %w", i, err)
+				return
+			}
+			for _, want := range []synth.AGUIEventType{
+				synth.AGUIEventRunStarted,
+				synth.AGUIEventStateSnapshot,
+				synth.AGUIEventToolCallStart,
+				synth.AGUIEventToolCallResult,
+				synth.AGUIEventTextMessageContent,
+				synth.AGUIEventRunFinished,
+			} {
+				if !seen[want] {
+					errCh <- fmt.Errorf("worker %d 缺少事件 %s (seen=%+v)", i, want, seen)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Error(err)
+	}
+}
+
+func TestWASMPluginConcurrentExecute(t *testing.T) {
+	ctx := context.Background()
+	artifact := buildAuditDigestWASM()
+	priv, pub, err := synth.WASMGenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := newPinnedKeyGate(pub)
+	sandbox, tool, err := registerSignedWASMPlugin(ctx, gate, artifact, sig, pub)
+	if err != nil {
+		t.Fatalf("注册 WASM 插件失败: %v", err)
+	}
+	defer sandbox.Close()
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			payload := fmt.Sprintf(`{"high":%d,"medium":%d,"files":%d}`, i, i+1, (i+1)*3)
+			res, err := tool.Execute(ctx, json.RawMessage(payload))
+			if err != nil {
+				errCh <- fmt.Errorf("worker %d Execute error: %w", i, err)
+				return
+			}
+			if res.IsError {
+				errCh <- fmt.Errorf("worker %d tool error: %s", i, res.Content)
+				return
+			}
+			wantHex := expectedByteChecksumHex([]byte(payload))
+			if !strings.Contains(res.Content, wantHex) {
+				errCh <- fmt.Errorf("worker %d digest mismatch: got=%q want=%q", i, res.Content, wantHex)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Error(err)
 	}
 }

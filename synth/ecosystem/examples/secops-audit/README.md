@@ -52,18 +52,33 @@ export SYNTH_LLM_MODEL="gpt-4o-mini"
 ./secops-audit --dir /path/to/repo --ollama-model qwen2.5-coder:7b
 ```
 
-### 4. 启动标准 AG-UI SSE 服务端
+### 4. 启动并发多轮 AG-UI SSE 服务端（支持 CORS 与会话状态快照）
 
 ```bash
+# 基础启动（支持多客户端并发接入、多轮历史消息与 STATE_SNAPSHOT 事件）
 ./secops-audit --dir /path/to/repo --serve-agui :8090
+
+# 允许前端控制台跨域预检与 SSE 访问（逗号分隔多个 Origin）
+./secops-audit --dir /path/to/repo --serve-agui :8090 --cors-origin http://localhost:3000,https://console.example.com
 ```
 
-随后可用任意 AG-UI 兼容前端或 `curl` 请求：
+随后可用任意 AG-UI 兼容前端或 `curl` 发起多轮/带状态的请求：
 
 ```bash
 curl -N -X POST http://localhost:8090/agui \
   -H 'Content-Type: application/json' \
-  -d '{"threadId":"t1","runId":"r1","messages":[{"role":"user","content":"请执行安全巡检"}]}'
+  -d '{"threadId":"t1","runId":"r1","state":{"scope":"readonly"},"messages":[{"role":"user","content":"请执行安全巡检"}]}'
+```
+
+### 5. WASM 插件密钥与签名工具链
+
+如需自建或验签外部 WASM 审计工具插件，可直接使用 Synth CLI 的 `wasm` 子命令：
+
+```bash
+synth wasm keygen --out-dir ./keys
+synth wasm sign --in plugin.wasm --key ./keys/wasm_ed25519.key
+synth wasm verify --in plugin.wasm --sig plugin.wasm.sig --pub ./keys/wasm_ed25519.pub
+synth wasm inspect --in plugin.wasm
 ```
 
 ## 运行单元测试
