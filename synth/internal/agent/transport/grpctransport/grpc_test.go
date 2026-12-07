@@ -1,11 +1,12 @@
-package transport
+package grpctransport
 
 import (
 	"context"
 	"fmt"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
 	"testing"
 	"time"
+
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
 )
 
 func TestGrpcTransport_SendAndReceive(t *testing.T) {
@@ -82,7 +83,6 @@ func TestGrpcTransport_StartAndStop(t *testing.T) {
 	}
 }
 
-// TestGrpcTransport_E2E 端到端真实收发：服务端 Start 后，客户端 Send 应到达服务端 inbox。
 func TestGrpcTransport_E2E(t *testing.T) {
 	srv := NewGrpcTransport()
 	if err := srv.Start("127.0.0.1:0"); err != nil {
@@ -123,7 +123,6 @@ func TestGrpcTransport_E2E(t *testing.T) {
 	}
 }
 
-// TestGrpcTransport_SendNotStarted 未 Start 时 Send 应返回错误。
 func TestGrpcTransport_SendNotStarted(t *testing.T) {
 	tr := NewGrpcTransport()
 	defer tr.Close()
@@ -137,7 +136,6 @@ func TestGrpcTransport_SendNotStarted(t *testing.T) {
 	}
 }
 
-// TestGrpcTransport_E2E_MultipleMessages 多消息按序送达。
 func TestGrpcTransport_E2E_MultipleMessages(t *testing.T) {
 	srv := NewGrpcTransport()
 	if err := srv.Start("127.0.0.1:0"); err != nil {

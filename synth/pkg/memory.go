@@ -3,6 +3,7 @@ package synth
 
 import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory/pgvectorstore"
 )
 
 // Memory 是记忆存储的核心接口，提供增删查改、搜索、统计、导入导出等完整能力
@@ -168,10 +169,10 @@ var (
 //	defer store.Close()
 //
 // Stability: Experimental
-type PgVectorVectorStore = memory.PgVectorVectorStore
+type PgVectorVectorStore = pgvectorstore.PgVectorVectorStore
 
 // PgVectorConfig pgvector 后端配置
-type PgVectorConfig = memory.PgVectorConfig
+type PgVectorConfig = pgvectorstore.PgVectorConfig
 
 // VectorRecord 向量记录（ID + 向量 + 元数据）
 type VectorRecord = memory.VectorRecord
@@ -184,5 +185,5 @@ type VectorSearchOptions = memory.VectorSearchOptions
 
 var (
 	// NewPgVectorVectorStore 创建 pgvector 向量存储实例
-	NewPgVectorVectorStore = memory.NewPgVectorVectorStore
+	NewPgVectorVectorStore = pgvectorstore.NewPgVectorVectorStore
 )

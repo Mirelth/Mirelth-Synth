@@ -37,9 +37,14 @@ type WASMUploadRequest = wasm.UploadRequest
 // WASMUploadResponse WASM tool上传响应
 type WASMUploadResponse = wasm.UploadResponse
 
+// WASMModuleInfo 描述 WASM 字节码静态解析得到的导出、导入、内存与特性信息。
+type WASMModuleInfo = wasm.WASMModuleInfo
+
 var (
 	// NewWASMToolAdapter 创建 WASM tool适配器
 	NewWASMToolAdapter = wasm.NewWASMToolAdapter
+	// WASMInspect 静态解析 WASM 字节码的元信息（导出函数、导入函数、内存页数等）
+	WASMInspect = wasm.InspectWASM
 )
 
 // ===== WASM 签名验证 =====

@@ -1,4 +1,4 @@
-package memory
+package pgvectorstore
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 )
 
 func TestPgVectorVectorStore_New_Validation(t *testing.T) {
-	// 缺少连接字符串
 	_, err := NewPgVectorVectorStore(context.Background(), PgVectorConfig{})
 	if err == nil {
 		t.Error("NewPgVectorVectorStore without ConnString should fail")
@@ -23,26 +22,10 @@ func TestMetadataToStringMap(t *testing.T) {
 		input    map[string]any
 		expected map[string]string
 	}{
-		{
-			name:     "nil metadata",
-			input:    nil,
-			expected: nil,
-		},
-		{
-			name:     "empty metadata",
-			input:    map[string]any{},
-			expected: nil,
-		},
-		{
-			name:     "string values",
-			input:    map[string]any{"key": "value"},
-			expected: map[string]string{"key": "value"},
-		},
-		{
-			name:     "mixed values",
-			input:    map[string]any{"str": "hello", "num": 42},
-			expected: map[string]string{"str": "hello", "num": "42"},
-		},
+		{name: "nil metadata", input: nil, expected: nil},
+		{name: "empty metadata", input: map[string]any{}, expected: nil},
+		{name: "string values", input: map[string]any{"key": "value"}, expected: map[string]string{"key": "value"}},
+		{name: "mixed values", input: map[string]any{"str": "hello", "num": 42}, expected: map[string]string{"str": "hello", "num": "42"}},
 	}
 
 	for _, tt := range tests {
@@ -59,7 +42,6 @@ func TestMetadataToStringMap(t *testing.T) {
 			}
 			for k, v := range tt.expected {
 				if result[k] != v {
-					// "num" 会序列化为 "42"
 					if k == "num" && result[k] == "42" {
 						continue
 					}
@@ -71,9 +53,6 @@ func TestMetadataToStringMap(t *testing.T) {
 }
 
 func TestPgVectorConfig_Defaults(t *testing.T) {
-	// 验证默认值逻辑在 NewPgVectorVectorStore 中正确设置
-	// 由于没有真实数据库连接，无法完整测试
-	// 但我们可以验证配置结构体本身
 	cfg := PgVectorConfig{
 		ConnString: "postgres://localhost/test",
 	}

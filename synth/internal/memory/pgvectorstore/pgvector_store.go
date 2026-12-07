@@ -1,4 +1,4 @@
-package memory
+package pgvectorstore
 
 import (
 	"context"
@@ -7,7 +7,10 @@ import (
 	"strings"
 
 	agentpgvector "github.com/Mirelth/Mirelth-Synth/pgvector"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 )
+
+const defaultTopK = 10
 
 // PgVectorVectorStore 是基于 PostgreSQL + pgvector 的向量存储实现。
 // 适用于生产环境，支持大规模向量数据（>1M 文档）。
@@ -54,7 +57,7 @@ func NewPgVectorVectorStore(ctx context.Context, cfg PgVectorConfig) (*PgVectorV
 }
 
 // Insert 插入向量记录
-func (p *PgVectorVectorStore) Insert(ctx context.Context, collection string, records []*VectorRecord) error {
+func (p *PgVectorVectorStore) Insert(ctx context.Context, collection string, records []*memory.VectorRecord) error {
 	if len(records) == 0 {
 		return nil
 	}
@@ -78,7 +81,7 @@ func (p *PgVectorVectorStore) Delete(ctx context.Context, collection string, ids
 }
 
 // Search 向量搜索
-func (p *PgVectorVectorStore) Search(ctx context.Context, collection string, query []float32, opts VectorSearchOptions) ([]*VectorMatch, error) {
+func (p *PgVectorVectorStore) Search(ctx context.Context, collection string, query []float32, opts memory.VectorSearchOptions) ([]*memory.VectorMatch, error) {
 	if opts.TopK <= 0 {
 		opts.TopK = defaultTopK
 	}
@@ -88,17 +91,16 @@ func (p *PgVectorVectorStore) Search(ctx context.Context, collection string, que
 		return nil, fmt.Errorf("pgvector: search: %w", err)
 	}
 
-	matches := make([]*VectorMatch, 0, len(results))
+	matches := make([]*memory.VectorMatch, 0, len(results))
 	for _, r := range results {
 		if opts.Threshold > 0 && r.Score < opts.Threshold {
 			continue
 		}
-		// 转换 metadata: map[string]string → map[string]any
 		md := make(map[string]any, len(r.Metadata))
 		for k, v := range r.Metadata {
 			md[k] = v
 		}
-		matches = append(matches, &VectorMatch{
+		matches = append(matches, &memory.VectorMatch{
 			ID:       r.ID,
 			Score:    r.Score,
 			Metadata: md,
@@ -108,9 +110,7 @@ func (p *PgVectorVectorStore) Search(ctx context.Context, collection string, que
 }
 
 // CreateCollection 创建向量集合
-// pgvector 使用单一表，collection 参数作为前缀过滤（暂不实现多表）
 func (p *PgVectorVectorStore) CreateCollection(ctx context.Context, name string, dim int) error {
-	// pgvector 在初始化时已创建表，此处仅验证维度
 	if dim > 0 && dim != p.storeDim() {
 		return fmt.Errorf("pgvector: dimension mismatch, store uses %d, requested %d", p.storeDim(), dim)
 	}
@@ -119,8 +119,6 @@ func (p *PgVectorVectorStore) CreateCollection(ctx context.Context, name string,
 
 // DropCollection 删除向量集合
 func (p *PgVectorVectorStore) DropCollection(ctx context.Context, name string) error {
-	// pgvector 实现使用单一表，不支持按 collection 删除
-	// 可以扩展为按前缀删除
 	return fmt.Errorf("pgvector: DropCollection not yet implemented for table=%s", name)
 }
 
@@ -139,14 +137,10 @@ func (p *PgVectorVectorStore) HealthCheck(ctx context.Context) error {
 	return p.store.HealthCheck(ctx)
 }
 
-// storeDim 返回存储的维度（通过 Count 间接获取）
 func (p *PgVectorVectorStore) storeDim() int {
-	// pgvector 不直接暴露维度，但可以通过 schema 获取
-	// 这里返回 0 表示不校验
 	return 0
 }
 
-// metadataToStringMap 将 map[string]any 转为 map[string]string
 func metadataToStringMap(m map[string]any) map[string]string {
 	if len(m) == 0 {
 		return nil
@@ -156,7 +150,6 @@ func metadataToStringMap(m map[string]any) map[string]string {
 		if s, ok := v.(string); ok {
 			result[k] = s
 		} else {
-			// 非字符串值序列化为 JSON
 			data, err := json.Marshal(v)
 			if err == nil {
 				result[k] = string(data)
@@ -168,8 +161,5 @@ func metadataToStringMap(m map[string]any) map[string]string {
 	return result
 }
 
-// Ensure PgVectorVectorStore implements VectorStore
-var _ VectorStore = (*PgVectorVectorStore)(nil)
-
-// 编译期检查
+var _ memory.VectorStore = (*PgVectorVectorStore)(nil)
 var _ = strings.TrimSpace

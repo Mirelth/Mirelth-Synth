@@ -174,8 +174,12 @@ const (
 	StreamEventToken = agent.StreamEventToken
 	// StreamEventThought 表示推理/思考事件
 	StreamEventThought = agent.StreamEventThought
+	// StreamEventThinking 表示扩展思考流式增量事件
+	StreamEventThinking = agent.StreamEventThinking
 	// StreamEventToolCall 表示tool调用开始事件
 	StreamEventToolCall = agent.StreamEventToolCall
+	// StreamEventToolCallDelta 表示流式tool调用参数增量事件
+	StreamEventToolCallDelta = agent.StreamEventToolCallDelta
 	// StreamEventToolResult 表示tool执行结果事件
 	StreamEventToolResult = agent.StreamEventToolResult
 	// StreamEventComplete 表示运行完成事件
@@ -679,7 +683,7 @@ var NewConfigLoader = config.New
 // ===== 版本与通用类型 =====
 
 // Version 是 Synth 框架的当前版本号
-// 与 版本规范.md 和 Release Notes 保持一致（当前 7.5.1）
+// 与 版本规范.md 和 Release Notes 保持一致（当前 8.0.0）
 const Version = "8.0.0"
 
 // Metadata 是消息的元数据，包含时间戳、跟踪 ID 和扩展键值对

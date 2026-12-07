@@ -15,6 +15,18 @@ import (
 // Provider 是 LLM 提供者的核心接口，定义补全、流式、tool调用和嵌入等方法
 type Provider = llm.Provider
 
+// ToolStreamProvider 支持边生成思考/文本边增量流式输出工具调用（StreamWithTools）。
+type ToolStreamProvider = llm.ToolStreamProvider
+
+// ToolCallDelta 表示流式工具调用参数的一个增量分片。
+type ToolCallDelta = llm.ToolCallDelta
+
+// CacheControl 配置 Prompt Caching（如 Anthropic ephemeral cache breakpoint）。
+type CacheControl = llm.CacheControl
+
+// ThinkingConfig 配置扩展推理/思考参数（Thinking Budget / Reasoning Effort）。
+type ThinkingConfig = llm.ThinkingConfig
+
 // Config 是 LLM 提供者的通用配置，包含 API Key、Base URL、模型名、温度和最大 Token 数
 type Config = llm.Config
 

@@ -1,38 +1,25 @@
-package transport
+package grpctransport
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
 	"log/slog"
 	"net"
 	"sync"
 	"time"
 
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/transport"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 )
 
-// ===== #9 gRPC 单播传输层（真实实现） =====
-//
-// 历史：早期为 EXPERIMENTAL 占位（Send 不投递消息）。v6.x 补全真实单播实现：
-//   - 服务名 synth.transport.v1.TransportBus / SendMessage
-//   - JSON 通用 codec（rawMessage），与 cluster/grpc_bus.go 同模式，无需 protobuf 生成代码
-//   - 客户端懒建立连接池（peers），复用 gRPC 连接
-//   - 服务端接收消息推入 inbox，推送与 Close 互斥（写锁保护 close(inbox)）
-
-// grpcServiceName gRPC 服务名
 const grpcServiceName = "synth.transport.v1.TransportBus"
-
-// methodSendMessage 单播发送方法
 const methodSendMessage = "/synth.transport.v1.TransportBus/SendMessage"
 
-// grpcRawMessage gRPC 通用消息 codec（JSON 编码）。
-// 实现 proto.Message 接口（Marshal/Unmarshal/ProtoMessage/Reset），
-// 使 gRPC 可直接传输任意 JSON 载荷而无需生成代码。
 type grpcRawMessage struct {
 	data []byte
 }
@@ -44,12 +31,10 @@ func (m *grpcRawMessage) Unmarshal(data []byte) error {
 }
 func (m *grpcRawMessage) ProtoMessage() {}
 func (m *grpcRawMessage) Reset()        { m.data = nil }
+func (m *grpcRawMessage) String() string {
+	return string(m.data)
+}
 
-// String 实现旧式 proto.Message v1 接口（Reset/String/ProtoMessage），
-// 新版 protobuf 经 protoadapt 自动适配为 MessageV2（与 cluster rawMessage 一致）
-func (m *grpcRawMessage) String() string { return string(m.data) }
-
-// grpcAck 服务端接收确认
 type grpcAck struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
@@ -68,7 +53,6 @@ type GrpcTransport struct {
 	logger    *slog.Logger
 }
 
-// grpcMessage JSON 编码的消息封装。
 type grpcMessage struct {
 	ID        string            `json:"id"`
 	From      string            `json:"from"`
@@ -162,7 +146,6 @@ func (t *GrpcTransport) Send(ctx context.Context, target string, msg *bus.BusMes
 	return nil
 }
 
-// peerConn 获取（或懒建立）到目标的 gRPC 连接。
 func (t *GrpcTransport) peerConn(target string) (*grpc.ClientConn, error) {
 	t.mu.RLock()
 	conn, ok := t.peers[target]
@@ -173,11 +156,9 @@ func (t *GrpcTransport) peerConn(target string) (*grpc.ClientConn, error) {
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	// double-check：并发首次连接时避免重复建立
 	if conn, ok := t.peers[target]; ok {
 		return conn, nil
 	}
-	// 发送方无需 Start（Start 仅启动服务端角色），直接懒建立连接
 
 	dialCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -234,8 +215,6 @@ func (t *GrpcTransport) Start(addr string) error {
 	return nil
 }
 
-// handleSendMessage 服务端单播处理器：解码消息推入 inbox。
-// 推送在 RLock 内完成并与 Close 的写锁互斥，避免 close(inbox) 与发送并发。
 func (t *GrpcTransport) handleSendMessage(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	req := &grpcRawMessage{}
 	if err := dec(req); err != nil {
@@ -289,4 +268,4 @@ func (t *GrpcTransport) Close() error {
 	return nil
 }
 
-var _ Transport = (*GrpcTransport)(nil)
+var _ transport.Transport = (*GrpcTransport)(nil)
