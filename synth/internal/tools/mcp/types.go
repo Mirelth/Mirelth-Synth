@@ -1,9 +1,4 @@
-// Package mcp 实现 Model Context Protocol (MCP) 客户端，
-// 允许 Synth Agent 连接外部 MCP 服务器并调用其tool。
-//
-// MCP 协议规范: https://spec.modelcontextprotocol.io/
-//
-// 本包仅实现客户端功能，通过 JSON-RPC 2.0 over stdio 与 MCP 服务器通信。
+// 协议类型定义（包级职责说明见 doc.go）。
 package mcp
 
 import "encoding/json"

@@ -1,3 +1,5 @@
+// mcp.go 定义主框架与 CLI（cmd/synth/mcp.go、pkg/tools.go）统一使用的生产级 MCP 客户端协议类型。
+// 若需独立的 MCP Server 暴露或底层 Resources/Prompts 实验能力，见子包 internal/tools/mcp。
 package tools
 
 import (
