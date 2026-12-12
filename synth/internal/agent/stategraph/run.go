@@ -36,14 +36,18 @@ func (r *RunResult[S]) PendingInterrupt() *PendingInterrupt {
 
 // runState 是单个 run 的可变执行状态。
 type runState[S any] struct {
-	runID      string
-	state      S
-	frontier   []string
-	steps      int
-	seq        int
-	executed   []string
-	pending    []PendingInterrupt
-	decisions  map[string]Decision
+	runID     string
+	state     S
+	frontier  []string
+	steps     int
+	seq       int
+	executed  []string
+	pending   []PendingInterrupt
+	decisions map[string]Decision
+	// committed 是本个被中断超步中「已凭决定成功完成」的节点决定；随
+	// interrupted checkpoint 持久化，下一次 Resume 继续注入，避免多节点
+	// 并发中断时逐节点定向审批 ping-pong。
+	committed  map[string]Decision
 	forkedFrom string
 }
 
@@ -90,7 +94,14 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 				ErrMaxStepsExceeded, fr.runID, fr.steps, g.maxSteps, fr.frontier)
 		}
 
-		results, signals, err := g.executeFrontier(ctx, fr.state, fr.frontier, fr.decisions)
+		// 每个超步执行前统一克隆一次 base（含单分支串行路径）：节点对入参的
+		// 原地修改不会污染 fr.state，中断 checkpoint 落盘的始终是超步前快照。
+		base, err := cloneState(fr.state)
+		if err != nil {
+			return nil, fmt.Errorf("stategraph: clone state before step for run %q: %w", fr.runID, err)
+		}
+		stepDecisions := fr.decisions
+		results, signals, err := g.executeFrontier(ctx, base, fr.frontier, stepDecisions)
 		if err != nil {
 			return nil, err
 		}
@@ -100,6 +111,24 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 		fr.decisions = nil
 
 		if len(signals) > 0 {
+			for _, sig := range signals {
+				if len(sig.intr.Payload) > 0 && !json.Valid(sig.intr.Payload) {
+					return nil, fmt.Errorf("%w: node %q", ErrInvalidPayload, sig.node)
+				}
+			}
+			// 把本超步中凭决定成功的节点决定累积进 committed，随 checkpoint 落盘，
+			// 下一次 Resume 继续注入，使多 pending 的定向审批逐步收敛。
+			if fr.committed == nil {
+				fr.committed = make(map[string]Decision)
+			}
+			for i, name := range fr.frontier {
+				if results[i].Node != name {
+					continue
+				}
+				if d, ok := stepDecisions[name]; ok {
+					fr.committed[name] = d
+				}
+			}
 			if g.store == nil {
 				names := make([]string, len(signals))
 				for i, sig := range signals {
@@ -152,6 +181,7 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 		fr.state = merged
 		fr.frontier = next
 		fr.pending = nil
+		fr.committed = nil
 		fr.seq++
 
 		status := RunStatusRunning
@@ -188,8 +218,9 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 }
 
 // executeFrontier 并发执行同一超步的全部分支。
-// 返回的 results 与 signals 均按 frontier 顺序（即节点名字典序）排列；
-// 非中断错误按 frontier 顺序取第一个返回，保证确定性。
+// results 与 signals 均按 frontier 顺序（即节点名字典序）排列；中断节点的
+// results 槽位保持零值（Node == ""），调用方据此区分成功分支。非中断错误按
+// frontier 顺序取第一个返回，保证确定性。
 func (g *Graph[S]) executeFrontier(ctx context.Context, base S, frontier []string, decisions map[string]Decision) ([]NodeResult[S], []interruptSignal, error) {
 	results := make([]NodeResult[S], len(frontier))
 	errs := make([]error, len(frontier))
@@ -233,13 +264,16 @@ func (g *Graph[S]) executeFrontier(ctx context.Context, base S, frontier []strin
 		}
 		var intr *Interrupt
 		if errors.As(err, &intr) {
+			results[i] = NodeResult[S]{}
 			signals = append(signals, interruptSignal{node: name, intr: intr})
 			continue
 		}
 		return nil, nil, fmt.Errorf("stategraph: run node %q: %w", name, err)
 	}
 	if len(signals) > 0 {
-		return nil, signals, nil
+		// 仍返回 results：中断槽位为零值，成功槽位携带结果，供 drive 记录
+		// 已凭决定成功的节点决定（P2-2 收敛）。
+		return results, signals, nil
 	}
 	return results, nil, nil
 }

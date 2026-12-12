@@ -22,30 +22,35 @@ const checkpointVersion = 1
 //   - TurnCount  = 已执行节点数；
 //   - GraphState = 本结构体的 JSON。
 type checkpointPayload struct {
-	Version    int                `json:"version"`
-	Graph      string             `json:"graph"`
-	RunID      string             `json:"runId"`
-	Seq        int                `json:"seq"`
-	Status     RunStatus          `json:"status"`
-	Frontier   []string           `json:"frontier,omitempty"`
-	Steps      int                `json:"steps"`
-	Executed   []string           `json:"executed,omitempty"`
-	State      json.RawMessage    `json:"state"`
-	Pending    []PendingInterrupt `json:"pending,omitempty"`
-	ForkedFrom string             `json:"forkedFrom,omitempty"`
-	CreatedAt  time.Time          `json:"createdAt"`
+	Version  int                `json:"version"`
+	Graph    string             `json:"graph"`
+	RunID    string             `json:"runId"`
+	Seq      int                `json:"seq"`
+	Status   RunStatus          `json:"status"`
+	Frontier []string           `json:"frontier,omitempty"`
+	Steps    int                `json:"steps"`
+	Executed []string           `json:"executed,omitempty"`
+	State    json.RawMessage    `json:"state"`
+	Pending  []PendingInterrupt `json:"pending,omitempty"`
+	// Committed 是本个被中断超步中已凭人工决定成功完成的节点决定。
+	// 再次 Resume 时自动注入，保证多 pending 的定向审批逐步收敛。
+	Committed  map[string]Decision `json:"committed,omitempty"`
+	ForkedFrom string              `json:"forkedFrom,omitempty"`
+	CreatedAt  time.Time           `json:"createdAt"`
 }
 
 // CheckpointInfo 是历史 checkpoint 的只读摘要（用于 Time-Travel 选择分叉点）。
 type CheckpointInfo struct {
-	ID         string
-	RunID      string
-	Graph      string
-	Seq        int
-	Status     RunStatus
-	Frontier   []string
-	Steps      int
-	Pending    []PendingInterrupt
+	ID       string
+	RunID    string
+	Graph    string
+	Seq      int
+	Status   RunStatus
+	Frontier []string
+	Steps    int
+	Pending  []PendingInterrupt
+	// Committed 是已凭人工决定成功完成的节点决定（可在下一次 Resume 继续生效）。
+	Committed  map[string]Decision
 	ForkedFrom string
 	SavedAt    time.Time
 }
@@ -105,6 +110,7 @@ func (g *Graph[S]) saveCheckpoint(ctx context.Context, fr *runState[S], status R
 		Executed:   append([]string{}, fr.executed...),
 		State:      stateJSON,
 		Pending:    pending,
+		Committed:  copyDecisions(fr.committed),
 		ForkedFrom: fr.forkedFrom,
 		CreatedAt:  now,
 	}
@@ -162,12 +168,27 @@ func (g *Graph[S]) loadCheckpoint(ctx context.Context, id string) (*persist.Agen
 	return state, &payload, out, nil
 }
 
-// Resume 从 interrupted checkpoint 继续执行。d 会注入到本次待审批节点
-// （d.Node 非空时只投递给该节点）。
+// Resume 从 interrupted checkpoint 继续执行单个决定。
 //
-// 语义：被中断的整个超步会完整重放——中断超步中已完成分支的状态不会预先合并，
-// 因此节点必须按"可重入"编写（这也是 durable execution 的通用约束）。
+// d 会注入到本次待审批节点（d.Node 非空时只投递给该节点）。被中断超步会
+// 整体重放：checkpoint 中已凭决定成功的节点会继续注入其 Committed 决定，
+// 因此多节点并发中断时逐个定向批准也能收敛（见 ResumeDecisions）。
 func (g *Graph[S]) Resume(ctx context.Context, checkpointID string, d Decision) (*RunResult[S], error) {
+	return g.ResumeDecisions(ctx, checkpointID, []Decision{d})
+}
+
+// ResumeDecisions 批量提交多个决定后继续执行，适用于同一超步多个节点
+// 同时中断的审批场景。
+//
+// 语义：
+//   - decisions 中的 Node 必须属于当前 checkpoint 的 Pending（否则返回
+//     ErrDecisionNodeNotPending）；Node 为空的决定作用于全部 pending；
+//   - checkpoint 已持久化的 Committed 决定会与新决定合并注入；
+//   - 决定只对本次重放的超步生效，后续循环/重入仍需重新审批。
+//
+// 被中断超步仍会整体重放（节点需可重入），但已批准节点不会再次中断，
+// 因此 k 个并发 pending 最多 k 次 Resume 即可完成，不会 ping-pong。
+func (g *Graph[S]) ResumeDecisions(ctx context.Context, checkpointID string, decisions []Decision) (*RunResult[S], error) {
 	if err := g.Validate(); err != nil {
 		return nil, err
 	}
@@ -182,11 +203,25 @@ func (g *Graph[S]) Resume(ctx context.Context, checkpointID string, d Decision) 
 		return nil, fmt.Errorf("%w: %s status=%s", ErrResumeNotInterrupted, checkpointID, payload.Status)
 	}
 
-	decisions := make(map[string]Decision, len(payload.Pending))
+	pendingSet := make(map[string]struct{}, len(payload.Pending))
 	for _, p := range payload.Pending {
-		if d.Node == "" || d.Node == p.Node {
-			decisions[p.Node] = d
+		pendingSet[p.Node] = struct{}{}
+	}
+	merged := copyDecisions(payload.Committed)
+	if merged == nil {
+		merged = make(map[string]Decision, len(pendingSet)+len(decisions))
+	}
+	for _, d := range decisions {
+		if d.Node == "" {
+			for node := range pendingSet {
+				merged[node] = d
+			}
+			continue
 		}
+		if _, ok := pendingSet[d.Node]; !ok {
+			return nil, fmt.Errorf("%w: node %q (pending %v)", ErrDecisionNodeNotPending, d.Node, sortedKeys(pendingSet))
+		}
+		merged[d.Node] = d
 	}
 
 	fr := &runState[S]{
@@ -196,9 +231,22 @@ func (g *Graph[S]) Resume(ctx context.Context, checkpointID string, d Decision) 
 		steps:     payload.Steps,
 		seq:       payload.Seq,
 		executed:  append([]string{}, payload.Executed...),
-		decisions: decisions,
+		decisions: merged,
+		committed: copyDecisions(payload.Committed),
 	}
 	return g.drive(ctx, fr)
+}
+
+// copyDecisions 复制决定 map，避免 checkpoint 载荷与运行态共享可变 map。
+func copyDecisions(in map[string]Decision) map[string]Decision {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]Decision, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 // Checkpoints 按 runID 列出历史 checkpoint（Seq 升序）。不包含其它图或
@@ -238,6 +286,7 @@ func (g *Graph[S]) Checkpoints(ctx context.Context, runID string) ([]CheckpointI
 			Frontier:   append([]string{}, payload.Frontier...),
 			Steps:      payload.Steps,
 			Pending:    append([]PendingInterrupt{}, payload.Pending...),
+			Committed:  copyDecisions(payload.Committed),
 			ForkedFrom: payload.ForkedFrom,
 			SavedAt:    state.SavedAt,
 		})
@@ -257,7 +306,11 @@ func (g *Graph[S]) Checkpoints(ctx context.Context, runID string) ([]CheckpointI
 //   - running 源：新 run 从该超步边界继续执行到结束；
 //   - interrupted 源：新 run 保持 interrupted（生成新的待审批 checkpoint），
 //     后续对返回的 CheckpointID 调用 Resume 即可独立续跑；
-//   - completed 源：仅生成一条带 ForkedFrom 的终态 checkpoint。
+//   - completed 源：不执行任何节点，仅生成一条带 ForkedFrom 的终态
+//     checkpoint；RunResult.Executed 为空（Executed 只记录本 run 自己的执行）。
+//
+// newRunID 必须没有历史（任何图在该 runID 下的 checkpoint 都会拒绝），
+// 避免 INSERT OR REPLACE 覆盖或混淆两次运行。
 func (g *Graph[S]) Fork(ctx context.Context, checkpointID, newRunID string) (*RunResult[S], error) {
 	if err := g.Validate(); err != nil {
 		return nil, err
@@ -274,6 +327,13 @@ func (g *Graph[S]) Fork(ctx context.Context, checkpointID, newRunID string) (*Ru
 	}
 	if newRunID == payload.RunID {
 		return nil, ErrForkSameRun
+	}
+	existing, err := g.store.List(ctx, newRunID)
+	if err != nil {
+		return nil, fmt.Errorf("stategraph: check fork run %q: %w", newRunID, err)
+	}
+	if len(existing) > 0 {
+		return nil, fmt.Errorf("%w: %q", ErrForkRunExists, newRunID)
 	}
 
 	fr := &runState[S]{
@@ -301,6 +361,7 @@ func (g *Graph[S]) Fork(ctx context.Context, checkpointID, newRunID string) (*Ru
 
 	case RunStatusInterrupted:
 		fr.pending = append([]PendingInterrupt{}, payload.Pending...)
+		fr.committed = copyDecisions(payload.Committed)
 		id, err := g.saveCheckpoint(ctx, fr, RunStatusInterrupted, true)
 		if err != nil {
 			return nil, err

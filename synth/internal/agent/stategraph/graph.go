@@ -10,9 +10,11 @@
 //   - Time-Travel：按 runID 列历史 checkpoint，从任一 checkpoint Fork 到新 run
 //     回放，原 run 的 checkpoint 不被改写。
 //
-// 状态约束：S 必须可 JSON 序列化（checkpoint 持久化与并发分支隔离都依赖
-// JSON 往返），且合并函数必须自行决定分支结果的落盘顺序语义（引擎保证输入
-// 按节点名字典序排列）。
+// 状态约束：S 必须可 JSON 序列化（checkpoint 持久化与状态隔离都依赖 JSON
+// 往返）。每个超步执行前引擎都会对 base 状态做一次快照，多分支时每个分支再
+// 各取一份副本，因此节点对入参的原地修改不会污染超步前状态或其它分支。
+// 合并函数必须自行决定分支结果的落盘顺序语义（引擎保证输入按节点名字典序
+// 排列）。
 package stategraph
 
 import (
@@ -64,6 +66,12 @@ var (
 	ErrRunIDEmpty = errors.New("stategraph: run id is empty")
 	// ErrCheckpointIDEmpty 表示 checkpoint ID 为空。
 	ErrCheckpointIDEmpty = errors.New("stategraph: checkpoint id is empty")
+	// ErrInvalidPayload 表示中断附带的 Payload 不是合法 JSON。
+	ErrInvalidPayload = errors.New("stategraph: interrupt payload is not valid JSON")
+	// ErrForkRunExists 表示 Fork 目标 runID 已有历史（会覆盖/混淆历史）。
+	ErrForkRunExists = errors.New("stategraph: fork run id already has history")
+	// ErrDecisionNodeNotPending 表示定向决定指向的节点不在当前 pending 集合内。
+	ErrDecisionNodeNotPending = errors.New("stategraph: decision target is not a pending node")
 	// ErrResumeNotInterrupted 表示 Resume 的 checkpoint 不是 interrupt 状态。
 	ErrResumeNotInterrupted = errors.New("stategraph: checkpoint is not interrupted")
 	// ErrForkSameRun 表示 Fork 的新 runID 与源 run 相同（会污染源 run 历史）。
@@ -195,15 +203,16 @@ func (g *Graph[S]) WithMaxSteps(n int) *Graph[S] {
 	return g
 }
 
-// WithCheckpointStore 配置 checkpoint 存储，并默认开启超步边界检查点。
+// WithCheckpointStore 配置 checkpoint 存储。超步边界 running 检查点默认开启，
+// 与 WithStepCheckpoints 的调用顺序无关（后者不再被本方法重置）。
 func (g *Graph[S]) WithCheckpointStore(store persist.CheckpointStore) *Graph[S] {
 	g.store = store
-	g.stepChecks = true
 	return g
 }
 
-// WithStepCheckpoints 控制是否在每个超步边界写 running 检查点。
-// interrupt / completed 检查点不受此开关影响（持久化 HITL 是硬语义）。
+// WithStepCheckpoints 控制是否在每个超步边界写 running 检查点，可与
+// WithCheckpointStore 任意顺序调用。interrupt / completed 检查点不受此开关
+// 影响（持久化 HITL 是硬语义）。
 func (g *Graph[S]) WithStepCheckpoints(enabled bool) *Graph[S] {
 	g.stepChecks = enabled
 	return g
@@ -285,11 +294,6 @@ func (g *Graph[S]) Validate() error {
 		}
 	}
 	return nil
-}
-
-// isTerminal 判断节点是否没有后继声明。
-func (g *Graph[S]) isTerminal(name string) bool {
-	return len(g.edges[name]) == 0 && g.conds[name] == nil
 }
 
 // nextFrontier 根据本超步结果计算下一超步节点集合（去重 + 字典序排序）。

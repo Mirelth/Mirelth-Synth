@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
 )
 
@@ -52,9 +53,10 @@ const (
 	StateGraphStatusCompleted = stategraph.RunStatusCompleted
 )
 
-// AGUIEventStateGraphInterrupt 是 StateGraph 审批中断的 AG-UI 事件类型。
+// AGUIEventStateGraphInterrupt 是 StateGraph 审批中断的 AG-UI 事件类型
+// （与 internal/agent 的常量集保持同一事实源）。
 // 前端收到该帧后应渲染审批卡片，并以 Resume(checkpointID, decision) 回传决定。
-const AGUIEventStateGraphInterrupt AGUIEventType = "STATE_GRAPH_INTERRUPT"
+const AGUIEventStateGraphInterrupt AGUIEventType = agent.AGUIEventStateGraphInterrupt
 
 // NewStateGraph 创建状态图；name 写入 checkpoint，Resume/Fork 时校验图身份。
 func NewStateGraph[S any](name string) *StateGraph[S] {

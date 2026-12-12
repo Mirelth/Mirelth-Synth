@@ -3,6 +3,7 @@ package stategraph
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -32,10 +33,22 @@ func (i *Interrupt) WithTool(tool string) *Interrupt {
 	return i
 }
 
-// WithPayload 设置附加结构化上下文；payload 必须是合法 JSON。
-func (i *Interrupt) WithPayload(payload json.RawMessage) *Interrupt {
+// WithPayload 设置附加结构化上下文，并在构造时校验 JSON 合法性。
+// payload 为空表示不附加结构化上下文。
+func (i *Interrupt) WithPayload(payload json.RawMessage) (*Interrupt, error) {
+	if len(payload) > 0 && !json.Valid(payload) {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidPayload, truncate(payload, 64))
+	}
 	i.Payload = payload
-	return i
+	return i, nil
+}
+
+// truncate 截断错误信息中的 payload，避免把大块内容写进错误串。
+func truncate(raw []byte, limit int) string {
+	if len(raw) <= limit {
+		return string(raw)
+	}
+	return string(raw[:limit]) + "..."
 }
 
 // Error 实现 error，使中断可以作为节点返回值传播。

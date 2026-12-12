@@ -247,7 +247,11 @@ func TestWrappedInterruptIsDetected(t *testing.T) {
 
 	g := New[testState]("wrapped").
 		AddNode("a", func(context.Context, testState) (testState, error) {
-			return testState{}, fmt.Errorf("node a: %w", NewInterrupt("custom", "wrapped").WithPayload(json.RawMessage(`{"k":1}`)))
+			intr, err := NewInterrupt("custom", "wrapped").WithPayload(json.RawMessage(`{"k":1}`))
+			if err != nil {
+				return testState{}, err
+			}
+			return testState{}, fmt.Errorf("node a: %w", intr)
 		}).
 		SetEntry("a").
 		WithCheckpointStore(store)
