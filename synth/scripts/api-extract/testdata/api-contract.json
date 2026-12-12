@@ -2525,6 +2525,35 @@
       ]
     },
     {
+      "name": "compaction",
+      "file": "pkg/compaction.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "AutoCompactionConfig",
+          "kind": "alias",
+          "doc": "AutoCompactionConfig 自动上下文压缩配置：ThresholdTokens 触发阈值、"
+        },
+        {
+          "name": "ContextCompactor",
+          "kind": "alias",
+          "doc": "ContextCompactor 阈值触发的自动上下文压缩器，实现 agent.ContextWindowStrategy，"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewContextCompactor",
+          "params": [
+            "cfg AutoCompactionConfig"
+          ],
+          "returns": [
+            "*ContextCompactor"
+          ],
+          "doc": "NewContextCompactor 创建自动上下文压缩器（零值配置字段回退默认值）"
+        }
+      ]
+    },
+    {
       "name": "core",
       "file": "pkg/core/core.go",
       "types": [
@@ -6062,6 +6091,147 @@
         {
           "name": "NewPermissionManager",
           "doc": "NewPermissionManager 创建统一权限管理器"
+        }
+      ]
+    },
+    {
+      "name": "stategraph",
+      "file": "pkg/stategraph.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "StateGraph",
+          "kind": "alias",
+          "doc": "StateGraph 是有环状态图：静态边 + 条件边 + 循环边 + 并发扇出，节点中断可"
+        },
+        {
+          "name": "StateGraphNodeFunc",
+          "kind": "alias",
+          "doc": "StateGraphNodeFunc 是状态图节点；返回 *Interrupt 表示请求人工审批。"
+        },
+        {
+          "name": "StateGraphRouter",
+          "kind": "alias",
+          "doc": "StateGraphRouter 是条件边路由器：返回目标节点名，空串表示终止。"
+        },
+        {
+          "name": "StateGraphMergeFunc",
+          "kind": "alias",
+          "doc": "StateGraphMergeFunc 合并同一超步内并发分支的结果（branches 按节点名排序）。"
+        },
+        {
+          "name": "StateGraphNodeResult",
+          "kind": "alias",
+          "doc": "StateGraphNodeResult 是单个分支节点的执行结果。"
+        },
+        {
+          "name": "StateGraphResult",
+          "kind": "alias",
+          "doc": "StateGraphResult 是一次运行（含 Resume/Fork 续跑）的结果快照。"
+        },
+        {
+          "name": "StateGraphInterrupt",
+          "kind": "alias",
+          "doc": "StateGraphInterrupt 是节点返回的中断信号。"
+        },
+        {
+          "name": "StateGraphDecision",
+          "kind": "alias",
+          "doc": "StateGraphDecision 是人工对一次中断的决定。"
+        },
+        {
+          "name": "StateGraphPendingInterrupt",
+          "kind": "alias",
+          "doc": "StateGraphPendingInterrupt 描述一次待人工审批的中断（可从 checkpoint 重建）。"
+        },
+        {
+          "name": "StateGraphCheckpoint",
+          "kind": "alias",
+          "doc": "StateGraphCheckpoint 是历史 checkpoint 的只读摘要（Time-Travel 分叉点）。"
+        },
+        {
+          "name": "StateGraphRunStatus",
+          "kind": "alias",
+          "doc": "StateGraphRunStatus 是运行/检查点状态。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewStateGraph",
+          "params": [
+            "name string"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewStateGraph 创建状态图；name 写入 checkpoint，Resume/Fork 时校验图身份。"
+        },
+        {
+          "name": "NewStateGraphInterrupt",
+          "params": [
+            "reason string",
+            "message string"
+          ],
+          "returns": [
+            "*StateGraphInterrupt"
+          ],
+          "doc": "NewStateGraphInterrupt 构造节点中断信号。"
+        },
+        {
+          "name": "WithStateGraphDecision",
+          "params": [
+            "ctx context.Context",
+            "node string",
+            "d StateGraphDecision"
+          ],
+          "returns": [
+            "context.Context"
+          ],
+          "doc": "WithStateGraphDecision 把人工决定注入 ctx（Resume 时引擎自动注入）。"
+        },
+        {
+          "name": "StateGraphDecisionFromContext",
+          "params": [
+            "ctx context.Context",
+            "node string"
+          ],
+          "returns": [
+            "StateGraphDecision",
+            "bool"
+          ],
+          "doc": "StateGraphDecisionFromContext 读取当前节点的人工决定。"
+        },
+        {
+          "name": "StateGraphInterruptEvent",
+          "params": [
+            "p StateGraphPendingInterrupt"
+          ],
+          "returns": [
+            "AGUIEvent"
+          ],
+          "doc": "StateGraphInterruptEvent 把待审批中断转换为 AG-UI 事件帧，供 SSE 直接下发。"
+        }
+      ],
+      "constants": [
+        {
+          "name": "StateGraphStatusRunning",
+          "value": "stategraph.RunStatusRunning",
+          "doc": "StateGraphStatusRunning 表示运行中的超步边界检查点。"
+        },
+        {
+          "name": "StateGraphStatusInterrupted",
+          "value": "stategraph.RunStatusInterrupted",
+          "doc": "StateGraphStatusInterrupted 表示等待人工审批。"
+        },
+        {
+          "name": "StateGraphStatusCompleted",
+          "value": "stategraph.RunStatusCompleted",
+          "doc": "StateGraphStatusCompleted 表示已正常结束。"
+        },
+        {
+          "name": "AGUIEventStateGraphInterrupt",
+          "value": "agent.AGUIEventStateGraphInterrupt",
+          "doc": "AGUIEventStateGraphInterrupt 是 StateGraph 审批中断的 AG-UI 事件类型"
         }
       ]
     },
