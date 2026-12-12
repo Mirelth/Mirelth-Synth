@@ -172,7 +172,7 @@ JSON 往返同样意味着：自定义结构体字段需要在下游按 `map[str
 - `result.Status == synth.WfStatusCompleted`，`Execute` 返回 `nil` error；
 - `result.Metrics.Iterations` 记为上限值（例如 `MaxIterations: 4` 时为 `4`）；
 - `result.Records` 最多包含上限次节点执行记录；
-- 每次执行的节点可通过变量 `_iteration` 读取当前迭代序号。
+- `_iteration` 在每次节点执行后写入工作流变量，可在 `Execute` 结束后从 `result.Variables` 读取（值为最后一次执行的迭代序号）；节点执行期间的输入 `map` 不包含该键，执行期读取会滞后一次。
 
 ```go
 wf := synth.NewWorkflowExecution(synth.WorkflowConfig{
@@ -204,7 +204,7 @@ func (w *WorkflowExecution) Events() <-chan *WorkflowEvent
 | 字段 | 说明 |
 |------|------|
 | `Status` | `pending` / `running` / `paused` / `completed` / `failed` / `cancelled` |
-| `Output` | 节点输出按 `<节点ID>_<键>` 汇总；配置了 `OutputMapping` 时按映射键汇总 |
+| `Output` | 节点输出按 `<节点ID>_<键>` 汇总；配置了 `OutputMapping` 时按映射后的键汇总，原键同时保留（均不带节点前缀） |
 | `Variables` | 执行结束时的工作流变量快照 |
 | `Records` | 每个节点的执行记录（输入、输出、状态、耗时） |
 | `Metrics` | `ExecutedNodes`、`FailedNodes`、`Iterations`、`BranchesTaken` 等 |
