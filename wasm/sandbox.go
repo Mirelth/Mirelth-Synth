@@ -314,6 +314,7 @@ func (s *Sandbox) Unload(name string) error {
 // Memory 已废弃：匿名并发实例化会在 Execute 返回后立即释放模块内存，不可跨调用持有内存引用。
 //
 // Deprecated: 请使用 ExecuteWithMemory 在单次实例化生命周期内完成参数写入与结果读取。
+// Removed in v9.0.
 func (s *Sandbox) Memory(moduleName string) api.Memory {
 	return nil
 }
