@@ -300,13 +300,30 @@ func TestRuntimePanelsServiceError(t *testing.T) {
 	}
 }
 
-// TestCheckpointEndpointsReadOnly 回放入口只读：只注册 GET，不接受写操作。
+// TestCheckpointEndpointsReadOnly 回放入口只读：所有面板端点只注册 GET，
+// 写方法必须返回 405 Method Not Allowed（列表、详情与 runtime 路由全覆盖）。
 func TestCheckpointEndpointsReadOnly(t *testing.T) {
-	h := NewStudioHandler(WithCheckpoints(&stubCheckpoints{}))
-	for _, method := range []string{"POST", "PUT", "DELETE"} {
-		rec := doJSON(t, h, method, "/api/v1/checkpoints/agent-a", "")
-		if rec.Code == http.StatusOK {
-			t.Errorf("%s /api/v1/checkpoints/agent-a 被接受，回放面板必须只读", method)
+	h := NewStudioHandler(
+		WithCheckpoints(&stubCheckpoints{}),
+		WithTurnTimeline(&stubTimeline{}),
+		WithToolTrace(&stubTools{}),
+		WithTokenCost(&stubTokens{}),
+		WithWasmSignatures(&stubSignatures{}),
+	)
+	paths := []string{
+		"/api/v1/checkpoints",
+		"/api/v1/checkpoints/agent-a",
+		"/api/v1/runtime/turns",
+		"/api/v1/runtime/tools",
+		"/api/v1/runtime/tokens",
+		"/api/v1/wasm/signatures",
+	}
+	for _, path := range paths {
+		for _, method := range []string{"POST", "PUT", "DELETE", "PATCH"} {
+			rec := doJSON(t, h, method, path, "")
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s %s 状态码 = %d, want 405（只读面板）", method, path, rec.Code)
+			}
 		}
 	}
 }

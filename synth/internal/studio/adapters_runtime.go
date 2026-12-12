@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -183,6 +184,15 @@ func eventKind(t events.EventType) string {
 	return string(t)
 }
 
+// isRunBoundary 新一轮 run 的边界：agent 启动，或 turn 序号从 0 重新开始。
+// 真实事件流中 turn.* 不携带 request_id，靠该边界把无 id 事件归属到相邻 run。
+func isRunBoundary(e recordedEvent) bool {
+	if e.kind == "agent.start" {
+		return true
+	}
+	return e.kind == "turn.start" && e.turn == 0
+}
+
 // groupByRun 按 run 分组并做 request_id 归并。
 //
 // 真实 ReAct 事件中 turn.*/llm.* 的 payload 为 map[string]int，发布侧只对
@@ -216,8 +226,51 @@ func groupByRun(entries []recordedEvent) ([]string, map[string][]recordedEvent) 
 		if !ok {
 			continue
 		}
-		events := append([]recordedEvent{}, groups[keys[0]]...)
-		events = append(events, base...)
+		req := groups[keys[0]]
+		if len(req) == 0 {
+			continue
+		}
+
+		// request 事件的时间窗（用于切分无 request_id 的历史事件）。
+		reqFirst, reqLast := req[0].at, req[0].at
+		for _, e := range req {
+			if e.at.Before(reqFirst) {
+				reqFirst = e.at
+			}
+			if e.at.After(reqLast) {
+				reqLast = e.at
+			}
+		}
+
+		// 仅合并属于本 run 的无 request_id 事件：从 req 开始前最后一个
+		// agent.start / turn.start(0) 边界起，到 req 结束后第一个边界止。
+		// 这样上一轮（尤其是无工具事件的轮次）不会并入新 run。
+		startIdx := 0
+		for i, e := range base {
+			if e.at.After(reqFirst) {
+				break
+			}
+			if isRunBoundary(e) {
+				startIdx = i
+			}
+		}
+		endIdx := len(base)
+		for i := startIdx; i < len(base); i++ {
+			if base[i].at.After(reqLast) && isRunBoundary(base[i]) {
+				endIdx = i
+				break
+			}
+		}
+		segment := base[startIdx:endIdx]
+		if len(segment) == 0 {
+			continue
+		}
+		rest := make([]recordedEvent, 0, len(base)-len(segment))
+		rest = append(rest, base[:startIdx]...)
+		rest = append(rest, base[endIdx:]...)
+
+		events := append([]recordedEvent{}, req...)
+		events = append(events, segment...)
 		_, suffix, _ := strings.Cut(keys[0], "#")
 		for i := range events {
 			events[i].runID = keys[0]
@@ -227,8 +280,12 @@ func groupByRun(entries []recordedEvent) ([]string, map[string][]recordedEvent) 
 		}
 		sort.SliceStable(events, func(i, j int) bool { return events[i].at.Before(events[j].at) })
 		groups[keys[0]] = events
-		delete(groups, agent)
-		merged[agent] = true
+		if len(rest) == 0 {
+			delete(groups, agent)
+			merged[agent] = true
+		} else {
+			groups[agent] = rest
+		}
 	}
 	if len(merged) == 0 {
 		return order, groups
@@ -557,14 +614,16 @@ func maskArgs(raw string, limit int) (string, bool) {
 	}
 	masked := false
 	out := raw
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(raw), &obj); err == nil {
-		if maskSensitive(obj) {
-			masked = true
-			if b, err := json.Marshal(obj); err == nil {
+	var v any
+	if err := json.Unmarshal([]byte(raw), &v); err == nil {
+		if nv, changed := maskValue(v); changed {
+			if b, err := json.Marshal(nv); err == nil {
 				out = string(b)
+				masked = true
 			}
 		}
+	} else if s, changed := maskSensitiveString(raw); changed {
+		out, masked = s, true
 	}
 	if runes := []rune(out); len(runes) > limit {
 		out = string(runes[:limit]) + "…"
@@ -573,29 +632,68 @@ func maskArgs(raw string, limit int) (string, bool) {
 	return out, masked
 }
 
-// maskSensitive 递归脱敏：对象/数组内任意层级的敏感键值替换为 ***。
-func maskSensitive(v any) bool {
-	masked := false
+// maskValue 递归脱敏任意 JSON 节点（对象/数组/根字符串）。
+// 敏感键值替换为 ***；字符串节点再按 Bearer/键值/裸密钥模式脱敏。
+func maskValue(v any) (any, bool) {
 	switch node := v.(type) {
 	case map[string]any:
+		changed := false
 		for k, child := range node {
 			if isSensitiveArgKey(k) {
 				node[k] = "***"
-				masked = true
+				changed = true
 				continue
 			}
-			if maskSensitive(child) {
-				masked = true
+			if nv, ok := maskValue(child); ok {
+				node[k] = nv
+				changed = true
 			}
 		}
+		return node, changed
 	case []any:
-		for _, child := range node {
-			if maskSensitive(child) {
-				masked = true
+		changed := false
+		for i, child := range node {
+			if nv, ok := maskValue(child); ok {
+				node[i] = nv
+				changed = true
 			}
 		}
+		return node, changed
+	case string:
+		if s, ok := maskSensitiveString(node); ok {
+			return s, true
+		}
+		return node, false
 	}
-	return masked
+	return v, false
+}
+
+var (
+	// Bearer 凭据：保留方案名，令牌整体替换。
+	bearerTokenPattern = regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+`)
+	// 敏感键值对（token=xxx / api_key: "xxx"）；键名含敏感词即命中。
+	secretKVPattern = regexp.MustCompile(`(?i)\b([A-Za-z0-9_.-]*(?:token|key|secret|password|passwd|authorization|credential)[A-Za-z0-9_.-]*)\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&]+)`)
+	// 常见密钥前缀的裸令牌（sk-… / ghp_… / AKIA… / xox?-…）。
+	bareSecretPattern = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{8,})`)
+)
+
+// maskSensitiveString 对纯文本/根字符串按敏感模式脱敏（非 JSON 参数同样覆盖）。
+func maskSensitiveString(s string) (string, bool) {
+	out := s
+	changed := false
+	if bearerTokenPattern.MatchString(out) {
+		out = bearerTokenPattern.ReplaceAllString(out, "$1 ***")
+		changed = true
+	}
+	if secretKVPattern.MatchString(out) {
+		out = secretKVPattern.ReplaceAllString(out, "$1=***")
+		changed = true
+	}
+	if bareSecretPattern.MatchString(out) {
+		out = bareSecretPattern.ReplaceAllString(out, "***")
+		changed = true
+	}
+	return out, changed
 }
 
 func isSensitiveArgKey(key string) bool {
@@ -624,8 +722,9 @@ type lifecycleSignatureService struct{ mgr *lifecycle.Manager }
 // NewLifecycleSignatureService 用生命周期注册表适配验签状态面板：
 // 只列出 signed_registered（签名验证通过并注册）的候选。
 //
-// 注册表只保存签名者公钥（SignerKeyPEM 字段；实际形态由组装根决定：
-// PKIX PEM 或 base64(raw pubkey)），不保存算法名。面板的算法/格式/指纹
+// 注册表保存签名者公钥（SignerKeyPEM 字段；AutoLoop 注册段经
+// Manager.SetSignerKey 回写，实际形态由组装根决定：PKIX PEM 或
+// base64(raw pubkey)），不保存算法名。面板的算法/格式/指纹
 // 由密钥material 解析得出，无法解析时留空（前端显示「—」），不做猜测。
 func NewLifecycleSignatureService(mgr *lifecycle.Manager) SignatureService {
 	return &lifecycleSignatureService{mgr: mgr}

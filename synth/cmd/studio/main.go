@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -147,8 +148,9 @@ func buildStudioHandler(demo bool, checkpoints studio.CheckpointService) *studio
 	return studio.NewStudioHandler(opts...)
 }
 
-// openCheckpointStore 只读打开既有 checkpoint 数据库；文件不存在或打开失败时
-// 返回 nil（面板据此显示「数据源未接入」），不创建新数据库。
+// openCheckpointStore 以 SQLite URI mode=ro 只读打开既有 checkpoint 数据库；
+// 文件不存在或打开失败时返回 nil（面板显示「数据源未接入」），不创建新库、
+// 不允许写入（面板只暴露 List/Load）。
 func openCheckpointStore(path string) (*persist.SQLiteCheckpointStore, string) {
 	if strings.TrimSpace(path) == "" {
 		return nil, ""
@@ -157,12 +159,27 @@ func openCheckpointStore(path string) (*persist.SQLiteCheckpointStore, string) {
 	if err != nil || info.IsDir() {
 		return nil, ""
 	}
-	store, err := persist.NewSQLiteCheckpointStore(path)
+	store, err := persist.NewSQLiteCheckpointStore(checkpointReadOnlyDSN(path))
 	if err != nil {
-		log.Printf("打开 checkpoint 存储 %s 失败: %v", path, err)
+		log.Printf("只读打开 checkpoint 存储 %s 失败: %v", path, err)
 		return nil, ""
 	}
 	return store, path
+}
+
+// checkpointReadOnlyDSN 构造 SQLite 只读 URI（mode=ro）。
+// Windows 盘符路径规范化为 file:///C:/... 形式，避免被当作相对路径或 UNC。
+func checkpointReadOnlyDSN(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	p := filepath.ToSlash(abs)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	u := url.URL{Scheme: "file", Path: p, RawQuery: "mode=ro"}
+	return u.String()
 }
 
 // checkpointService 将 store 适配为 Studio 的只读 CheckpointService；

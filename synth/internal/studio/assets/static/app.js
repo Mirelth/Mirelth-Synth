@@ -1255,7 +1255,11 @@ async function renderWasmSigning(root) {
       h('h3', {}, 'WASM 工具签名状态'),
       sourceLine(data.source, data.note),
       h('p', { class: 'card-sub' }, '只列出生命周期注册表中 signed_registered（签名验证通过并注册）的候选。算法与公钥指纹由注册表保存的公钥材料解析（PKIX PEM 或 base64 原始公钥）；无法解析时显示「—」，不做推断。'),
-      items.length ? table(['工具', '阶段', '算法', '验签', '公钥指纹', '工件 SHA', '注册时间'], rows) : h('p', { class: 'empty' }, '暂无已验签工具'),
+      items.length
+        ? table(['工具', '阶段', '算法', '验签', '公钥指纹', '工件 SHA', '注册时间'], rows)
+        : data.source === 'unavailable'
+          ? null
+          : h('p', { class: 'empty' }, '暂无已验签工具'),
     ),
   );
 }
@@ -1333,6 +1337,10 @@ async function renderCheckpoints(root) {
     const data = await api('/api/v1/checkpoints' + (suffix ? '?' + suffix : ''));
     const source = sourceLine(data.source, data.note);
     const items = data.items || [];
+    if (data.source === 'unavailable') {
+      listBox.replaceChildren(source);
+      return;
+    }
     if (!items.length) {
       listBox.replaceChildren(
         source,

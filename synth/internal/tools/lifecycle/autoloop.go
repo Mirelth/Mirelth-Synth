@@ -58,7 +58,7 @@ type AutoLoop struct {
 	Function     string       // 工件导出入口名
 	Generator    Generator
 	Signer       ArtifactSigner
-	SignerKeyPEM string // 签名钥指纹（TrustChain 钉扎口径；注册段锚定到候选）
+	SignerKeyPEM string // 签名者公钥（TrustChain 钉扎口径；注册段经 SetSignerKey 持久化到候选）
 	Trust        *TrustChain
 	Register     RegisterFunc
 	Adversarial  AdversarialSuite
@@ -154,6 +154,14 @@ func (l *AutoLoop) RunCandidate(ctx context.Context, candID string) (*LoopResult
 		return res.fail(l.Manager, "register", "候选在注册段丢失"), nil
 	}
 	signed.SignerKeyPEM = l.SignerKeyPEM
+	// 持久化签名者公钥：Get 返回的是副本，若不回写 Manager，注册后的候选
+	// 公钥为空（Studio 验签面板算法/指纹无从解析）。公钥是验签证据，先锚定
+	// 再验签，失败时留审计但候选不会进入 signed_registered。
+	if signed.SignerKeyPEM != "" {
+		if err := l.Manager.SetSignerKey(candID, signed.SignerKeyPEM); err != nil {
+			return res.fail(l.Manager, "register", err.Error()), nil
+		}
+	}
 	if l.Trust != nil {
 		if err := l.Trust.VerifyCandidate(&signed, base64Of(sig)); err != nil {
 			return res.fail(l.Manager, "register", err.Error()), nil

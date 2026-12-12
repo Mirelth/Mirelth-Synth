@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -193,6 +194,47 @@ func TestMaskArgsNested(t *testing.T) {
 	}
 }
 
+// TestMaskArgsRootArray 顶层 JSON 数组（无对象包裹）必须脱敏。
+func TestMaskArgsRootArray(t *testing.T) {
+	masked, changed := maskArgs(`[{"api_key":"sk-array-secret","path":"a"}]`, 512)
+	if !changed {
+		t.Fatal("顶层数组敏感键未触发脱敏标记")
+	}
+	if strings.Contains(masked, "sk-array-secret") {
+		t.Errorf("顶层数组脱敏后仍包含密钥: %s", masked)
+	}
+	if !strings.Contains(masked, "***") || !strings.Contains(masked, "a") {
+		t.Errorf("顶层数组脱敏结果不符: %s", masked)
+	}
+}
+
+// TestMaskArgsRootString 顶层 JSON 字符串与非 JSON 文本同样按敏感模式脱敏。
+func TestMaskArgsRootString(t *testing.T) {
+	cases := []string{
+		`"Bearer sk-string-secret"`,
+		"Authorization: Bearer sk-string-secret",
+		"api_key=sk-plain-secret path=a",
+		`"sk-abcdefgh12345678"`,
+	}
+	for _, raw := range cases {
+		masked, changed := maskArgs(raw, 512)
+		if !changed {
+			t.Errorf("未触发脱敏: %q", raw)
+			continue
+		}
+		if strings.Contains(masked, "sk-string-secret") || strings.Contains(masked, "sk-plain-secret") || strings.Contains(masked, "sk-abcdefgh12345678") {
+			t.Errorf("脱敏后仍包含密钥: %q -> %q", raw, masked)
+		}
+		if !strings.Contains(masked, "***") {
+			t.Errorf("脱敏结果缺少 ***: %q", masked)
+		}
+	}
+
+	if got, changed := maskArgs("echo hello", 64); changed || got != "echo hello" {
+		t.Errorf("普通文本被误改: (%q, %v)", got, changed)
+	}
+}
+
 // TestLifecycleSignatureService 验签面板数据源：已注册候选的签名状态与
 // 公钥指纹（SHA-256 前 4 字节 hex，与 wasm.KeyFingerprint 同口径）。
 func TestLifecycleSignatureService(t *testing.T) {
@@ -205,9 +247,13 @@ func TestLifecycleSignatureService(t *testing.T) {
 
 	mgr := lifecycle.NewManager()
 	if err := mgr.Enroll(lifecycle.Candidate{
-		ID: "c1", Name: "calc", Domain: "math", SignerKeyPEM: pubKey,
+		ID: "c1", Name: "calc", Domain: "math",
 	}); err != nil {
 		t.Fatalf("登记候选失败: %v", err)
+	}
+	// 公钥经 Manager.SetSignerKey 持久化（与 AutoLoop 注册段同一入口）。
+	if err := mgr.SetSignerKey("c1", pubKey); err != nil {
+		t.Fatalf("持久化签名公钥失败: %v", err)
 	}
 	if err := mgr.AttachArtifact("c1", []byte("wasm-bytes")); err != nil {
 		t.Fatalf("附加工件失败: %v", err)
@@ -611,5 +657,205 @@ func TestEventRecorderConcurrentRequests(t *testing.T) {
 		if !keys[want] {
 			t.Errorf("缺少 run %q: %+v", want, keys)
 		}
+	}
+}
+
+// autoLoopEchoGenerator AutoLoop 测试生成器：确定性 echo 工件与 3 条规格用例。
+type autoLoopEchoGenerator struct{}
+
+func (autoLoopEchoGenerator) Generate(_ context.Context, _ lifecycle.Candidate) ([]byte, []lifecycle.SpecCase, error) {
+	return []byte("echo-wasm-bytes"), []lifecycle.SpecCase{
+		{Name: "case-1", Input: "hello", Expected: "hello"},
+		{Name: "case-2", Input: "world", Expected: "world"},
+		{Name: "case-3", Input: "闭环", Expected: "闭环"},
+	}, nil
+}
+
+// autoLoopEchoExecutor 沙箱执行器替身：原样回显，用于彩排通过。
+type autoLoopEchoExecutor struct{}
+
+func (autoLoopEchoExecutor) Run(_ context.Context, _ []byte, _, input string) (string, error) {
+	return input, nil
+}
+
+// TestLifecycleSignatureServiceFromAutoLoop 真实 AutoLoop + TrustChain 注册路径：
+// 签名公钥由 AutoLoop 回写 Manager 持久化，适配器据此解析出算法与指纹，
+// 不经过 Enroll 直接塞字段的捷径。
+func TestLifecycleSignatureServiceFromAutoLoop(t *testing.T) {
+	mgr := lifecycle.NewManager()
+	if err := mgr.Enroll(lifecycle.Candidate{ID: "c1", Name: "echo", Domain: "io"}); err != nil {
+		t.Fatalf("登记候选失败: %v", err)
+	}
+
+	priv, err := lifecycle.GenerateKeyPairEd25519()
+	if err != nil {
+		t.Fatalf("生成密钥失败: %v", err)
+	}
+	pub := priv.Public().(ed25519.PublicKey)
+	pubKey := base64.StdEncoding.EncodeToString(pub)
+	verify := func(payload []byte, sigB64, keyPEM string) error {
+		if keyPEM != pubKey {
+			return fmt.Errorf("签名钥未钉扎")
+		}
+		sig, err := base64.StdEncoding.DecodeString(sigB64)
+		if err != nil {
+			return err
+		}
+		h := sha256.Sum256(payload)
+		if !ed25519.Verify(pub, h[:], sig) {
+			return fmt.Errorf("签名不匹配")
+		}
+		return nil
+	}
+	tc, err := lifecycle.NewTrustChain([]string{pubKey}, verify)
+	if err != nil {
+		t.Fatalf("构造信任链失败: %v", err)
+	}
+
+	loop := &lifecycle.AutoLoop{
+		Manager:      mgr,
+		Executor:     autoLoopEchoExecutor{},
+		Function:     "tool_execute",
+		Generator:    autoLoopEchoGenerator{},
+		Signer:       &lifecycle.Ed25519Signer{Priv: priv},
+		SignerKeyPEM: pubKey,
+		Trust:        tc,
+	}
+	res, err := loop.RunCandidate(context.Background(), "c1")
+	if err != nil {
+		t.Fatalf("RunCandidate 失败: %v", err)
+	}
+	if res.Errored() || !res.Registered {
+		t.Fatalf("闭环未完成注册: %+v", res)
+	}
+
+	// 真实注册路径必须把公钥持久化到 Manager（Get 不再返回空）。
+	cand, ok := mgr.Get("c1")
+	if !ok {
+		t.Fatal("注册后候选丢失")
+	}
+	if cand.SignerKeyPEM != pubKey {
+		t.Fatalf("Manager 未持久化签名公钥: %q", cand.SignerKeyPEM)
+	}
+
+	items, err := NewLifecycleSignatureService(mgr).Signatures(context.Background())
+	if err != nil {
+		t.Fatalf("Signatures 失败: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("items = %d, want 1: %+v", len(items), items)
+	}
+	it := items[0]
+	if it.Algorithm != "ed25519" || it.KeyFormat != "base64-raw" {
+		t.Errorf("algorithm/format = %q/%q, want ed25519/base64-raw", it.Algorithm, it.KeyFormat)
+	}
+	if want := keyFingerprint(pub); it.KeyFingerprint != want {
+		t.Errorf("公钥指纹 = %q, want %q", it.KeyFingerprint, want)
+	}
+	if it.ArtifactSHA == "" || it.RegisteredAt == "" || !it.Registered {
+		t.Errorf("注册元数据缺失: %+v", it)
+	}
+}
+
+// publishRequestlessTurn 发布一轮没有工具事件、且 turn 事件无 request_id 的 run。
+func publishRequestlessTurn(t *testing.T, bus *events.Bus, source string, turn int, base time.Time) {
+	t.Helper()
+	for _, seq := range []struct {
+		typ    events.EventType
+		offset time.Duration
+	}{
+		{events.EventTurnStart, 0},
+		{events.EventTurnEnd, 10 * time.Millisecond},
+	} {
+		if err := bus.PublishAsync(events.Event{
+			Type: seq.typ, Source: source, Timestamp: base.Add(seq.offset),
+			Payload: map[string]int{"turn": turn},
+		}); err != nil {
+			t.Fatalf("发布事件失败: %v", err)
+		}
+	}
+}
+
+// TestEventRecorderSequentialRuns 顺序两轮：上一轮无工具事件（turn 事件无
+// request_id）不得并入下一轮 request run，按 turn.start(0) 边界切分。
+func TestEventRecorderSequentialRuns(t *testing.T) {
+	bus := events.NewBus(64)
+	defer bus.Close()
+	rec := NewEventRecorder(bus, 128)
+	defer rec.Close()
+
+	base := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	// 第一轮：无工具事件、无 request_id
+	publishRequestlessTurn(t, bus, "agent-x", 0, base)
+	// 第二轮：turn 事件无 request_id，工具事件带 request_id
+	if err := bus.PublishAsync(events.Event{
+		Type: events.EventTurnStart, Source: "agent-x", Timestamp: base.Add(20 * time.Millisecond),
+		Payload: map[string]int{"turn": 0},
+	}); err != nil {
+		t.Fatalf("发布事件失败: %v", err)
+	}
+	if err := bus.PublishAsync(events.Event{
+		Type: events.EventLLMCall, Source: "agent-x", Timestamp: base.Add(25 * time.Millisecond),
+		Payload: map[string]int{"turn": 0},
+	}); err != nil {
+		t.Fatalf("发布事件失败: %v", err)
+	}
+	if err := bus.PublishAsync(events.Event{
+		Type: events.EventToolCall, Source: "agent-x", Timestamp: base.Add(30 * time.Millisecond),
+		Payload: map[string]any{"tool": "read_file", "turn": 0, "request_id": "req-2"},
+	}); err != nil {
+		t.Fatalf("发布事件失败: %v", err)
+	}
+	if err := bus.PublishAsync(events.Event{
+		Type: events.EventToolResult, Source: "agent-x", Timestamp: base.Add(40 * time.Millisecond),
+		Payload: map[string]any{"tool": "read_file", "request_id": "req-2"},
+	}); err != nil {
+		t.Fatalf("发布事件失败: %v", err)
+	}
+	if err := bus.PublishAsync(events.Event{
+		Type: events.EventTurnEnd, Source: "agent-x", Timestamp: base.Add(50 * time.Millisecond),
+		Payload: map[string]int{"turn": 0},
+	}); err != nil {
+		t.Fatalf("发布事件失败: %v", err)
+	}
+	waitForRecorder(t, rec, 7)
+
+	tl := rec.Timeline("")
+	if len(tl.Runs) != 2 {
+		t.Fatalf("runs = %d, want 2（上一轮与新一轮必须分离）: %+v", len(tl.Runs), tl.Runs)
+	}
+	byID := make(map[string]TurnRun, len(tl.Runs))
+	for _, run := range tl.Runs {
+		byID[run.RunID] = run
+	}
+	first, ok := byID["agent-x"]
+	if !ok {
+		t.Fatalf("缺少上一轮 run agent-x: %+v", byID)
+	}
+	if len(first.Events) != 2 || first.Events[0].Kind != "turn.start" || first.Events[1].Kind != "turn.end" {
+		t.Errorf("上一轮事件被错配: %+v", first.Events)
+	}
+	if first.RequestID != "" || first.Turns != 1 {
+		t.Errorf("上一轮 run = %+v", first)
+	}
+	second, ok := byID["agent-x#req-2"]
+	if !ok {
+		t.Fatalf("缺少新一轮 run agent-x#req-2: %+v", byID)
+	}
+	if len(second.Events) != 5 {
+		t.Fatalf("新一轮 events = %d, want 5: %+v", len(second.Events), second.Events)
+	}
+	for i, want := range []string{"turn.start", "llm.call", "tool.call", "tool.result", "turn.end"} {
+		if second.Events[i].Kind != want {
+			t.Errorf("events[%d].Kind = %q, want %q", i, second.Events[i].Kind, want)
+		}
+	}
+	if second.RequestID != "req-2" || second.Turns != 1 {
+		t.Errorf("新一轮 run = %+v", second)
+	}
+
+	items := rec.Invocations("")
+	if len(items) != 1 || items[0].RunID != "agent-x#req-2" || items[0].Status != "ok" {
+		t.Errorf("invocations = %+v", items)
 	}
 }

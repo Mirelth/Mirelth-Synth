@@ -134,6 +134,13 @@ func TestCheckpointPanelReadsRealStore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = opened.Close() })
 
+	// 只读语义：同一句柄写入必须失败（mode=ro）。
+	if err := opened.Save(context.Background(), &persist.AgentState{
+		AgentID: "write-probe", SessionID: "sess-1", SavedAt: time.Now(),
+	}); err == nil {
+		t.Error("openCheckpointStore 应以只读模式打开（写入必须失败）")
+	}
+
 	h := buildStudioHandler(false, checkpointService(opened))
 
 	rec := httptest.NewRecorder()
@@ -171,5 +178,16 @@ func TestOpenCheckpointStoreMissing(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err == nil {
 		t.Errorf("openCheckpointStore 不应创建数据库文件 %s", path)
+	}
+}
+
+// TestCheckpointReadOnlyDSN 只读 DSN 采用 SQLite URI 并规范化为 file:/// 形式。
+func TestCheckpointReadOnlyDSN(t *testing.T) {
+	dsn := checkpointReadOnlyDSN(filepath.Join(t.TempDir(), "x.db"))
+	if !strings.HasPrefix(dsn, "file:") || !strings.Contains(dsn, "mode=ro") {
+		t.Errorf("DSN = %q, want file: URI with mode=ro", dsn)
+	}
+	if strings.Contains(dsn, "\\") {
+		t.Errorf("DSN 未规范化路径分隔符: %q", dsn)
 	}
 }
