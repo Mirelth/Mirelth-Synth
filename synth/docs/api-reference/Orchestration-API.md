@@ -88,7 +88,7 @@ dag, err := synth.NewDAGBuilder("etl").
     Node("report", reportHandler).
     Edge("analyze", "report").
     Build()
-result, err := dag.Execute(ctx, input)
+result, err := dag.Run(ctx, input)
 ```
 
 ## GroupChat（圆桌讨论）
@@ -125,11 +125,14 @@ result, err := chat.Run(ctx, synth.UserMessage("评估这个方案的可行性")
 
 ## 可观测性
 
-所有编排器自动暴露 Prometheus 指标：
+编排器**当前没有专属 Prometheus 指标**（全仓不存在 `synth_orchestration_*`）。
+观测能力来自 Agent 运行时指标（`synth/internal/metrics/metrics.go`）与审计/OTel 链路：
 
-- `synth_orchestration_stages_total` — 总 stage 执行次数
-- `synth_orchestration_stage_duration_seconds` — stage 耗时直方图
-- `synth_orchestration_errors_total` — 错误计数（按 stage 和 error_type 拆分）
+- `synth_llm_total_calls` / `synth_llm_total_errors` — LLM 调用数与错误数
+- `synth_tool_total_calls` / `synth_tool_total_errors` — 工具调用数与错误数
+
+编排结果（stage 输出、耗时、错误）由各编排器返回值携带；需要 stage 级指标时，在调用方基于
+`PipelineResult` / `DAGResult` / `DebateResult` 自行埋点，不要引用不存在的指标名。
 
 ## Debate（辩论）
 

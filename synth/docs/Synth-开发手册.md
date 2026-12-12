@@ -238,7 +238,7 @@ vec := memory.NewVectorStoreWithHNSW(dim, cfg)        // 大规模向量检索
 
 ```
 git tag vX.Y.0 && push          # tag-release.yml / release.yml 接管
-#   version 四方同步 → Makefile ldflags 注入 main.Version → cosign 签名 → SBOM 归档
+#   synth-check 版本校验 → Makefile ldflags 注入 main.Version → cosign 签名 → SBOM 归档
 #   季度: make benchmark 跑 RunQuarterly 自举对比，结果落盘 bench/results/
 ```
 

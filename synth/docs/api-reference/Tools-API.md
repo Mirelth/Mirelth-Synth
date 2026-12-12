@@ -88,16 +88,23 @@ type ConfirmationFunc func(toolName string, args json.RawMessage) bool
 
 ```go
 type ScopePolicy interface {
-    Allow(agentName string, path string) error
+    Allow(agentID, resource string) bool                       // 是否允许该 Agent 访问该资源
+    Validate(agentScopes map[string][]string) error            // 校验一组 scope 配置是否合法
 }
 
-// 基于文件路径的权限策略
-type FileScopePolicy struct {
-    AllowedPaths []string
-    BlockedPaths []string
-    ReadOnly     bool
-}
+// 基于文件路径的权限策略：内部字段不导出，经构造器与访问器使用
+type FileScopePolicy struct{ /* mu、agentScopes 等私有字段 */ }
+
+func NewFileScopePolicy() *FileScopePolicy
+func (p *FileScopePolicy) SetScope(agentID string, paths []string)
+func (p *FileScopePolicy) GetScope(agentID string) []string
+func (p *FileScopePolicy) RemoveScope(agentID string)
+func (p *FileScopePolicy) ValidateCurrent() error
 ```
+
+> 语义：未注册的 Agent、或已注册但 scope 为空的 Agent，`Allow` 一律返回 `false`（默认拒绝）；
+> 作用域条目为 `/`（或 Windows 的 `\`）表示放行全部路径。
+> 源码：`synth/internal/tools/scope.go`。
 
 **执行流程：**
 
@@ -105,7 +112,7 @@ type FileScopePolicy struct {
 ToolCall → Executor.Execute()
     ↓
 1. Registry.Get(name) 查找工具
-2. ScopePolicy.Allow(agent, path) 权限检查
+2. ScopePolicy.Allow(agentID, resource) 权限检查
 3. Permission.RequireConfirmation 确认检查
 4. context.WithTimeout 设置超时
 5. tool.Execute(ctx, args) 执行
@@ -119,7 +126,7 @@ ToolCall → Executor.Execute()
 连接外部 MCP Server：
 
 ```go
-func NewMCPClient(url string) *MCPClient
+func NewMCPClient(baseURL string) *MCPClient
 
 func (c *MCPClient) Initialize(ctx context.Context) error
 func (c *MCPClient) RegisterIntoRegistry(registry *Registry) error

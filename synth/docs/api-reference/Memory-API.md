@@ -287,8 +287,8 @@ store.SetFusionConfig(memory.RAGFusionConfig{
 | 组件 | 文件 | 说明 |
 |------|------|------|
 | `RAGStore` | `rag.go` | 混合检索（FTS + Vector + RRF） |
-| `RAGPipeline` | `rag_pipeline.go` | 完整 Pipeline |
-| `Reranker` | `rag_rerank.go` | 重排序 |
+| `EnhancedRAGPipeline` | `rag_pipeline.go` | 增强 Pipeline（切分/嵌入/检索/生成编排） |
+| `Reranker` | `rag_rerank.go` | 重排序接口 |
 | `RetrievalAugmentedGenerator` | `rag_generator.go` | 端到端生成 |
 
 ## Summarizer
@@ -297,7 +297,7 @@ store.SetFusionConfig(memory.RAGFusionConfig{
 
 ```go
 type SummaryExtractor interface {
-    Extract(ctx context.Context, content string) (*SummaryResult, error)
+    ExtractSummary(ctx context.Context, content string) (*SummaryResult, error)
 }
 
 type SummaryResult struct {

@@ -92,10 +92,9 @@ type Usage struct {
 type Agent interface {
     Run(ctx context.Context, input Message) (*Response, error)
     StreamRun(ctx context.Context, input Message) (<-chan StreamEvent, error)
-    Name() string
-    Status() AgentStatus
-    Stats() AgentStats
-    Stop() error
+    Stop()               // 停止当前运行，无返回值
+    Stats() AgentStats   // 运行统计
+    Name() string        // Agent 名称
 }
 ```
 
@@ -110,8 +109,8 @@ for event := range ch {
     case synth.StreamEventThought:
         fmt.Print(event.Content)
     case synth.StreamEventToolCall:
-        fmt.Printf("[调用工具: %s]\n", event.ToolName)
-    case synth.StreamEventDone:
+        fmt.Printf("[工具调用] %v\n", event.Data)
+    case synth.StreamEventComplete:
         fmt.Println("\n[完成]")
     }
 }
@@ -133,12 +132,12 @@ func NewAgent(name, systemPrompt string, model llm.Provider, opts ...Option) (*C
 |--------|------|
 | `WithMaxTurns(n int)` | 设置最大 ReAct 轮次 |
 | `WithTemperature(t float64)` | 设置温度参数 |
-| `WithMemory(mem memory.Memory)` | 注入记忆后端 |
-| `WithToolkit(registry *tools.Registry)` | 注入工具注册表 |
-| `WithPromptTemplate(tmpl PromptTemplate)` | 自定义提示模板 |
+| `WithMemory(m MemoryStore)` | 注入记忆后端（`MemoryStore` 接口：`Add` / `UpdateSummary`） |
+| `WithToolkit(r *tools.Registry)` | 注入工具注册表 |
+| `WithPromptTemplate(t *PromptTemplate)` | 自定义提示模板（`PromptTemplate` 为 `internal/agent/prompt` 的别名） |
 | `WithCache(cache llm.LLMCache)` | 注入 LLM 缓存 |
-| `WithHooks(hooks *HookManager)` | 注入 Hook 管理器 |
-| `WithInputGuard(engine *guardrail.Engine)` | 注入输入端护栏（用户输入进入循环前检查，v3.4-4） |
+| `WithHooks(h Hooks)` | 注入 Hook 管理器（`Hooks` 为 `internal/hooks` 的别名） |
+| `WithInputGuard(g InputGuard)` | 注入输入端护栏，`InputGuard = func(content string) (sanitized string, blocked bool, err error)` |
 
 ## 方法
 
@@ -171,8 +170,7 @@ fmt.Println(resp.Content)
 
 ## 相关类型
 
-- `AgentStatus`：Idle / Running / Stopped / Error
-- `AgentStats`：运行统计（轮次、工具调用次数等）
+- `AgentStats`：运行统计（轮次、工具调用次数等；`internal/agent/types.go` 的别名）
 
 ## 错误处理
 
