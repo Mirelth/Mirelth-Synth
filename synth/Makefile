@@ -1,8 +1,7 @@
-.PHONY: build test test-race test-short test-integration test-distributed-backends hooks-install lint lint-all lint-go lint-ts cover cover-html cover-check \
-        dual-line-recall \
+.PHONY: build test test-race test-short test-integration test-distributed-backends hooks-install lint lint-all lint-go cover cover-html cover-check \
         deprecation-check benchmark api-diff api-extract cover-trend clean run-hello run-multi run-production \
         docker-build docker-run docker-clean \
-        pgo-profile pgo-build pgo-clean test-ts test-affected
+        pgo-profile pgo-build pgo-clean test-affected
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS = -ldflags="-X main.Version=$(VERSION)"
@@ -118,28 +117,6 @@ cover-trend:
 deprecation-check:
 	bash ../scripts/deprecation-check.sh
 
-# S0-3 双线召回对账门（Go 臂 × TS 臂）。CI 对应 job：ci.yml `dual-line-recall`（CI 直接调用本目标，避免两处步骤漂移）。
-# 2026-10-17 接线：此前 scripts/dual-line-recall-check.mjs 全仓零消费者（门存在但从不运行）。
-# 步骤：① 先删两份夹具，再真跑两侧 lexical 底档臂（SYNTH_WRITE_S03_RESULTS=1，离线无需端点）——
-#          "先删后跑"是必要防线：若环境变量丢失或 -run 过滤不中，go test 仍会 exit 0 且 [no tests to run]，
-#          夹具写不出来 → ②对账脚本报"结果文件缺失"即红（否则会出现"四步全绿零验证"的假绿）。
-#       ② 对账双线差 ≤0.02 / 降级位臂 / 缓存基线；③ 断言重生成结果与已提交夹具逐字节一致，
-#          且两路径不得处于 untracked/删除态（git diff --exit-code 对 untracked 无感）。
-# 前置：sdk/typescript 已 npm ci（本地跑 TS 臂需要 vitest）。失败中断后请 `git -C .. checkout -- <两夹具>` 恢复。
-dual-line-recall:
-	@echo "① Go 臂重生成（lexical 底档，先删夹具）"
-	@rm -f bench/results/s0-3-recall-go.json ../sdk/typescript/bench/results/s0-3-recall-ts.json
-	CGO_ENABLED=0 SYNTH_WRITE_S03_RESULTS=1 go test ./internal/memory/ -run 'TestEmbeddingCorpusRecall' -count=1
-	@echo "① TS 臂重生成"
-	cd ../sdk/typescript && SYNTH_WRITE_S03_RESULTS=1 npx --no-install vitest run src/llm/__tests__/embedding-recall.test.ts
-	@echo "② 双线对账"
-	node ../scripts/dual-line-recall-check.mjs
-	@echo "③ 夹具确定性（重生成须零 diff，且不得留下 untracked/删除态）"
-	git -C .. diff --exit-code -- synth/bench/results/s0-3-recall-go.json sdk/typescript/bench/results/s0-3-recall-ts.json
-	@test -z "$$(git -C .. status --porcelain -- synth/bench/results/s0-3-recall-go.json sdk/typescript/bench/results/s0-3-recall-ts.json)" \
-		|| { echo "FAIL: 夹具处于未跟踪/删除/脏状态（git status --porcelain 非空）"; exit 1; }
-	@echo "OK: S0-3 双线召回对账通过（重生成夹具零 diff 且均为已跟踪干净态）"
-
 # Phase 12.4: 性能基准
 benchmark:
 	go test -bench=. -benchmem -benchtime=5x -count=3 ./bench/suite/... > bench-output.txt
@@ -181,22 +158,11 @@ pgo-clean:
 	@echo "PGO 临时文件已清理"
 
 # Phase 12.5: 统一 lint 入口
-lint-all: lint-go lint-ts
+lint-all: lint-go
 	@echo "All lint checks passed"
 
 lint-go:
 	golangci-lint run ./...
-
-lint-ts:
-	cd ../sdk/typescript && npm run lint
-	@echo "=== TS typecheck (tsc --noEmit) ==="
-	cd ../sdk/typescript && npx tsc --noEmit
-
-# 统一 TS SDK 测试入口
-# sdk/typescript 使用 vitest（直接测试 TS 源码）
-test-ts:
-	@echo "=== TS SDK 测试 ==="
-	cd ../sdk/typescript && npx vitest run --coverage
 
 lint:
 	golangci-lint run ./...

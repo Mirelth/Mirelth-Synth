@@ -22,7 +22,6 @@
 **/.ssh/
 
 # 构建/缓存产物（任意深度）
-**/node_modules
 **/.gocache
 **/dist
 **/coverage.out
@@ -33,6 +32,10 @@
 **/*.dll
 **/*.so
 **/*.dylib
+
+# 多语言 SDK 与编辑器扩展（纯 Go 构建不需要，避免进入 build context）
+sdk/
+extensions/
 
 # 文档与媒体（Go 构建不需要）
 docs/
