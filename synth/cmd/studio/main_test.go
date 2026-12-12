@@ -3,6 +3,8 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -65,5 +67,28 @@ func TestStudioMarketplaceEndpointUsesRegistry(t *testing.T) {
 	}
 	if body := rec.Body.String(); body == "" {
 		t.Error("templates 端点应返回 JSON 数组")
+	}
+}
+
+// TestStudioServesOfflinePanel 单命令启动验收：cmd/studio 的 handler 必须
+// 直接返回内嵌面板页面，且页面不依赖任何远程资源（无 Node、无外网）。
+func TestStudioServesOfflinePanel(t *testing.T) {
+	h := buildStudioHandler(true)
+	for _, path := range []string{"/", "/chaos", "/learning", "/dashboard/learning"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s 状态码 = %d, want 200", path, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "<!DOCTYPE html>") {
+			t.Fatalf("GET %s 未返回 HTML", path)
+		}
+		if regexp.MustCompile(`(?i)https?://`).FindString(body) != "" {
+			t.Fatalf("GET %s 页面含远程外链，无法离线使用", path)
+		}
+		if strings.Contains(body, "cdn.jsdelivr.net") {
+			t.Fatalf("GET %s 仍引用 cdn.jsdelivr.net", path)
+		}
 	}
 }
