@@ -217,3 +217,34 @@ func TestStaticFilesMatchEmbed(t *testing.T) {
 		}
 	}
 }
+
+// TestSVGChartsUseCreateElementNS 回归守卫：SVG 图表必须经 createElementNS
+// 创建（容器与 polygon/path/circle/line/text 子元素），不得使用
+// createElement('svg') 或 innerHTML，否则节点落入 HTML 命名空间导致图表空白。
+func TestSVGChartsUseCreateElementNS(t *testing.T) {
+	for _, name := range []string{"app.js", "learning.js"} {
+		data, err := fs.ReadFile(assetsFS, "assets/static/"+name)
+		if err != nil {
+			t.Fatalf("读取内嵌 %s 失败: %v", name, err)
+		}
+		src := string(data)
+		for _, forbidden := range []string{"createElement('svg')", `createElement("svg")`, "innerHTML"} {
+			if strings.Contains(src, forbidden) {
+				t.Errorf("%s 含禁用写法 %q：SVG 节点必须经 createElementNS 创建", name, forbidden)
+			}
+		}
+		if !strings.Contains(src, "document.createElementNS(SVG_NS") {
+			t.Errorf("%s 未通过 createElementNS 创建 SVG 节点", name)
+		}
+		for _, fn := range []string{"function drawRadar", "function drawGrowth", "function sparkline"} {
+			if !strings.Contains(src, fn) {
+				t.Errorf("%s 缺少图表函数 %s", name, fn)
+			}
+		}
+		for _, el := range []string{"'polygon'", "'path'", "'circle'", "'line'", "'text'"} {
+			if !strings.Contains(src, el) {
+				t.Errorf("%s 缺少 SVG 子元素创建 %s", name, el)
+			}
+		}
+	}
+}

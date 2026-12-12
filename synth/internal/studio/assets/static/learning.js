@@ -11,6 +11,11 @@ const capabilitiesList = document.getElementById('capabilities-list');
 const pipelineHint = document.getElementById('pipeline-hint');
 let demoSeen = false;
 
+// 从页面中真实 <svg> 取命名空间：所有动态 SVG 节点走 createElementNS，
+// 避免 createElement 落入 HTML 命名空间。不写命名空间字面量，
+// 以保持内嵌资源零外链。
+const SVG_NS = document.querySelector('svg').namespaceURI;
+
 function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs || {})) {
@@ -24,6 +29,21 @@ function h(tag, attrs, ...children) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
+  return node;
+}
+
+function svgEl(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined) continue;
+    node.setAttribute(key, String(value));
+  }
+  return node;
+}
+
+function svgText(x, y, content, attrs) {
+  const node = svgEl('text', Object.assign({ x, y, fill: '#8b97b5' }, attrs || {}));
+  node.textContent = content;
   return node;
 }
 
@@ -67,13 +87,14 @@ function drawRadar(svg, capabilities) {
   const cy = height / 2;
   const radius = 140;
   svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
 
   if (!capabilities.length) {
-    svg.innerHTML = '<text x="320" y="200" text-anchor="middle" fill="#8b97b5">暂无能力数据</text>';
+    svg.append(svgText(320, 200, '暂无能力数据', { 'text-anchor': 'middle' }));
     return;
   }
   if (capabilities.length < 3) {
-    svg.innerHTML = '<text x="320" y="200" text-anchor="middle" fill="#8b97b5">能力不足 3 项，无法绘制雷达图</text>';
+    svg.append(svgText(320, 200, '能力不足 3 项，无法绘制雷达图', { 'text-anchor': 'middle' }));
     return;
   }
 
@@ -84,27 +105,43 @@ function drawRadar(svg, capabilities) {
     cy + Math.sin(angle(i)) * radius * ratio,
   ];
   const fmt = (p) => p[0].toFixed(1) + ',' + p[1].toFixed(1);
-  let inner = '';
 
   for (let ring = 1; ring <= 4; ring++) {
-    const points = capabilities.map((_, i) => fmt(pointAt(i, ring / 4))).join(' ');
-    inner += '<polygon points="' + points + '" fill="none" stroke="#2a3550" stroke-width="1"/>';
+    svg.append(
+      svgEl('polygon', {
+        points: capabilities.map((_, i) => fmt(pointAt(i, ring / 4))).join(' '),
+        fill: 'none',
+        stroke: '#2a3550',
+        'stroke-width': 1,
+      }),
+    );
   }
   for (let i = 0; i < n; i++) {
     const end = pointAt(i, 1);
-    inner +=
-      '<line x1="' + cx + '" y1="' + cy + '" x2="' + end[0].toFixed(1) +
-      '" y2="' + end[1].toFixed(1) + '" stroke="#2a3550" stroke-width="1"/>';
+    svg.append(
+      svgEl('line', {
+        x1: cx,
+        y1: cy,
+        x2: end[0].toFixed(1),
+        y2: end[1].toFixed(1),
+        stroke: '#2a3550',
+        'stroke-width': 1,
+      }),
+    );
   }
 
   const dataPoints = capabilities.map((cap, i) => pointAt(i, clamp(Number(cap.score) || 0, 0, 1)));
-  inner +=
-    '<polygon points="' + dataPoints.map(fmt).join(' ') +
-    '" fill="rgba(79,140,255,0.22)" stroke="#4f8cff" stroke-width="2"/>';
-  inner += dataPoints
-    .map((p) => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="#9dc0ff"/>')
-    .join('');
-  svg.innerHTML = inner;
+  svg.append(
+    svgEl('polygon', {
+      points: dataPoints.map(fmt).join(' '),
+      fill: 'rgba(79,140,255,0.22)',
+      stroke: '#4f8cff',
+      'stroke-width': 2,
+    }),
+  );
+  dataPoints.forEach((p) => {
+    svg.append(svgEl('circle', { cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: 3.5, fill: '#9dc0ff' }));
+  });
 }
 
 function drawGrowth(svg, history) {
@@ -112,26 +149,35 @@ function drawGrowth(svg, history) {
   const height = 400;
   const pad = { left: 46, right: 18, top: 20, bottom: 34 };
   svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
 
   const series = (history || []).filter((item) => item && Array.isArray(item.history) && item.history.length);
   if (!series.length) {
-    svg.innerHTML = '<text x="320" y="200" text-anchor="middle" fill="#8b97b5">暂无趋势数据</text>';
+    svg.append(svgText(320, 200, '暂无趋势数据', { 'text-anchor': 'middle' }));
     return;
   }
 
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
   const yOf = (score) => pad.top + (1 - clamp(Number(score) || 0, 0, 1)) * innerH;
-  let inner = '';
 
   for (let i = 0; i <= 4; i++) {
     const value = i / 4;
     const y = yOf(value);
-    inner +=
-      '<line x1="' + pad.left + '" y1="' + y.toFixed(1) + '" x2="' + (width - pad.right) +
-      '" y2="' + y.toFixed(1) + '" stroke="#2a3550" stroke-width="1"/>' +
-      '<text x="' + (pad.left - 8) + '" y="' + (y + 4).toFixed(1) +
-      '" text-anchor="end" fill="#8b97b5" font-size="11">' + Math.round(value * 100) + '%</text>';
+    svg.append(
+      svgEl('line', {
+        x1: pad.left,
+        y1: y.toFixed(1),
+        x2: width - pad.right,
+        y2: y.toFixed(1),
+        stroke: '#2a3550',
+        'stroke-width': 1,
+      }),
+    );
+    svg.append(svgText(pad.left - 8, y + 4, Math.round(value * 100) + '%', {
+      'text-anchor': 'end',
+      'font-size': 11,
+    }));
   }
 
   series.forEach((item, index) => {
@@ -143,13 +189,11 @@ function drawGrowth(svg, history) {
       .map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1))
       .join(' ');
     const color = COLORS[index % COLORS.length];
-    inner += '<path d="' + path + '" fill="none" stroke="' + color + '" stroke-width="2.2"/>';
-    inner += points
-      .map((p) => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6" fill="' + color + '"/>')
-      .join('');
+    svg.append(svgEl('path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2.2 }));
+    points.forEach((p) => {
+      svg.append(svgEl('circle', { cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: 2.6, fill: color }));
+    });
   });
-
-  svg.innerHTML = inner;
 }
 
 function sparkline(points) {
@@ -168,10 +212,21 @@ function sparkline(points) {
   ]);
   const line = coords.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
   const up = values[values.length - 1] >= values[0];
-  const svg = h('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': up ? '能力趋势上升' : '能力趋势下降' });
-  svg.innerHTML =
-    '<polyline points="' + line + '" fill="none" stroke="' + (up ? '#27ae60' : '#e74c3c') +
-    '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
+  const svg = svgEl('svg', {
+    viewBox: '0 0 ' + width + ' ' + height,
+    role: 'img',
+    'aria-label': up ? '能力趋势上升' : '能力趋势下降',
+  });
+  svg.append(
+    svgEl('polyline', {
+      points: line,
+      fill: 'none',
+      stroke: up ? '#27ae60' : '#e74c3c',
+      'stroke-width': 1.5,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    }),
+  );
   return svg;
 }
 
