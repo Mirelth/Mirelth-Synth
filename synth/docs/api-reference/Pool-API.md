@@ -204,33 +204,3 @@ executeTask():
         }
     }
     ```
-
-=== "TypeScript"
-
-    ```typescript
-    import { AgentPool } from '@mirelth/synth';
-
-    const pool = new AgentPool({
-      maxConcurrency: 5,
-      timeout: 60000,
-      defaultAgent: {
-        systemPrompt: '你是任务处理助手',
-        maxTurns: 10,
-      },
-    });
-
-    pool.setModel(provider);
-
-    const results = await pool.dispatch([
-      { id: 'task-1', title: '代码分析', prompt: '分析 main.go' },
-      { id: 'task-2', title: '运行测试', prompt: '执行 go test' },
-    ]);
-
-    for (const r of results) {
-      if (r.error) {
-        console.log(`${r.taskId} 失败: ${r.error}`);
-      } else {
-        console.log(`${r.taskId} 完成: ${r.response?.content}`);
-      }
-    }
-    ```

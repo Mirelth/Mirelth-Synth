@@ -96,7 +96,7 @@ agent:
 │   └── bench/             # eval-ci / llm-bench / soak / suite / self-bootstrap / results
 ├── pgvector/              # standalone vector extension module (internal must not import pgx directly)
 ├── gateway/ wasm/         # standalone deployables / WASM execution (wazero, CGO-free)
-└── sdk/                   # python / rust / typescript SDKs (not Go modules)
+└── docs/                  # documentation, archive and authority index (A2A / MCP / AG-UI interop)
 ```
 
 **Layering rules (verified zero violations across 134 packages; re-runnable via grep)**:
@@ -122,28 +122,24 @@ agent:
 | eval | Single authoritative JSON benchmark set; quarterly bootstrap RunQuarterly vs base + CompareQuarters regression gate | synth test |
 | observability | trace→metrics→audit full-chain correlation; otel export bridge | — |
 
-## 8. Multi-language SDKs and cross-language consistency
+## 8. Cross-language interop (polyglot SDKs archived)
 
-Synth speaks more than Go: `sdk/` hosts typescript / python / rust SDKs, with **Go as the single authoritative implementation surface** — other languages align via one contract and one benchmark set.
+Since v8.0 Synth ships a **single Go implementation surface**: `sdk/typescript`, `sdk/python` and `sdk/rust`
+have left the main repository, with their docs archived under `docs/archive/`. Cross-language consumers
+integrate over network protocols instead of generated bindings:
 
-### 8.1 TypeScript SDK (sdk/typescript, @mirelth/synth v8.0.0)
+| Protocol | Shape | Entry point |
+|----------|-------|-------------|
+| **A2A** | Cross-process agent delegation (HTTP JSON-RPC/SSE + gRPC) | `synth/pkg/a2a`, `synth a2a` |
+| **MCP** | Tool servers / registry (client and server directions) | `synth.NewMCPClient` / `internal/tools/mcp` |
+| **AG-UI** | SSE event streaming for web frontends | `synth.NewAGUIHandler` |
 
-- Build `npm run build` (tsup, ESM); typecheck `npm run typecheck`; API-surface check `npm run api-check` (api-extractor);
-- Tests `npm run test` (vitest, 111 test files; plus coverage / affected / bench variants); docs site on vitepress;
-- `src/` domains mirror Go internals: agent / a2a / cluster / eval / governance / marketplace / … (20+ domains, one directory each);
-- Version coupling: one of the four-way bumps is TS package.json + lockfile — bumping Go means bumping TS in the same change.
+Consistency is enforced by one toolchain: the API baseline `synth/pkg/api_surface.golden` plus
+`TestAPIContractNoDrift`. There is no cross-language spec or dual-line benchmark comparison anymore.
+Doc/version drift is checked by `synth/cmd/synth-check`.
 
-### 8.2 Dual-line consistency mechanism
-
-`scripts/cross-language-api-check.mjs` is the gatekeeper:
-
-1. Run Go-side api-extract to produce fresh api-contract.json;
-2. Load Go↔TS type/function equivalence declarations from cross-language-spec.json;
-3. Verify every declared Go symbol exists in the contract and every TS counterpart exists in source; any drift **fails CI**.
-
-Benchmarks follow the same single-authority rule: the authoritative JSON lives on the Go side and the TS side is **regenerated**, never hand-edited — history proved it when v5.1 expanded 60→160 cases and an out-of-sync TS side broke dual-line tests; the lesson is now codified: expanding benchmarks requires regenerating the TS set.
-
-> ⚠ Contributors: whenever you touch pkg exports or benchmark-set structure, add 'run cross-language-api-check + regenerate TS benchmarks' to your checklist, otherwise CI will teach you the lesson for free.
+> ⚠ Contributors: when changing `pkg` exports, refresh `api_surface.golden` and run `go test ./pkg/...`;
+> when bumping versions, run `synth-check`.
 
 ## 9. Dependency whitelist (hard constraint)
 
@@ -195,7 +191,7 @@ cp provider_template.go yourname_provider.go
 go test -run TestTemplate ./internal/llm/
 ```
 
-Then: register in the .synth.yaml provider enum, add matching tests; exposing it at pkg level trips the contract-drift gate — do the four-way bump per §16.
+Then: register in the .synth.yaml provider enum, add matching tests; exposing it at pkg level trips the contract-drift gate — do the version bump plus contract-baseline refresh per §16.
 
 ## 13. Recipe D: Switch/combine memory backends
 
@@ -235,15 +231,15 @@ vec := memory.NewVectorStoreWithHNSW(dim, cfg)        // large-scale vector sear
 | Changelog | Blocks if [Unreleased] section missing |
 | Security scan | govulncheck; supply-chain.yml produces Syft SBOM + cosign image signing |
 | Contract drift | api-diff.sh + TestAPIContractNoDrift: pkg export changes without baseline re-lock are blocked |
-| Version consistency | version-check.sh: source Version must match release pipeline |
+| Version consistency | synth-check: const Version / VERSION / Helm / doc anchors must agree |
 
-Commit messages: feat:/fix:/refactor:, one Task per commit; changing pkg exports or the buildGoMod template requires the four-way bump (VERSION, pkg/agent.go, TS package.json, Helm values) plus refreshed contract baselines.
+Commit messages: feat:/fix:/refactor:, one Task per commit; changing pkg exports or the buildGoMod template requires a version bump (VERSION, pkg/agent.go, Helm values) plus refreshed contract baselines.
 
 ## 17. Release flow at a glance
 
 ```
 git tag vX.Y.0 && push          # tag-release.yml / release.yml take over
-#   four-way version sync → Makefile ldflags injects main.Version → cosign signing → SBOM archived
+#   version check (synth-check) → Makefile ldflags injects main.Version → cosign signing → SBOM archived
 #   quarterly: make benchmark runs RunQuarterly bootstrap comparison, recorded under bench/results/
 ```
 

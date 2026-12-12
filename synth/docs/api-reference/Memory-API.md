@@ -260,6 +260,52 @@ type RAGFusionConfig struct {
 }
 ```
 
+**运行时切换融合模式：**
+
+```go
+store, _ := memory.NewRAGStoreWithFusionConfig(mem, embedder, memory.RAGFusionConfig{
+    FusionMode: memory.FusionLinear,
+})
+
+// 切换为 RRF 模式
+store.SetFusionConfig(memory.RAGFusionConfig{
+    FusionMode: memory.FusionRRF,
+    RRFK:       60,
+})
+```
+
+### 检索流程
+
+```
+查询 → Embedding → Vector Search → FTS Search → RRF 融合 → Rerank → TopK → 上下文注入
+```
+
+## RAG Pipeline
+
+完整 RAG Pipeline 组件：
+
+| 组件 | 文件 | 说明 |
+|------|------|------|
+| `RAGStore` | `rag.go` | 混合检索（FTS + Vector + RRF） |
+| `RAGPipeline` | `rag_pipeline.go` | 完整 Pipeline |
+| `Reranker` | `rag_rerank.go` | 重排序 |
+| `RetrievalAugmentedGenerator` | `rag_generator.go` | 端到端生成 |
+
+## Summarizer
+
+摘要提取器：
+
+```go
+type SummaryExtractor interface {
+    Extract(ctx context.Context, content string) (*SummaryResult, error)
+}
+
+type SummaryResult struct {
+    Summary string
+    Topics  string
+}
+```
+
 ## 嵌入接口
 
 ```go
@@ -331,23 +377,4 @@ func NewMilvusClient(config MilvusConfig) (*MilvusClient, error)   // internal/m
         }
         fmt.Println(resp.Content)
     }
-    ```
-
-=== "TypeScript"
-
-    ```typescript
-    import { ReActAgent, OpenAIProvider, SqliteStore } from '@mirelth/synth';
-
-    const mem = new SqliteStore({ dbPath: './data/memory.db' });
-
-    const agent = new ReActAgent({
-      name: 'rag-agent',
-      systemPrompt: '你是助手',
-      model: new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY!, model: 'gpt-4o' }),
-      maxTurns: 10,
-      memory: mem,
-    });
-
-    const resp = await agent.run('你好！');
-    console.log(resp.content);
     ```

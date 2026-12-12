@@ -241,7 +241,7 @@ Mirelth-Synth/
 ├── pgvector/               # Optional PostgreSQL/pgvector vector store module
 ├── gateway/                # Standalone gateway module
 ├── docs/                   # Documentation (current facts, archive, authority index)
-└── scripts/                # POSIX + Go ops scripts (no Node / Python toolchain)
+└── scripts/                # POSIX + Go ops scripts; Python only for eval/corpus generation
 ```
 
 ---

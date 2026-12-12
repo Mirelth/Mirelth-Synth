@@ -82,6 +82,139 @@ type Permission struct {
 type ConfirmationFunc func(toolName string, args json.RawMessage) bool
 ```
 
+## ScopePolicy
+
+作用域权限策略接口，由 `Executor` 在工具执行前调用：
+
+```go
+type ScopePolicy interface {
+    Allow(agentName string, path string) error
+}
+
+// 基于文件路径的权限策略
+type FileScopePolicy struct {
+    AllowedPaths []string
+    BlockedPaths []string
+    ReadOnly     bool
+}
+```
+
+**执行流程：**
+
+```
+ToolCall → Executor.Execute()
+    ↓
+1. Registry.Get(name) 查找工具
+2. ScopePolicy.Allow(agent, path) 权限检查
+3. Permission.RequireConfirmation 确认检查
+4. context.WithTimeout 设置超时
+5. tool.Execute(ctx, args) 执行
+6. 记录指标、返回 Result
+```
+
+## MCP 协议集成
+
+### MCPClient
+
+连接外部 MCP Server：
+
+```go
+func NewMCPClient(url string) *MCPClient
+
+func (c *MCPClient) Initialize(ctx context.Context) error
+func (c *MCPClient) RegisterIntoRegistry(registry *Registry) error
+```
+
+**示例：**
+
+```go
+client := synth.NewMCPClient("http://localhost:3001/mcp")
+client.Initialize(ctx)
+client.RegisterIntoRegistry(toolRegistry)
+```
+
+### MCPRegistry
+
+管理多个 MCP Server：
+
+```go
+func NewMCPRegistry() *MCPRegistry
+
+func (r *MCPRegistry) Register(config MCPClientConfig)
+func (r *MCPRegistry) StartAll(ctx context.Context) error
+func (r *MCPRegistry) RegisterIntoRegistry(registry *Registry) error
+```
+
+**示例：**
+
+```go
+mcpReg := synth.NewMCPRegistry()
+mcpReg.Register(synth.MCPClientConfig{
+    Name:      "filesystem",
+    Command:   "npx",
+    Args:      []string{"@modelcontextprotocol/server-filesystem", "/tmp"},
+    AutoStart: true,
+})
+mcpReg.StartAll(ctx)
+mcpReg.RegisterIntoRegistry(toolRegistry)
+```
+
+## 插件系统
+
+### ToolPlugin 接口
+
+```go
+type ToolPlugin interface {
+    Name() string
+    Version() string
+    Tools() []Tool
+    Init(config map[string]any) error
+    Close() error
+}
+```
+
+### PluginLoader
+
+```go
+func NewPluginLoader(registry *Registry) *PluginLoader
+
+func (l *PluginLoader) Load(plugin ToolPlugin) error
+func (l *PluginLoader) LoadWithConfig(plugin ToolPlugin, config map[string]any) error
+```
+
+**示例：**
+
+```go
+loader := synth.NewPluginLoader(registry)
+loader.Load(jsonplugin.New())
+loader.LoadWithConfig(kvplugin.New(), map[string]any{"db_path": "test.db"})
+```
+
+## 自定义工具
+
+```go
+type WeatherTool struct{}
+
+func (t *WeatherTool) Name() string { return "get_weather" }
+func (t *WeatherTool) Description() string { return "获取天气信息。参数：city (string)" }
+func (t *WeatherTool) Parameters() json.RawMessage {
+    return json.RawMessage(`{
+        "type": "object",
+        "properties": {
+            "city": {"type": "string", "description": "城市名称"}
+        },
+        "required": ["city"]
+    }`)
+}
+func (t *WeatherTool) Execute(ctx context.Context, args json.RawMessage) (*tools.Result, error) {
+    var params struct{ City string `json:"city"` }
+    if err := json.Unmarshal(args, &params); err != nil {
+        return nil, err
+    }
+    return tools.NewResult(fmt.Sprintf("%s: 晴, 25°C", params.City)), nil
+}
+```
+
 ## 错误定义
 
 ```go
@@ -146,25 +279,4 @@ var (
         }
         fmt.Println(resp.Content)
     }
-    ```
-
-=== "TypeScript"
-
-    ```typescript
-    import { ReActAgent, OpenAIProvider, ToolRegistry, FileSystemTool, ShellTool } from '@mirelth/synth';
-
-    const registry = new ToolRegistry();
-    registry.register(new FileSystemTool({ rootDir: '.' }));
-    registry.register(new ShellTool({ allowedCommands: ['ls', 'cat'] }));
-
-    const agent = new ReActAgent({
-      name: 'tool-agent',
-      systemPrompt: '你是助手',
-      model: new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY!, model: 'gpt-4o' }),
-      maxTurns: 10,
-      tools: registry,
-    });
-
-    const resp = await agent.run('列出当前目录文件');
-    console.log(resp.content);
     ```

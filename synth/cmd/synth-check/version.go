@@ -47,7 +47,7 @@ var secondTruths = []secondTruth{
 	{
 		file:     "synth/deploy/helm/synth/values.yaml",
 		label:    "helm values.yaml (image.tag)",
-		required: false,
+		required: true,
 		extract: func(content string) (string, bool) {
 			return firstGroup(helmImageTagRe, content)
 		},
@@ -55,7 +55,7 @@ var secondTruths = []secondTruth{
 	{
 		file:     "synth/deploy/helm/synth/Chart.yaml",
 		label:    "helm Chart.yaml (appVersion)",
-		required: false,
+		required: true,
 		extract: func(content string) (string, bool) {
 			return firstGroup(helmAppVerRe, content)
 		},

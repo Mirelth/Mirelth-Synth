@@ -241,7 +241,7 @@ Mirelth-Synth/
 ├── pgvector/               # 可选 PostgreSQL/pgvector 向量存储扩展模块
 ├── gateway/                # 独立网关模块
 ├── docs/                   # 文档体系（当前事实、归档与权威索引）
-└── scripts/                # POSIX 与 Go 运维脚本（无 Node / Python 工具链）
+└── scripts/                # POSIX 与 Go 运维脚本；Python 仅保留评测清单/语料生成
 ```
 
 ---

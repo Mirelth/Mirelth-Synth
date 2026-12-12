@@ -84,6 +84,41 @@ type Usage struct {
 }
 ```
 
+## Agent 接口
+
+所有编排模式与 `Pool` 均面向该接口编程（`CapabilityAgent` 是其推荐实现）：
+
+```go
+type Agent interface {
+    Run(ctx context.Context, input Message) (*Response, error)
+    StreamRun(ctx context.Context, input Message) (<-chan StreamEvent, error)
+    Name() string
+    Status() AgentStatus
+    Stats() AgentStats
+    Stop() error
+}
+```
+
+## 流式运行
+
+`StreamRun` 返回只读事件通道，流结束后由 Provider 关闭：
+
+```go
+ch, err := agent.StreamRun(ctx, input)
+for event := range ch {
+    switch event.Type {
+    case synth.StreamEventThought:
+        fmt.Print(event.Content)
+    case synth.StreamEventToolCall:
+        fmt.Printf("[调用工具: %s]\n", event.ToolName)
+    case synth.StreamEventDone:
+        fmt.Println("\n[完成]")
+    }
+}
+```
+
+> 需要统一消费 token / 工具 / 生命周期事件时，优先用 `agent.EventsSeq(ctx, msg)`（Go 1.23+ `iter.Seq2`，提前 break 会取消运行）。
+
 ## 构造函数
 
 ```go
@@ -133,6 +168,11 @@ if err != nil {
 resp, err := agent.Run(ctx, synth.UserMessage("今天北京天气？"))
 fmt.Println(resp.Content)
 ```
+
+## 相关类型
+
+- `AgentStatus`：Idle / Running / Stopped / Error
+- `AgentStats`：运行统计（轮次、工具调用次数等）
 
 ## 错误处理
 

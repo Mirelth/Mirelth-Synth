@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"strings"
 )
 
 // Report 汇总一次校验的统计与失败项。
@@ -72,12 +71,4 @@ func (r *Report) addFailure(format string, args ...any) {
 // addInfo 记录一条通过项（-v 时输出）。
 func (r *Report) addInfo(format string, args ...any) {
 	r.Infos = append(r.Infos, fmt.Sprintf(format, args...))
-}
-
-// summarizeTargets 把路径列表压缩成一行，供失败信息展示。
-func summarizeTargets(targets []string) string {
-	if len(targets) == 0 {
-		return ""
-	}
-	return strings.Join(targets, ", ")
 }

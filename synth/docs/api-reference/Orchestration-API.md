@@ -117,6 +117,20 @@ chat, err := synth.NewGroupChat(synth.GroupChatConfig{
 result, err := chat.Run(ctx, synth.UserMessage("评估这个方案的可行性"))
 ```
 
+## 错误处理
+
+- Pipeline 步骤可配置 `Condition`（基于上一步结果决定是否执行/跳过）
+- DAG 节点失败时内置重试，下游节点可以选择跳过或终止
+- 超时控制通过 `context.Context` 传递
+
+## 可观测性
+
+所有编排器自动暴露 Prometheus 指标：
+
+- `synth_orchestration_stages_total` — 总 stage 执行次数
+- `synth_orchestration_stage_duration_seconds` — stage 耗时直方图
+- `synth_orchestration_errors_total` — 错误计数（按 stage 和 error_type 拆分）
+
 ## Debate（辩论）
 
 ```go

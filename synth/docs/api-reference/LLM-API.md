@@ -60,6 +60,7 @@ func NewCohereProvider(cfg Config) (*CohereProvider, error)
 func NewMistralProvider(cfg Config) (*MistralProvider, error)
 func NewQwenProvider(cfg Config) (*QwenProvider, error)
 func NewGLMProvider(cfg Config) (*GLMProvider, error)
+func NewDeepSeekProvider(cfg Config) (*DeepSeekProvider, error)
 ```
 
 另有环境变量驱动入口 `ProviderFromEnv()` / `ConfigFromEnv()`（读取 `SYNTH_LLM_PROVIDER` / `SYNTH_LLM_MODEL` / `SYNTH_LLM_API_KEY` / `SYNTH_LLM_BASE_URL`）。
@@ -76,6 +77,9 @@ func NewCachedProviderWithManager(inner Provider, mgr *CacheManager, minScore fl
 
 // 模型路由器：按策略路由，策略取值 StrategyCostFirst / StrategyQualityFirst / StrategyBalanced
 func NewModelRouter(strategy RouteStrategy) *ModelRouter
+
+// 限流装饰器：令牌桶限流（cfg 见 RateLimitConfig）
+func NewRateLimitedProvider(provider Provider, cfg RateLimitConfig) (*RateLimitedProvider, error)
 ```
 
 ## Sentinel Errors

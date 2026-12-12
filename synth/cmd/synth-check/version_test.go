@@ -15,6 +15,8 @@ func versionFixture(truth string) map[string]string {
 		"synth/docs/版本规范.md": "当前版本：`" + truth + "`\n\n| 组件 | 版本 |\n|------|------|\n| Go SDK | v" + truth + " |\n",
 		"docs/部署指南.md":       "镜像 tag v" + truth + "\n",
 		"synth/docs/CHANGELOG-v" + majorMinor(truth) + ".md": "# CHANGELOG\n",
+		"synth/deploy/helm/synth/values.yaml":                "image:\n  tag: \"v" + truth + "\"\n",
+		"synth/deploy/helm/synth/Chart.yaml":                 "appVersion: \"" + truth + "\"\n",
 	}
 }
 
@@ -113,10 +115,8 @@ func TestCheckVersionRejectsMissingVersionConst(t *testing.T) {
 	}
 }
 
-func TestHelmSecondTruthsOptional(t *testing.T) {
+func TestHelmSecondTruths(t *testing.T) {
 	files := versionFixture("8.0.0")
-	files["synth/deploy/helm/synth/values.yaml"] = "image:\n  tag: \"v8.0.0\"\n"
-	files["synth/deploy/helm/synth/Chart.yaml"] = "appVersion: \"8.0.0\"\n"
 	root := writeFixture(t, files)
 
 	report, err := checkVersionAt(root)
@@ -135,5 +135,19 @@ func TestHelmSecondTruthsOptional(t *testing.T) {
 	}
 	if report.OK() {
 		t.Fatal("Helm appVersion 漂移应失败")
+	}
+}
+
+func TestHelmSecondTruthsRequired(t *testing.T) {
+	files := versionFixture("8.0.0")
+	delete(files, "synth/deploy/helm/synth/values.yaml")
+	root := writeFixture(t, files)
+
+	report, err := checkVersionAt(root)
+	if err != nil {
+		t.Fatalf("checkVersionAt: %v", err)
+	}
+	if report.OK() {
+		t.Fatal("缺少 Helm values.yaml 应失败（第二真值已改为必需）")
 	}
 }

@@ -9,7 +9,7 @@
 //     插入顺序（mulberry32 Fisher-Yates 洗牌）与层级生成随机源（HNSWConfig.Rand）；
 //   - recall@10：|HNSW top-10 ∩ gold| / |gold|（gold ≤ 8，见语料生成器 MAX_GOLD）；
 //   - 结果写入 bench/results/s0-3-recall-go.json（仅 SYNTH_WRITE_S03_RESULTS=1 时落盘，
-//     避免常规 go test 弄脏工作树）；双线对账：node scripts/dual-line-recall-check.mjs。
+//     避免常规 go test 弄脏工作树）；跨语言双线对账脚本已于 v8.0 下线，现仅保留 Go 侧基线。
 package memory
 
 import (
