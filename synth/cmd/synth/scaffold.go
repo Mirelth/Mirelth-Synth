@@ -257,24 +257,51 @@ require %s %s
 		}
 	}
 
+	// 探测根 wasm 子模块（<frameworkDir>/wasm）：M3 收口后主模块 require
+	// github.com/Mirelth/Mirelth-Synth/wasm，而该模块尚未发布 tag——子项目必须
+	// 自行 replace，否则 go mod tidy 会去 proxy 拉不存在的 v0.0.0 直接失败。
+	wasmDir := ""
+	if cand := filepath.Join(frameworkDir, "wasm"); func() bool {
+		data, rerr := os.ReadFile(filepath.Join(cand, "go.mod"))
+		return rerr == nil && strings.Contains(string(data), "module github.com/Mirelth/Mirelth-Synth/wasm")
+	}() {
+		wasmDir = cand
+	}
+
+	// 需要连带 require+replace 的本地子模块（顺序稳定，便于测试与人工审阅）。
+	type localModule struct{ path, dir string }
+	var extras []localModule
+	if pgvDir != "" {
+		extras = append(extras, localModule{"github.com/Mirelth/Mirelth-Synth/pgvector", pgvDir})
+	}
+	if wasmDir != "" {
+		extras = append(extras, localModule{"github.com/Mirelth/Mirelth-Synth/wasm", wasmDir})
+	}
+
+	relOf := func(dir string) string {
+		rel, rerr := filepath.Rel(projectDir, dir)
+		if rerr != nil || rel == "" {
+			rel = dir
+		}
+		return filepath.ToSlash(rel)
+	}
+
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("module %s\n\ngo 1.26\n\n", projectName))
-	if pgvDir != "" {
-		pgvRel, err := filepath.Rel(projectDir, pgvDir)
-		if err != nil || pgvRel == "" {
-			pgvRel = pgvDir
-		}
-		pgvRel = filepath.ToSlash(pgvRel)
-		sb.WriteString(fmt.Sprintf(`require (
-	%s %s
-	github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0
-)
-
-replace %s => %s
-replace github.com/Mirelth/Mirelth-Synth/pgvector => %s
-`, frameworkModulePath, frameworkRequireVersion(), frameworkModulePath, frameRel, pgvRel))
+	if len(extras) == 0 {
+		sb.WriteString(fmt.Sprintf("require %s %s\n\n", frameworkModulePath, frameworkRequireVersion()))
 	} else {
-		sb.WriteString(fmt.Sprintf("require %s %s\n\nreplace %s => %s\n", frameworkModulePath, frameworkRequireVersion(), frameworkModulePath, frameRel))
+		// 本地子模块用 v0.0.0 占位：实际解析由下方 replace 指向本地源码。
+		sb.WriteString("require (\n")
+		sb.WriteString(fmt.Sprintf("\t%s %s\n", frameworkModulePath, frameworkRequireVersion()))
+		for _, m := range extras {
+			sb.WriteString(fmt.Sprintf("\t%s v0.0.0\n", m.path))
+		}
+		sb.WriteString(")\n\n")
+	}
+	sb.WriteString(fmt.Sprintf("replace %s => %s\n", frameworkModulePath, frameRel))
+	for _, m := range extras {
+		sb.WriteString(fmt.Sprintf("replace %s => %s\n", m.path, relOf(m.dir)))
 	}
 	return sb.String(), false
 }

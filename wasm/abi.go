@@ -25,8 +25,8 @@ package wasm
 //	    如果模块使用 bump allocator 且不回收，可以不导出此函数。
 //
 //	<execute_func>(ptr uint64, len uint64) -> (ret_ptr uint64, ret_len uint64)
-//	    工具的执行入口。函数名由 ToolMetadata.ExecuteFunc 指定。
-//	    参数：ptr/len 指向宿主写入的 JSON 参数字节。
+//	    工具的执行入口。函数名由宿主元数据（主模块 synth/wasm.ToolMetadata.ExecuteFunc）
+//	    指定。参数：ptr/len 指向宿主写入的 JSON 参数字节。
 //	    返回：ret_ptr/ret_len 指向工具写入的 JSON 结果字节。
 //
 // # 内存导出

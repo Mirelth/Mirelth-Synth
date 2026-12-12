@@ -96,7 +96,8 @@ func TestCapacity_SingleNode_100ConcurrentAgents(t *testing.T) {
 //
 // 注：此测试通过 pkg 公共 API 验证。由于 WASM 模块在独立 module
 // （github.com/Mirelth/Mirelth-Synth/wasm 模块），精确的 WASM 延迟基准见 wasm/bench_test.go
-// 中的 BenchmarkToolExecutor_Execute（实测约 30-50µs，远低于 5ms 目标）。
+// 中的 BenchmarkRuntime_Call / BenchmarkSandbox_ExecuteWithMemory（M3 收口后原
+// BenchmarkToolExecutor_Execute 已随重复执行器删除；实测约 30-50µs，远低于 5ms 目标）。
 // 此处验证框架层工具调用的整体延迟预算。
 func TestCapacity_WASM_LatencyTarget(t *testing.T) {
 	if testing.Short() {

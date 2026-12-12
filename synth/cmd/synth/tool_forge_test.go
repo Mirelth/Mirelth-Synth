@@ -9,11 +9,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
@@ -233,5 +237,48 @@ func TestToolForge_ToolIntelligenceConfig(t *testing.T) {
 	tic := forge.ToolIntelligenceConfig(nil, nil)
 	if tic == nil || tic.Creator == nil {
 		t.Fatal("ToolIntelligenceConfig 应携带门控后的 Creator")
+	}
+}
+
+// ===== M3 任务 4：WASM 插件脚手架默认推荐 TinyGo 纯 Go =====
+//
+// 注：`synth wasm init` 的行为断言本应落在 wasm_test.go；该文件不在 M3 scope
+// 内，故并入本文件（同属 package main，覆盖同一 CLI 面）。
+
+// TestWASMInitScaffoldTinyGoDefault 不带 --lang 时必须默认走 TinyGo 纯 Go 模板：
+//   - 生成 go.mod/main.go/README.md，导出 alloc/free/execute（Synth ABI）；
+//   - 宿主写入面（alloc）使用静态 arena，不得返回可能被 GC 回收的切片指针——
+//     默认模板是唯一被推荐的生成入口，错误样例会被整条供应链复制；
+//   - README 明确 TinyGo 为首选（纯 Go、零 CGO）。
+func TestWASMInitScaffoldTinyGoDefault(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tiny-default")
+	var out bytes.Buffer
+	if err := runWASMWithOut(&out, []string{"init", dir}); err != nil {
+		t.Fatalf("init（默认 lang）失败: %v", err)
+	}
+
+	mainGo, err := os.ReadFile(filepath.Join(dir, "main.go"))
+	if err != nil {
+		t.Fatalf("默认模板未生成 main.go: %v", err)
+	}
+	src := string(mainGo)
+	for _, want := range []string{"//export alloc", "//export free", "//export execute", "var arena"} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("TinyGo 默认模板缺少 %q（ABI 或静态 arena）:\n%s", want, src)
+		}
+	}
+	if strings.Contains(src, "make([]byte, size)") {
+		t.Fatal("alloc 不得返回 make 切片指针：alloc 返回后切片不可达，GC 可能回收宿主写入区")
+	}
+
+	readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
+	if err != nil {
+		t.Fatalf("默认模板未生成 README.md: %v", err)
+	}
+	if !strings.Contains(string(readme), "TinyGo") || !strings.Contains(string(readme), "推荐") {
+		t.Fatalf("README 必须写明 TinyGo 为首选（纯 Go）：\n%s", string(readme))
+	}
+	if !strings.Contains(out.String(), "tinygo") {
+		t.Fatalf("init 输出应回显默认语言 tinygo: %s", out.String())
 	}
 }

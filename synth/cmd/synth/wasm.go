@@ -22,14 +22,15 @@ Subcommands:
   sign      使用私钥对 .wasm 工件生成 Ed25519 签名
   verify    fail-closed 校验签名与导入段白名单（A6/A7）
   inspect   审计 .wasm 模块的导入段、导出函数与内存 ABI
-  init      初始化 TinyGo 或 Rust WASM Guest SDK 插件骨架
+  init      初始化 WASM Guest 插件骨架（默认 TinyGo 纯 Go，推荐）
 
 Examples:
   synth wasm keygen --out-priv plugin.priv --out-pub plugin.pub
   synth wasm sign --wasm tool.wasm --key plugin.priv --out tool.wasm.sig
   synth wasm verify --wasm tool.wasm --sig @tool.wasm.sig --pub @plugin.pub
   synth wasm inspect --wasm tool.wasm
-  synth wasm init ./my-wasm-tool --lang tinygo
+  synth wasm init ./my-wasm-tool              # 默认 TinyGo（推荐：纯 Go、零 CGO）
+  synth wasm init ./my-wasm-tool --lang rust  # 备选：Rust guest
 `
 
 func runWASM(args []string) error {
@@ -243,7 +244,7 @@ func runWASMInit(w io.Writer, args []string) error {
 
 	fs := flag.NewFlagSet("wasm init", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	lang := fs.String("lang", "tinygo", "Guest SDK 模板语言（tinygo | rust）")
+	lang := fs.String("lang", "tinygo", "Guest SDK 模板语言（默认 tinygo，推荐：纯 Go / 零 CGO；备选 rust）")
 	if err := fs.Parse(flagArgs); err != nil {
 		return err
 	}
@@ -262,9 +263,17 @@ func runWASMInit(w io.Writer, args []string) error {
 			return err
 		}
 		files := map[string]string{
-			"go.mod": fmt.Sprintf("module %s\n\ngo 1.24\n", pkgName),
+			"go.mod":  fmt.Sprintf("module %s\n\ngo 1.24\n", pkgName),
 			"main.go": tinygoGuestTemplate,
-			"README.md": fmt.Sprintf("# %s (Synth WASM Guest - TinyGo)\n\n```bash\ntinygo build -o tool.wasm -target=wasm-unknown -no-debug .\nsynth wasm keygen --out-priv plugin.priv --out-pub plugin.pub\nsynth wasm sign --wasm tool.wasm --key plugin.priv --out tool.wasm.sig\nsynth wasm verify --wasm tool.wasm --sig @tool.wasm.sig --pub @plugin.pub\n```\n", pkgName),
+			"README.md": fmt.Sprintf("# %s (Synth WASM Guest - TinyGo，推荐)\n\n"+
+				"Synth WASM 插件默认首选 **TinyGo 纯 Go**：零 CGO、单文件构建，与宿主沙箱同语言栈。\n"+
+				"Rust 模板为备选（`synth wasm init --lang rust`）。\n\n"+
+				"```bash\ntinygo build -o tool.wasm -target=wasm-unknown -no-debug .\n"+
+				"synth wasm keygen --out-priv plugin.priv --out-pub plugin.pub\n"+
+				"synth wasm sign --wasm tool.wasm --key plugin.priv --out tool.wasm.sig\n"+
+				"synth wasm verify --wasm tool.wasm --sig @tool.wasm.sig --pub @plugin.pub\n```\n\n"+
+				"ABI：导出 memory / alloc / free / execute，execute(ptr,len) -> (ret_ptr,ret_len)；\n"+
+				"输入 {\"tool_name\":\"...\",\"args\":{...}}，输出 {\"content\":\"...\",\"is_error\":false}。\n", pkgName),
 		}
 		for rel, body := range files {
 			if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
@@ -277,9 +286,9 @@ func runWASMInit(w io.Writer, args []string) error {
 		}
 		crateName := strings.ReplaceAll(pkgName, "-", "_")
 		files := map[string]string{
-			"Cargo.toml": fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[profile.release]\nopt-level = \"z\"\nlto = true\n", crateName),
+			"Cargo.toml":                   fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[profile.release]\nopt-level = \"z\"\nlto = true\n", crateName),
 			filepath.Join("src", "lib.rs"): rustGuestTemplate,
-			"README.md": fmt.Sprintf("# %s (Synth WASM Guest - Rust)\n\n```bash\nrustup target add wasm32-unknown-unknown\ncargo build --target wasm32-unknown-unknown --release\nsynth wasm keygen --out-priv plugin.priv --out-pub plugin.pub\nsynth wasm sign --wasm target/wasm32-unknown-unknown/release/%s.wasm --key plugin.priv --out tool.wasm.sig\nsynth wasm verify --wasm target/wasm32-unknown-unknown/release/%s.wasm --sig @tool.wasm.sig --pub @plugin.pub\n```\n", pkgName, crateName, crateName),
+			"README.md":                    fmt.Sprintf("# %s (Synth WASM Guest - Rust)\n\n```bash\nrustup target add wasm32-unknown-unknown\ncargo build --target wasm32-unknown-unknown --release\nsynth wasm keygen --out-priv plugin.priv --out-pub plugin.pub\nsynth wasm sign --wasm target/wasm32-unknown-unknown/release/%s.wasm --key plugin.priv --out tool.wasm.sig\nsynth wasm verify --wasm target/wasm32-unknown-unknown/release/%s.wasm --sig @tool.wasm.sig --pub @plugin.pub\n```\n", pkgName, crateName, crateName),
 		}
 		for rel, body := range files {
 			if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
@@ -287,7 +296,7 @@ func runWASMInit(w io.Writer, args []string) error {
 			}
 		}
 	default:
-		return fmt.Errorf("不支持的模板语言 %q（可选 tinygo | rust）", *lang)
+		return fmt.Errorf("不支持的模板语言 %q（默认 tinygo；可选 tinygo | rust）", *lang)
 	}
 
 	fmt.Fprintf(w, "initialized %s WASM plugin template in %s\n", *lang, dir)
@@ -311,33 +320,61 @@ func loadHexOrFile(spec string, preferFile bool) ([]byte, error) {
 	return hex.DecodeString(trimmed)
 }
 
-const tinygoGuestTemplate = `package main
+const tinygoGuestTemplate = `// TinyGo 纯 Go WASM 工具骨架（Synth ABI v1，推荐默认模板）。
+//
+// 构建：tinygo build -o tool.wasm -target=wasm-unknown -no-debug .
+// 签名：synth wasm sign --wasm tool.wasm --key plugin.priv --out tool.wasm.sig
+// 校验：synth wasm verify --wasm tool.wasm --sig @tool.wasm.sig --pub @plugin.pub
+//
+// ABI：导出 memory / alloc / free / execute；execute(ptr,len) -> (ret_ptr,ret_len)。
+package main
 
-import (
-	"unsafe"
-)
+import "unsafe"
+
+// arena 是宿主与 guest 共享的线性内存区，alloc 从这里切片分配。
+// 必须静态分配：make([]byte) 返回的切片在 alloc 返回后不可达，TinyGo GC
+// 可能回收它，宿主随后写入的就是已释放内存（沙箱内数据损坏且不可复现）。
+var arena [1 << 16]byte
+
+var arenaOffset uint64
 
 //export alloc
 func alloc(size uint64) uint64 {
 	if size == 0 {
 		size = 1
 	}
-	buf := make([]byte, size)
-	return uint64(uintptr(unsafe.Pointer(&buf[0])))
+	if arenaOffset+size > uint64(len(arena)) {
+		return 0 // 0 = 分配失败；宿主会以 "alloc returned no offset" 拒绝本次调用
+	}
+	off := arenaOffset
+	arenaOffset += size
+	return uint64(uintptr(unsafe.Pointer(&arena[off])))
 }
 
 //export free
 func free(ptr, size uint64) {
-	// TinyGo GC 自动回收；保留导出以满足 Synth WASM ABI 约定。
+	// 骨架使用 bump 分配器（不回收）；生产 guest 应实现真正的回收策略。
 	_, _ = ptr, size
 }
 
 //export execute
 func execute(ptr, length uint64) (uint64, uint64) {
 	input := unsafe.Slice((*byte)(unsafe.Pointer(uintptr(ptr))), length)
-	// 在此解析 input JSON（格式: {"tool_name":"...","args":{...}}）并返回 {"content":"...","is_error":false}
-	out := []byte(` + "`" + `{"content":"echo:` + "`" + ` + string(input) + ` + "`" + `","is_error":false}` + "`" + `)
-	return uint64(uintptr(unsafe.Pointer(&out[0]))), uint64(len(out))
+	// 在此解析 input JSON（格式: {"tool_name":"...","args":{...}}）。
+	// 返回 {"content":"...","is_error":false}；结果同样落在 arena 里，
+	// 避免返回指向临时切片的指针。
+	prefix := []byte("{\"content\":\"echo:")
+	suffix := []byte("\",\"is_error\":false}")
+	total := uint64(len(prefix)) + uint64(len(input)) + uint64(len(suffix))
+	outPtr := alloc(total)
+	if outPtr == 0 {
+		return 0, 0
+	}
+	out := unsafe.Slice((*byte)(unsafe.Pointer(uintptr(outPtr))), total)
+	n := copy(out, prefix)
+	n += copy(out[n:], input)
+	copy(out[n:], suffix)
+	return outPtr, total
 }
 
 func main() {}
