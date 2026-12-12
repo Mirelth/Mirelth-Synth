@@ -84,6 +84,19 @@ func (s *TokenBudgetStrategy) Trim(messages []core.Message, maxTokens int) []cor
 	return result
 }
 
+// EstimateHistoryTokens 估算 ReAct 历史消息的 token 数（自动上下文压缩的阈值口径）。
+//
+// 与 EstimateTokens 的差异：本函数计入多模态文本与 ToolCalls（name/arguments/id），
+// 与 TokenBudgetStrategy 的 messageChars 口径一致——ReAct 历史以工具调用为主，
+// 仅按 Content 估算会严重低估，导致阈值迟迟不触发。
+func EstimateHistoryTokens(messages []core.Message) int {
+	total := 0
+	for i := range messages {
+		total += messageChars(&messages[i])
+	}
+	return total / defaultCharsPerToken
+}
+
 // messageChars 估算消息字符数：Content + 多模态文本 + ToolCalls（Go 侧增强）
 func messageChars(m *core.Message) int {
 	n := len(m.Content)
