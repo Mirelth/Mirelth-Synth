@@ -728,12 +728,14 @@ func maskValue(v any) (any, bool) {
 }
 
 var (
-	// 凭据上下文：Authorization / Proxy-Authorization 后接方案与令牌。
-	// Basic/Negotiate/NTLM 只在上下文内匹配，避免把普通英文短语误判为凭据。
-	authContextPattern = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization\s*[:=]\s*)(?:bearer|basic|negotiate|ntlm)\s+[A-Za-z0-9._~+/=-]+`)
-	// Digest 凭据为逗号分隔的参数形态，同样锚定到 Authorization 上下文，
-	// 避免把「digest algorithm = sha256 ...」这类普通文本吞掉。
-	digestContextPattern = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization\s*[:=]\s*)digest\s+[\w-]+\s*=\s*[^,\n]+(?:\s*,\s*[\w-]+\s*=\s*[^,\n]+)*`)
+	// 任意认证方案：authorization[:=]<scheme> 之后的内容整体遮蔽到行尾/
+	// 字符串结尾（不解析方案内部结构，覆盖 Digest 的引号、逗号与多参数，
+	// 以及自定义方案、Proxy-Authorization）。
+	authContextPattern = regexp.MustCompile(`(?i)\b(?:proxy-)?authorization\s*[:=]\s*[A-Za-z][A-Za-z0-9_-]*[ \t]+[^\r\n]*`)
+	// 裸 Digest：digest 后紧跟凭据参数键（key=，键与等号之间不允许空白），
+	// 之后整体遮蔽到行尾/字符串结尾；这样「digest algorithm = sha256」
+	// 这类带空白的普通文本不会被误判。
+	bareDigestPattern = regexp.MustCompile(`(?i)\bdigest\s+[\w-]+=[^\r\n]*`)
 	// 裸 Bearer：不设长度下限（Bearer abc 也必须整体脱敏）。
 	bareBearerPattern = regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+`)
 	// 裸 Basic：仅当令牌可解析为 base64(user:pass) 时按凭据脱敏，
@@ -749,14 +751,14 @@ var (
 func maskSensitiveString(s string) (string, bool) {
 	out := s
 	changed := false
-	// 先处理认证上下文（保留 Authorization 键名，值与凭据整体替换），
-	// 避免 secretKVPattern 只吃掉「Authorization: Basic」而把凭据留在后面。
-	if digestContextPattern.MatchString(out) {
-		out = digestContextPattern.ReplaceAllString(out, "$1***")
+	// 结构化优先：认证头统一按「方案之后全部内容」遮蔽，不解析内部结构，
+	// 因此任意方案、Digest 引号/逗号/多参数都被整体替换为 ***。
+	if authContextPattern.MatchString(out) {
+		out = authContextPattern.ReplaceAllString(out, "***")
 		changed = true
 	}
-	if authContextPattern.MatchString(out) {
-		out = authContextPattern.ReplaceAllString(out, "$1***")
+	if bareDigestPattern.MatchString(out) {
+		out = bareDigestPattern.ReplaceAllString(out, "***")
 		changed = true
 	}
 	if bareBearerPattern.MatchString(out) {

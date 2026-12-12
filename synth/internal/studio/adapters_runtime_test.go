@@ -299,6 +299,41 @@ func TestMaskArgsAuthSchemeBoundaries(t *testing.T) {
 	}
 }
 
+// TestMaskArgsAuthStructured 结构化认证脱敏的 8 个样本：
+// 任意方案/引号逗号多参数/tab/大小写都要整体遮蔽，普通技术文本不得误伤。
+func TestMaskArgsAuthStructured(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		mask bool
+	}{
+		{"裸 Digest", `digest username="a,b", realm="r", response="deadbeef"`, true},
+		{"Authorization Digest 多参数", `Authorization: Digest username="a,b", nonce="n", response="deadbeef"`, true},
+		{"自定义方案", "Authorization: Custom abcdef", true},
+		{"Proxy-Authorization", "Proxy-Authorization: Basic dTpw", true},
+		{"大小写与等号分隔", "authorization=BEARER AbC123", true},
+		{"tab 分隔", "Authorization:\tBasic\tdTpw", true},
+		{"反例 basic 普通文本", "basic authentication is enabled", false},
+		{"反例 digest 普通文本", "digest algorithm = sha256", false},
+	}
+	for _, tc := range cases {
+		masked, changed := maskArgs(tc.raw, 512)
+		if changed != tc.mask {
+			t.Errorf("%s: changed = %v, want %v (%q -> %q)", tc.name, changed, tc.mask, tc.raw, masked)
+			continue
+		}
+		if !tc.mask {
+			if masked != tc.raw {
+				t.Errorf("%s: 普通文本被改写: %q -> %q", tc.name, tc.raw, masked)
+			}
+			continue
+		}
+		if masked != "***" {
+			t.Errorf("%s: 输出 = %q, want 整体 ***", tc.name, masked)
+		}
+	}
+}
+
 // TestLifecycleSignatureService 验签面板数据源：已注册候选的签名状态与
 // 公钥指纹（SHA-256 前 4 字节 hex，与 wasm.KeyFingerprint 同口径）。
 func TestLifecycleSignatureService(t *testing.T) {
