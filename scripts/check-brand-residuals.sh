@@ -14,7 +14,7 @@
 #   - .git / .workbuddy-ai / .thinkrail / node_modules / dist 等非仓库内容不扫描；
 #   - grep -I 自动跳过二进制，二进制资产的处置见 docs/品牌资产与历史说明.md。
 #
-# 参考标准：与 scripts/version-check.sh 一致的 REPO_ROOT 定位与 ::error:: 标注风格。
+# 参考标准：与 synth/cmd/synth-check 一致的 REPO_ROOT 定位与 ::error:: 标注风格。
 
 set -euo pipefail
 

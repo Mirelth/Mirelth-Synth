@@ -61,6 +61,9 @@ Synth 是从 CodeCast 生产验证的 Agent 架构中提炼出的 **通用 Go Ag
 - **中文注释**: 代码注释使用中文
 - **代码风格**: 与现有代码保持一致（参考 internal/agent/、internal/pool/）
 - **确定性安全不变式**: 安全边界断言（宿主零写入零加载、签名前置、导入段白名单等，见 §2.3）必须以确定性测试固化并全量进 CI；此类断言允许 100%/0 容忍（V7 路线图 R3），禁止以抽样统计口径改写
+- **纯 Go 工具链**: 仓库不维护 Node / Python / Rust 构建链。文档死链与版本一致性由纯 Go 工具 `synth/cmd/synth-check` 校验
+  （`CGO_ENABLED=0 go run ./synth/cmd/synth-check`，非 0 退出即失败）；运维脚本优先用 Go 或 POSIX shell，
+  不新增 `.mjs` / 一次性 `.py` / `fix_*.ps1`。跨语言互操作统一走 A2A / MCP / AG-UI 协议。
 
 ## 4. 模块边界
 
@@ -133,8 +136,8 @@ pgvector/           — pgvector 向量存储扩展
 - **code 层生成工具通道（v6.3 起）**：agent 生成工具的生成/彩排/注册链路位于
   internal/tools/lifecycle/（生命周期框架）与 github.com/Mirelth/Mirelth-Synth/v8/synth/wasm/（沙箱执行），
   依赖方向同上层规则；生成工件（WASM 字节码+清单）是数据不是代码——宿主编译
-  与加载边界由 §2.3 INV-0 与断言 A1–A8 强制。TS 侧仅协议对等（签名/工具包格式/
-  注册客户端），沙箱执行 Go-only（docs/双线豁免矩阵.md B4/#3 豁免）。
+  与加载边界由 §2.3 INV-0 与断言 A1–A8 强制。沙箱执行 Go-only；跨语言消费通过
+  A2A / MCP / AG-UI 网络协议接入（多语言 SDK 已归档，见 docs/archive/）。
 
 ## 5. 测试要求
 

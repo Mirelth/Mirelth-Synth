@@ -404,5 +404,5 @@ func createCodeReviewPipeline() (orchestration.Orchestrator, error) {
 ## 下一步
 
 - 查看 [多 Agent 指南](../guides/多Agent协作.md) 了解更多实际案例
-- 阅读 [编排 API](../api/Orchestration-API.md) 了解完整接口定义
+- 阅读 [编排 API](../api-reference/Orchestration-API.md) 了解完整接口定义
 - 学习 [调试器](../advanced/调试器.md) 使用可视化工具

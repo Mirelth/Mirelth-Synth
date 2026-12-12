@@ -2,10 +2,10 @@
 
 > 包路径：`synth/pkg` → 导入别名 `synth`
 >
-> 版本：`synth.Version` = `"8.0.0"` (Go) / `@mirelth/synth` `8.0.0` (TypeScript)
+> 版本：`synth.Version` = `"8.0.0"`（唯一真值，见 `synth/pkg/agent.go`）
 >
-> **TypeScript SDK 与 Go 框架 100% 功能对等**，下方 API 参考 covers Go 公共 API。
-> TypeScript SDK 完整 API 参考见 [sdk/typescript/docs/api/index.md](../sdk/typescript/docs/api/index.md)。
+> Go 是唯一实现面；跨语言消费通过 **A2A**、**MCP**、**AG-UI** 网络协议接入，不提供生成的 SDK 绑定。
+> 已归档的多语言 SDK 文档见 [`archive/`](archive/)。
 
 ## 核心类型
 
@@ -863,50 +863,6 @@ Agent 的持久化状态，包含消息历史、轮次和状态信息。
 
 ---
 
-## TypeScript SDK API
-
-> **100% Go 功能对等** — 完整 API 参考见 [sdk/typescript/docs/api/index.md](../sdk/typescript/docs/api/index.md)
-
-### 安装
-
-```bash
-npm install @mirelth/synth
-npm install better-sqlite3  # 可选：SQLite 持久化
-```
-
-### 核心 API 对照表
-
-| Go (`synth.`) | TypeScript (`@mirelth/synth`) | 说明 |
-|---|---|---|
-| `NewAgent()` | `new ReActAgent()` / `newAgent()` | 创建 Agent |
-| `NewOpenAIProvider()` | `new OpenAIProvider()` | OpenAI |
-| `NewAnthropicProvider()` | `new AnthropicProvider()` | Anthropic Claude |
-| `NewGeminiProvider()` | `new GeminiProvider()` | Google Gemini |
-| `NewOllamaProvider()` | `new OllamaProvider()` | Ollama 本地 |
-| `NewResilientProvider()` | `new ResilientProvider()` | 弹性 Provider |
-| `NewPool()` | `new AgentPool()` | Agent 并发池 |
-| `NewDAGBuilder()` | `new DAGBuilder()` | DAG 工作流 |
-| `NewMCPClient()` | `new MCPClient()` | MCP 客户端 |
-| `NewMCPRegistry()` | `new MCPRegistry()` | MCP 注册中心 |
-| `DefaultToolkit()` | `defaultToolkit` | 默认工具集 |
-| `NewAuditLogger()` | `new AuditLogger()` | 审计日志 |
-| `NewAdminHandler()` | `new AdminHandler()` | 管理 HTTP API |
-| `NewHealthServer()` | `new HealthServer()` | 健康检查端点 |
-
-### TypeScript 基础设施 API（Phase 24）
-
-```typescript
-import {
-  AuditLogger, InMemoryAuditOutput,     // 审计日志
-  AdminHandler,                          // 管理 HTTP API + Web UI
-  Inspector, InspectorServer, DebugServer, // 调试器 HTTP 服务
-  SQLiteCheckpointStore,                 // SQLite 检查点持久化
-  HealthServer,                          // /healthz /readyz /livez
-} from '@mirelth/synth';
-```
-
-详见 [TypeScript SDK API 参考](../sdk/typescript/docs/api/index.md)。
-
 ## v5.0 新增 API 索引（v4.1 – v5.0 弧线）
 
 | API | 版本 | 说明 | 文档 |
@@ -919,4 +875,4 @@ import {
 | `autonomy.GoalConfig.BudgetUSD` | v4.9 | 目标级成本预算护栏 | V5路线图.md §十 |
 | `marketplace.Installer.EnableDownloadStats` | v4.8 | 市场下载统计 | publishing.md |
 
-完整契约见 `sdk/typescript/api-contract.json`（39 模块，version-sync + api-extract 门维护）。v5.1–v6.0 新增转正 API（strategy / consolidation / organization / learning feedback 等）见 [`V6路线图.md`](V6路线图.md) 与 api-contract.json。
+完整契约由 `synth/pkg/api_surface.golden` 与 `synth/pkg/api_surface_test.go` 锁定（公共符号增删即测试失败）。v5.1–v6.0 新增转正 API（strategy / consolidation / organization / learning feedback 等）见 [`V6路线图.md`](V6路线图.md)。

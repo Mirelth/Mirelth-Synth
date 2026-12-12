@@ -478,4 +478,4 @@ func TestMyProvider_Complete(t *testing.T) {
 
 - 学习 [性能优化](性能优化.md) 优化 Provider 性能
 - 阅读 [安全最佳实践](安全最佳实践.md) 确保 Provider 安全
-- 查看 [LLM API](../api/LLM-API.md) 了解完整接口定义
+- 查看 [LLM API](../api-reference/LLM-API.md) 了解完整接口定义

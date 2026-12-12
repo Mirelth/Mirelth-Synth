@@ -13,7 +13,7 @@ Both faces are exported through the `synth` package (`pkg/a2a.go` and
 compatibility promise. Signatures below were checked line by line against
 `internal/agent/a2a/grpc_client.go`, `interop_client.go`, `grpc_server.go` and
 `interop_server.go` — the full reference lives in
-[A2A API](../api/A2A-API.md).
+[A2A API](../api-reference/A2A-API.md).
 
 ## 60-second demo: two processes, zero credentials
 
@@ -228,7 +228,7 @@ release; generation method documented there).
 
 ## See also
 
-- [A2A API reference](../api/A2A-API.md) — full method tables for both faces
+- [A2A API reference](../api-reference/A2A-API.md) — full method tables for both faces
 - [A2A通信](A2A通信.md) — Chinese concept page (gRPC-first)
 - [Synth Development Handbook (EN)](../Synth-开发手册-EN.md) — terminology baseline
 - Cross-process demo: [ecosystem/examples/a2a-handoff](../../ecosystem/examples/a2a-handoff/)

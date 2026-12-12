@@ -2,69 +2,61 @@
 # ============================================================
 # Synth Studio — 一键启动（macOS / Linux）
 #
-# 同时启动后端（:8090）与前端（:5173），Ctrl+C 一起停止，
-# 启动完成后自动打开浏览器。
+# Studio 自 v8.0 起为纯 Go 单二进制：内嵌 UI 与 HTTP API 同端口（默认 :8090），
+# 不依赖 Node / npm / 外部 CDN。Ctrl+C 停止进程。
 #
 # 用法：
 #   ./scripts/dev-studio.sh            # 默认端口
-#   ./scripts/dev-studio.sh -p 9000    # 自定义后端端口
+#   ./scripts/dev-studio.sh -p 9000    # 自定义端口
 # ============================================================
 
 set -euo pipefail
 
-BACKEND_PORT=8090
-FRONTEND_PORT=5173
+PORT=8090
 NO_BROWSER=0
 
-while getopts "b:f:h" opt; do
+while getopts "p:nh" opt; do
   case "$opt" in
-    b) BACKEND_PORT="$OPTARG" ;;
-    f) FRONTEND_PORT="$OPTARG" ;;
-    h) echo "用法: $0 [-b 后端端口] [-f 前端端口]"; exit 0 ;;
+    p) PORT="$OPTARG" ;;
+    n) NO_BROWSER=1 ;;
+    h) echo "用法: $0 [-p 端口] [-n 不打开浏览器]"; exit 0 ;;
     *) exit 1 ;;
   esac
 done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BACKEND_DIR="$ROOT/synth"
-FRONTEND_DIR="$ROOT/synth/studio/web"
+URL="http://localhost:$PORT"
 
-echo "==> Synth Studio 启动器"
-echo "    后端 :$BACKEND_PORT (go run ./cmd/studio)"
-echo "    前端 :$FRONTEND_PORT (npm run dev)"
+command -v go >/dev/null || { echo "缺少依赖：go（需要 Go 1.26+）" >&2; exit 1; }
 
-command -v go >/dev/null || { echo "缺少依赖：go" >&2; exit 1; }
-command -v npm >/dev/null || { echo "缺少依赖：npm" >&2; exit 1; }
-
-if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
-  echo "==> 首次运行：安装前端依赖..."
-  (cd "$FRONTEND_DIR" && npm install --no-audit --no-fund)
-fi
+echo "==> Synth Studio 启动器（纯 Go 内嵌 UI）"
+echo "    地址 $URL (go run ./cmd/studio -addr :$PORT)"
 
 cleanup() {
-  echo ""
-  echo "正在停止... $BACKEND_PID $FRONTEND_PID"
-  kill "$BACKEND_PID" "$FRONTEND_PID" 2>/dev/null || true
+  if [ -n "${STUDIO_PID:-}" ]; then
+    kill "$STUDIO_PID" 2>/dev/null || true
+    wait "$STUDIO_PID" 2>/dev/null || true
+  fi
 }
 trap cleanup INT TERM EXIT
 
-echo "==> 启动后端..."
-(cd "$BACKEND_DIR" && go run ./cmd/studio -addr ":$BACKEND_PORT") &
-BACKEND_PID=$!
+(cd "$BACKEND_DIR" && go run ./cmd/studio -addr ":$PORT") &
+STUDIO_PID=$!
 
-echo "==> 启动前端..."
-(cd "$FRONTEND_DIR" && npm run dev -- --port "$FRONTEND_PORT" --strictPort) &
-FRONTEND_PID=$!
-
-echo ""
 echo "==> 等待服务就绪..."
-sleep 3
-URL="http://localhost:$FRONTEND_PORT"
-echo "==> 打开 $URL"
+for _ in $(seq 1 30); do
+  if curl -fsS "$URL/healthz" >/dev/null 2>&1 || curl -fsS "$URL/api/v1/cluster/status" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
 if [ "$NO_BROWSER" = "0" ]; then
+  echo "==> 打开 $URL"
   { command -v xdg-open >/dev/null && xdg-open "$URL"; } \
     || { command -v open >/dev/null && open "$URL"; } \
     || true
 fi
 
-wait
+wait "$STUDIO_PID"

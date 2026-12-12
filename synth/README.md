@@ -1,6 +1,5 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&style=for-the-badge" alt="Go Version">
-  <img src="https://img.shields.io/badge/TypeScript-5.4+-3178C6?logo=typescript&style=for-the-badge" alt="TypeScript">
   <img src="https://img.shields.io/badge/License-Apache--2.0-blue?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/Zero_CGO-✓-brightgreen?style=for-the-badge" alt="Zero CGO">
   <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=for-the-badge" alt="Latest release"></a>
@@ -11,7 +10,7 @@
 
 <p align="center">
   <strong>Origin of all things, beginning of intelligence</strong><br>
-  A production-grade AI agent framework — Go first, with a feature-parity TypeScript SDK
+  A production-grade, pure-Go AI agent framework — single binary, zero CGO, A2A / MCP / AG-UI interop
 </p>
 
 <p align="center">
@@ -199,17 +198,16 @@ zero CGO · protocol-style microkernel (capabilities are discovered via `*Capabl
 
 ---
 
-## 🟦 TypeScript SDK
+## 🌐 Interop instead of polyglot bindings
 
-A feature-parity TypeScript SDK for Node.js developers (`@mirelth/synth`, Node 18+):
+Cross-language consumers integrate over network protocols, not generated SDKs:
 
-```bash
-npm install @mirelth/synth
-```
+- **A2A** — cross-process agent delegation over HTTP JSON-RPC/SSE and gRPC.
+- **MCP** — tool servers and registries over the Model Context Protocol.
+- **AG-UI** — SSE event streaming for web frontends (`synth.NewAGUIHandler`).
 
-> Go is the single authoritative implementation surface; the TS side is kept in lock-step by
-> the cross-language API check (one contract, one benchmark set). See
-> [sdk/typescript/](../sdk/typescript/).
+The former TypeScript/Python/Rust SDKs are archived under `docs/archive/`; the Go module is the
+single implementation surface.
 
 ---
 
@@ -230,7 +228,7 @@ synth/
 ├── operator/            # Kubernetes Operator (CRD + HPA)
 ├── bench/               # benchmarks, eval suites, soak tests
 ├── docs/                # concepts / guides / API reference / roadmaps
-└── ../sdk/typescript/   # TypeScript SDK (repo root; python/rust clients alongside)
+└── ../docs/             # repo-wide authority index, roadmap and archive
 ```
 
 ---
@@ -263,7 +261,7 @@ go run ./ecosystem/examples/resilient-provider/# retry / fallback / circuit brea
   [docs/Synth-开发手册.md](docs/Synth-开发手册.md)
 - **Concepts** — [concepts/](docs/concepts/) (ReAct loop / memory / orchestration / tools / A2A / autonomy / skills / realtime)
 - **Guides & cookbook** — [guides/](docs/guides/) · [cookbook/](docs/cookbook/) (RAG / multi-agent / code-review bot / K8s / WASM sandbox)
-- **API reference** — [api/](docs/api/) · [api-reference/](docs/api-reference/)
+- **API reference** — [api-reference/](docs/api-reference/)
 - **Compatibility & stability tiers** — [版本规范.md](docs/版本规范.md)
 - **Roadmaps & changelogs** — [V7路线图.md](../docs/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v7.8.md](docs/CHANGELOG-v7.8.md)
 - **Performance & deployment** — [benchmarks/](docs/benchmarks/) · [部署指南.md](../docs/部署指南.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
@@ -274,7 +272,7 @@ go run ./ecosystem/examples/resilient-provider/# retry / fallback / circuit brea
 
 | | Synth | LangChain | AutoGen |
 |---|---|---|---|
-| **Language** | Go + TypeScript | Python | Python |
+| **Language** | Go | Python | Python |
 | **CGO** | ❌ none | — | — |
 | **Resilient calling** | ✅ built in (retry + fallback + breaker) | DIY | DIY |
 | **Memory** | ✅ SQLite + FTS5 + vector + RAG | external | basic |
@@ -282,7 +280,6 @@ go run ./ecosystem/examples/resilient-provider/# retry / fallback / circuit brea
 | **Autonomy / skills CLI** | ✅ real, wired since v7.4 | ❌ | ❌ |
 | **Prometheus** | ✅ built in | integrate yourself | integrate yourself |
 | **Structured error codes** | ✅ 35 codes | ❌ | — |
-| **TypeScript SDK** | ✅ official parity | community | ❌ |
 | **Single-binary deploy** | ✅ | ❌ | ❌ |
 
 ---

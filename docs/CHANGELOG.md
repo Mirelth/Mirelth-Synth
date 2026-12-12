@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- **纯 Go 文档校验工具 `synth/cmd/synth-check`**：单条命令完成 Markdown 相对死链（大小写精确）与版本一致性校验——`const Version` 对账 `synth/VERSION`、Helm `values.yaml`/`Chart.yaml`、README 版本徽章、`版本规范.md` 锚点与 `CHANGELOG-v<major>.<minor>.md`；退出码非 0 即失败，自带单元测试，无第三方依赖。
+
+### Removed
+
+- **Node / Python 一次性脚本**：删除 `scripts/*.mjs`（7 个）、`scripts/version-check.sh` 与一次性 `scripts/*.py`（品牌物料、架构 SVG、PPT、改名迁移脚本共 5 个）、`synth/scripts/fix_*.ps1`（5 个）以及 `synth/docs/mkdocs.yml`；仍被 CI/测试使用的 `eval-manifest.py`、`gen-eval-sets.py`、`gen-embedding-corpus.py` 保留。
+- **多语言 SDK 文档归档**：`双SDK实施计划.md`、`TypeScript与Go深度对比.md`、`VSCode扩展.md` 移入 `docs/archive/`；README、AGENTS.md、文档权威索引与 API 参考改为声明纯 Go 单实现面，跨语言经 A2A / MCP / AG-UI 协议互通。
+
+### Changed
+
+- **文档目录收敛**：`synth/docs/api/` 并入 `api-reference/`、`guide/` 并入 `guides/`，同步修正 20 余处内部链接。
+- **Studio 启动链路纯 Go 化**：`scripts/dev-studio.{sh,ps1}` 与 `docs/Studio指南.md` 改为单进程 `go run ./cmd/studio`（内嵌 UI，无 npm/Vite/外部 CDN）。
+
 ## [8.0.0] - 2026-12-02
 
 > 大版本升级与公共面瘦身：SIV 模块路径 `/v7` → `/v8`，移出 13 个零采用外围导出文件与已证伪 `EnhancedPlanner`，正式保留并强化本地签名 WASM 沙箱与 OTel 公共面，新增 A2A 持久化断点恢复、`iter.Seq2` 全事件流与标准 AG-UI SSE 协议适配层及单二进制安全巡检标杆应用 `secops-audit`。
