@@ -261,6 +261,23 @@ func (t *readOnlyKubectlTool) Execute(ctx context.Context, args json.RawMessage)
 		return readOnlyErrorResult(req.Verb, errors.New("指定 name 时必须同时指定 resource")), nil
 	}
 
+	// 模型提供的值只应作为位置参数或 -n 的值出现；任何以 '-' 开头的值都会被
+	// kubectl 解释为 flag（例如 resource="--server=http://evil"），必须在 exec 前拒绝。
+	for _, field := range []struct {
+		name  string
+		value string
+	}{
+		{"resource", req.Resource},
+		{"name", req.Name},
+		{"namespace", req.Namespace},
+		{"output", req.Output},
+	} {
+		value := strings.TrimSpace(field.value)
+		if strings.HasPrefix(value, "-") {
+			return readOnlyErrorResult(req.Verb, fmt.Errorf("参数 %s 不允许以 '-' 开头: %q", field.name, value)), nil
+		}
+	}
+
 	var cmd []string
 	if r := strings.TrimSpace(req.Resource); r != "" {
 		cmd = append(cmd, r)

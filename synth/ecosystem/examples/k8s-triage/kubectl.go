@@ -28,10 +28,17 @@ var readOnlyVerbs = map[string]bool{
 	"explain":       true,
 }
 
-// mutatingFlags 是即便挂在只读子命令上也会改变集群状态或逃出只读语义的参数。
+// mutatingFlags 是即便挂在只读子命令上也会改变集群状态、切换目标集群或改变认证身份的
+// 参数。连接/认证类参数（--server/--kubeconfig/--context/--as/--token 等）会把只读查询
+// 重定向到任意 API Server 或凭据文件，属于凭据外泄面，必须一并拒绝。
 var mutatingFlags = []string{
+	// 写操作
 	"--force", "--overwrite", "--patch", "--raw",
 	"-f", "--filename", "--grace-period", "--cascade", "--now",
+	// 连接目标与认证身份
+	"--server", "--kubeconfig", "--context", "--as", "--as-group", "--token",
+	"--insecure-skip-tls-verify",
+	"--certificate-authority", "--client-certificate", "--client-key",
 }
 
 // kubectlRunner 是受只读边界约束的 kubectl 调用器。

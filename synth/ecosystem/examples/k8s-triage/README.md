@@ -47,10 +47,15 @@ CGO_ENABLED=0 go build -o k8s-triage ./synth/ecosystem/examples/k8s-triage
 
 1. **子命令白名单**：`get`、`describe`、`logs`、`top`、`events`、`version`、`cluster-info`、`api-resources`、`explain`。
    `apply` / `create` / `delete` / `edit` / `patch` / `replace` / `scale` / `exec` / `attach` / `port-forward` / `proxy` / `rollout` / `drain` / `taint` / `label` / `annotate` 等一律拒绝。
-2. **写操作参数黑名单**：`--force`、`--overwrite`、`--patch`、`--raw`、`-f`、`--filename`、`--grace-period`、`--cascade`、`--now`。
-3. **不经 shell**：`exec.CommandContext` 直接以 argv 调用，因此不存在命令注入面。
-4. **超时与上限**：单次调用默认 30s（`--timeout`），输出上限 8MB，回传给 Agent 的文本上限 32KB。
-5. **采集失败 fail-closed**：kubectl 不可用或输出不可解析时记录错误并返回退出码 1，不会把「读不到」误报成「集群健康」。
+2. **写操作与连接认证参数黑名单**：`--force`、`--overwrite`、`--patch`、`--raw`、`-f`、`--filename`、`--grace-period`、`--cascade`、`--now`，以及
+   `--server`、`--kubeconfig`、`--context`、`--as`、`--as-group`、`--token`、`--insecure-skip-tls-verify`、
+   `--certificate-authority`、`--client-certificate`、`--client-key`（防止借只读查询切换目标集群或窃取凭据）。
+3. **值级校验**：`kubectl_readonly` 的 `resource` / `name` / `namespace` / `output` 拒绝任何以 `-` 开头的值
+   （资源名与命名空间不会以 `-` 开头），避免模型把值注入成 flag；拒绝发生在 `exec` 之前，假 kubectl 不会被调用（有回归测试）。
+4. **不经 shell**：`exec.CommandContext` 直接以 argv 调用，因此不存在命令注入面。
+5. **超时与上限**：单次调用默认 30s（`--timeout`），输出上限 8MB，回传给 Agent 的文本上限 32KB。
+6. **采集失败 fail-closed**：kubectl 不可用或输出不可解析时记录错误并返回退出码 1，不会把「读不到」误报成「集群健康」。
+7. **报告只渲染一次**：离线编排器只在全部工具轮次完成后输出报告，未完成时返回空 chunk，避免流式累加出多份互相矛盾的报告。
 
 ## 退出码语义
 

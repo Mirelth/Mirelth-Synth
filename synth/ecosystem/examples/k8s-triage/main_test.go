@@ -29,6 +29,7 @@ const fixtureEvents = `{"items":[{"metadata":{"name":"e1","namespace":"prod"},"t
 const fixtureDescribeText = "NAME     STATUS   ROLES           AGE   VERSION\nnode-a   Ready    control-plane   10d   v1.30.0\nnode-b   NotReady <none>          10d   v1.30.0"
 
 const shellKubectlTemplate = `#!/bin/sh
+printf '%s\n' "$*" >> "__MARKER__"
 if [ "$1" = "describe" ]; then
   cat <<'TEXT'
 __DESCRIBE__
@@ -58,6 +59,7 @@ exit 1
 `
 
 const batchKubectlTemplate = `@echo off
+echo %* >> "__MARKER__"
 if "%1"=="get" goto dispatch
 if "%1"=="describe" goto describe
 goto fail
@@ -85,9 +87,34 @@ echo fake kubectl: unsupported args: %* 1>&2
 exit /b 1
 `
 
+// fakeKubectl 记录每次真实调用的 argv，用于断言“被拒绝的注入没有进入 exec”。
+type fakeKubectl struct {
+	dir    string
+	marker string
+}
+
+// invocations 返回假 kubectl 实际被调用时记录的 argv 行。
+func (f *fakeKubectl) invocations(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(f.marker)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatalf("读取假 kubectl 调用记录失败: %v", err)
+	}
+	var lines []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	return lines
+}
+
 // installFakeKubectl 在 t.TempDir 中写入假 kubectl，并通过 PATH 注入优先命中。
 // 这样测试既验证真实 os/exec + PATH 解析链路，又完全离线、不需要真实集群。
-func installFakeKubectl(t *testing.T) string {
+func installFakeKubectl(t *testing.T) *fakeKubectl {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -98,6 +125,8 @@ func installFakeKubectl(t *testing.T) string {
 		script = batchKubectlTemplate
 	}
 
+	marker := filepath.Join(dir, "invocations.log")
+	script = strings.ReplaceAll(script, "__MARKER__", marker)
 	script = strings.ReplaceAll(script, "__NODES__", fixtureNodes)
 	script = strings.ReplaceAll(script, "__PODS__", fixturePods)
 	script = strings.ReplaceAll(script, "__EVENTS__", fixtureEvents)
@@ -108,7 +137,7 @@ func installFakeKubectl(t *testing.T) string {
 		t.Fatalf("写入假 kubectl 失败: %v", err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return dir
+	return &fakeKubectl{dir: dir, marker: marker}
 }
 
 // ===== MockLLM：本地实现 synth.Provider，零 internal/* 依赖 =====
@@ -288,7 +317,16 @@ func TestKubectlRunnerEnforcesReadOnlyBoundary(t *testing.T) {
 		}
 	}
 
-	for _, arg := range []string{"--force", "-f", "--filename=manifest.yaml", "--cascade=foreground", "--patch=x"} {
+	flagInjections := []string{
+		"--force", "-f", "--filename=manifest.yaml", "--cascade=foreground", "--patch=x",
+		// 连接目标与认证身份（纵深防御）
+		"--server=http://evil.example.com", "--kubeconfig=/tmp/attacker.conf",
+		"--context=prod", "--as=system:admin", "--as-group=system:masters",
+		"--token=stolen", "--insecure-skip-tls-verify",
+		"--certificate-authority=/tmp/ca.crt", "--client-certificate=/tmp/client.crt",
+		"--client-key=/tmp/client.key",
+	}
+	for _, arg := range flagInjections {
 		if _, err := runner.runReadOnly(context.Background(), "get", "pods", arg); err == nil {
 			t.Errorf("参数 %q 必须被只读边界拒绝", arg)
 		} else if !strings.Contains(err.Error(), "只读边界") {
@@ -317,6 +355,77 @@ func TestReadOnlyToolRejectsMutatingVerbBeforeExec(t *testing.T) {
 	}
 	if !strings.Contains(res.Content, "只读边界") {
 		t.Fatalf("拒绝原因应指明只读边界，实际: %s", res.Content)
+	}
+}
+
+// TestReadOnlyToolRejectsFlagInjectionBeforeExec 回归安全评审 P2-1：
+// resource/name/namespace/output 中以 '-' 开头的值能被 kubectl 解释成 flag
+// （--server/--token/--kubeconfig/--as 等），必须在 exec 前拒绝。
+func TestReadOnlyToolRejectsFlagInjectionBeforeExec(t *testing.T) {
+	fake := installFakeKubectl(t)
+	tool := newReadOnlyKubectlTool(newKubectlRunner("kubectl", 5*time.Second))
+	ctx := context.Background()
+
+	injections := []struct {
+		field string
+		value string
+	}{
+		{"resource", "--server=http://evil.example.com"},
+		{"resource", "--insecure-skip-tls-verify"},
+		{"resource", "--kubeconfig=/tmp/attacker.conf"},
+		{"resource", "-f"},
+		{"name", "--token=stolen"},
+		{"name", "-o"},
+		{"namespace", "--as=system:admin"},
+		{"namespace", "--as-group=system:masters"},
+		{"namespace", "--context=prod"},
+		{"output", "--certificate-authority=/tmp/ca.crt"},
+		{"output", "--client-certificate=/tmp/client.crt"},
+		{"output", "--client-key=/tmp/client.key"},
+	}
+
+	for _, inj := range injections {
+		payload := map[string]string{"verb": "get"}
+		switch inj.field {
+		case "resource":
+			payload["resource"] = inj.value
+		case "name":
+			payload["verb"] = "describe"
+			payload["resource"] = "nodes"
+			payload["name"] = inj.value
+		case "namespace":
+			payload["resource"] = "pods"
+			payload["namespace"] = inj.value
+		case "output":
+			payload["resource"] = "pods"
+			payload["output"] = inj.value
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("构造注入载荷失败: %v", err)
+		}
+
+		res, err := tool.Execute(ctx, raw)
+		if err != nil {
+			t.Fatalf("注入 %s=%q 时工具不应返回 Go error: %v", inj.field, inj.value, err)
+		}
+		if !res.IsError {
+			t.Errorf("注入 %s=%q 必须被拒绝，实际返回成功: %s", inj.field, inj.value, res.Content)
+		}
+	}
+
+	// 关键断言：所有注入都在 exec 之前被拦下，假 kubectl 一次都没被调用
+	if got := fake.invocations(t); len(got) != 0 {
+		t.Fatalf("注入请求不得进入 exec，实际调用: %v", got)
+	}
+
+	// 正向对照：合法调用确实会执行（证明调用记录机制有效，上面的空断言不是假阳性）
+	res, err := tool.Execute(ctx, json.RawMessage(`{"verb":"get","resource":"nodes"}`))
+	if err != nil || res.IsError {
+		t.Fatalf("合法只读调用应成功: err=%v res=%s", err, res.Content)
+	}
+	if got := fake.invocations(t); len(got) != 1 || !strings.Contains(got[0], "get nodes") {
+		t.Fatalf("合法调用应记录一次 argv，实际: %v", got)
 	}
 }
 
@@ -546,13 +655,56 @@ func TestRunTriageOfflineProviderZeroCredential(t *testing.T) {
 	if !report.Gate.Blocked {
 		t.Fatal("medium 阈值下应阻断")
 	}
-	if !strings.Contains(report.Report, "集群故障巡检报告") {
-		t.Fatalf("报告缺少标题: %s", report.Report)
+	if got := strings.Count(report.Report, "k8s-triage 集群故障巡检报告"); got != 1 {
+		t.Fatalf("报告标题应只出现一次，实际 %d 次: %s", got, report.Report)
 	}
 	for _, want := range []string{"POD-004", "NODE-001"} {
 		if !strings.Contains(report.Report, want) {
 			t.Errorf("报告缺少诊断规则 %s", want)
 		}
+	}
+}
+
+// TestOfflineProviderRendersOnlyAfterAllToolRounds 回归 P2-2：
+// 工具轮次未完成时必须返回空 chunk，避免每轮流式输出把同一报告累加成多份。
+func TestOfflineProviderRendersOnlyAfterAllToolRounds(t *testing.T) {
+	provider := newOfflineTriageProvider("", "kubectl")
+	ctx := context.Background()
+
+	pending := []synth.ChatMessage{{Role: "user", Content: "巡检"}}
+
+	resp, err := provider.Complete(ctx, &synth.CompletionRequest{Messages: pending})
+	if err != nil {
+		t.Fatalf("Complete 失败: %v", err)
+	}
+	if resp.Content != "" {
+		t.Fatalf("工具轮次未完成时 Complete 不得渲染报告，实际: %q", resp.Content)
+	}
+
+	ch, err := provider.Stream(ctx, &synth.CompletionRequest{Messages: pending})
+	if err != nil {
+		t.Fatalf("Stream 失败: %v", err)
+	}
+	var streamed strings.Builder
+	for chunk := range ch {
+		streamed.WriteString(chunk.Content)
+	}
+	if streamed.Len() != 0 {
+		t.Fatalf("工具轮次未完成时 Stream 不得输出内容，实际: %q", streamed.String())
+	}
+
+	done := append([]synth.ChatMessage{}, pending...)
+	done = append(done,
+		synth.ChatMessage{Role: "tool", Content: `{"source":"nodes","nodes":1,"ready":1}`},
+		synth.ChatMessage{Role: "tool", Content: `{"source":"pods","pods":0}`},
+		synth.ChatMessage{Role: "tool", Content: `{"source":"events","warnings":0}`},
+	)
+	resp, err = provider.Complete(ctx, &synth.CompletionRequest{Messages: done})
+	if err != nil {
+		t.Fatalf("Complete 失败: %v", err)
+	}
+	if got := strings.Count(resp.Content, "k8s-triage 集群故障巡检报告"); got != 1 {
+		t.Fatalf("全部工具轮次完成后应只渲染一次报告，标题实际出现 %d 次", got)
 	}
 }
 
