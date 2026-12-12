@@ -1,6 +1,10 @@
 // Package realtime 实现多模态实时交互（v3.6 核心）。
 // 提供语音/视频/图像实时双向流交互能力，
 // 使 Agent 从"文本流式对话"跃迁为"多感官实时交互"。
+//
+// v8.0 Batch 6 收敛：常驻（长活）运行时实现归属 realtime/live 子包——实时
+// 会话（本包）与常驻生命（realtime/live）同属实时运行时族，原
+// internal/agent/live 仅保留类型别名转发。
 package realtime
 
 import (

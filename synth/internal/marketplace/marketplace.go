@@ -1,8 +1,13 @@
-// Package marketplace 提供真实插件注册表与远程安装协议（v3.9-1）。
+// Package marketplace 提供市场能力的单一事实源实现。
 //
-// 远程协议：插件发布方将 Manifest（含 artifact URL、cosign 签名、公钥）
-// 托管到 HTTPS 端点；`synth plugin install <url>` 拉取 Manifest → 拉取 artifact →
-// cosign 验签 → 写入本地。未通过验签一律拒绝安装。
+// 插件远程协议（v3.9-1）：插件发布方将 Manifest（含 artifact URL、cosign 签名、
+// 公钥）托管到 HTTPS 端点；`synth plugin install <url>` 拉取 Manifest → 拉取
+// artifact → cosign 验签 → 写入本地。未通过验签一律拒绝安装。
+//
+// 模板市场（原 internal/agent/marketplace，v8.0 Batch 6 并入）：AgentTemplate
+// 定义与校验、TemplateRegistry（含持久化与远程目录 FetchCatalog）、Deployer
+// 与分布式部署（DistributedDeployer / ClusterAdapter）同在本包，与插件安装
+// 共用同一份 cosign 验签实现（VerifyCosignSignature）。
 package marketplace
 
 import (

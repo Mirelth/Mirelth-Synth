@@ -13,7 +13,7 @@ func TestThirdPartyTemplate_Compliance(t *testing.T) {
 	// 定位 ecosystem/templates 目录（相对于本测试文件）
 	_, currentFile, _, _ := runtime.Caller(0)
 	baseDir := filepath.Dir(currentFile)
-	templatesDir := filepath.Join(baseDir, "..", "..", "..", "ecosystem", "templates")
+	templatesDir := filepath.Join(baseDir, "..", "..", "ecosystem", "templates")
 
 	tests := []struct {
 		filename string
