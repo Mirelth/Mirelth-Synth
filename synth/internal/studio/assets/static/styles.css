@@ -825,6 +825,69 @@ dd {
   padding-bottom: 16px;
 }
 
+/* ---------- 只读运行时面板 ---------- */
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline-item {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 6px 0 6px 4px;
+  border-left: 1px solid var(--border);
+}
+
+.timeline-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: #4f8cff;
+}
+
+.timeline-item.kind-llm .timeline-dot {
+  background: #6c5ce7;
+}
+
+.timeline-item.kind-tool .timeline-dot {
+  background: #00b894;
+}
+
+.timeline-item.kind-turn .timeline-dot {
+  background: #fdcb6e;
+}
+
+.timeline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.args {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: #9dc0ff;
+  font-size: 12px;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 860px) {

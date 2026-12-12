@@ -7,11 +7,17 @@
 // learning(SelfModel) / marketplace(持久化 TemplateRegistry) / autonomy(AutonomyRuntime) /
 // skills(Store) / realtime(Hub+EventBus)。传入 -demo 可回退到内置 demo 数据。
 //
+// Phase2 只读运行时面板（ReAct Turn 时间线 / 工具调用 / WASM 验签 / Token·成本 /
+// Checkpoint 回放）的数据源由内嵌方经 studio.With* 注入；本命令在
+// -checkpoint-db（默认 .synth/checkpoint.db，与 `synth loop` 同约定）存在时
+// 接入真实 checkpoint 存储，其余未接入面板显式显示「数据源未接入」。
+//
 // 用法：
 //
 //	go run ./cmd/studio -addr :8090
 //	go run ./cmd/studio -addr :8090 -token <bearer>   # 启用鉴权
 //	go run ./cmd/studio -demo                          # 回退 demo 数据
+//	go run ./cmd/studio -checkpoint-db .synth/checkpoint.db
 //
 // 启动后浏览器访问 http://localhost:8090/ 即可使用面板（面板本身零外网依赖）。
 package main
@@ -36,19 +42,42 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/chaos"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/studio"
 )
 
 // studioDataDir Studio 本地持久化目录（var 便于测试注入临时目录）。
 var studioDataDir = ".synth-studio"
 
+// defaultCheckpointDB 与 `synth loop` 共用同一 checkpoint 数据库约定，
+// 使 Checkpoint 回放面板能读到真实 agent 运行留下的状态。
+const defaultCheckpointDB = ".synth/checkpoint.db"
+
 func main() {
 	addr := flag.String("addr", ":8090", "Studio 后端监听地址")
 	token := flag.String("token", "", "可选：Bearer 访问令牌，设置后保护所有 /api/v1/* 端点")
 	demo := flag.Bool("demo", false, "回退使用内置 demo 数据（默认接入真实引擎）")
+	checkpointDB := flag.String("checkpoint-db", defaultCheckpointDB,
+		"Checkpoint 回放面板使用的 SQLite 数据库路径（文件不存在时面板显示「数据源未接入」）")
 	flag.Parse()
 
-	handler := buildStudioHandler(*demo)
+	// 只读打开既有 checkpoint 数据库；不创建新文件，避免产生空库假象。
+	var store persist.CheckpointStore
+	if !*demo {
+		if s, path := openCheckpointStore(*checkpointDB); s != nil {
+			store = s
+			defer func() {
+				if err := s.Close(); err != nil {
+					log.Printf("关闭 checkpoint 存储出错: %v", err)
+				}
+			}()
+			fmt.Printf("Checkpoint 面板已接入真实存储: %s\n", path)
+		} else {
+			fmt.Printf("Checkpoint 面板数据源未接入（未找到 %s，可用 -checkpoint-db 指定）\n", *checkpointDB)
+		}
+	}
+
+	handler := buildStudioHandler(*demo, checkpointService(store))
 
 	server := &http.Server{
 		Addr:    *addr,
@@ -83,8 +112,9 @@ func (studioStepExecutor) ExecuteStep(_ context.Context, step autonomy.PlanStep)
 }
 
 // buildStudioHandler 装配 Studio。demo=true 时使用内置 demo 数据；
-// 否则注入真实引擎适配器（v7.4 接线）。
-func buildStudioHandler(demo bool) *studio.StudioHandler {
+// 否则注入真实引擎适配器（v7.4 接线）。checkpoints 为 nil 时
+// Checkpoint 回放面板显示「数据源未接入」。
+func buildStudioHandler(demo bool, checkpoints studio.CheckpointService) *studio.StudioHandler {
 	if demo {
 		fmt.Println("Studio 运行于 demo 模式（-demo）：面板数据为内置模拟数据")
 		return studio.NewStudioHandler()
@@ -99,7 +129,7 @@ func buildStudioHandler(demo bool) *studio.StudioHandler {
 	})
 
 	fmt.Printf("Studio 已接入真实引擎（模板注册表: %s）\n", regPath)
-	return studio.NewStudioHandler(
+	opts := []studio.Option{
 		studio.WithChaos(studio.NewChaosServiceAdapter(chaos.NewEngine())),
 		studio.WithCluster(studio.NewClusterServiceAdapter(cluster.NewClusterManager(cluster.ClusterConfig{
 			NodeID:     "studio-local",
@@ -110,7 +140,38 @@ func buildStudioHandler(demo bool) *studio.StudioHandler {
 		studio.WithAutonomy(studio.NewAutonomyServiceAdapter(autonomyRT)),
 		studio.WithSkills(studio.NewSkillServiceAdapter(skills.NewStore())),
 		studio.WithRealtime(studio.NewRealtimeServiceAdapter(realtime.NewRealtimeHub(realtime.HubConfig{}), realtime.NewEventBus())),
-	)
+	}
+	if checkpoints != nil {
+		opts = append(opts, studio.WithCheckpoints(checkpoints))
+	}
+	return studio.NewStudioHandler(opts...)
+}
+
+// openCheckpointStore 只读打开既有 checkpoint 数据库；文件不存在或打开失败时
+// 返回 nil（面板据此显示「数据源未接入」），不创建新数据库。
+func openCheckpointStore(path string) (*persist.SQLiteCheckpointStore, string) {
+	if strings.TrimSpace(path) == "" {
+		return nil, ""
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return nil, ""
+	}
+	store, err := persist.NewSQLiteCheckpointStore(path)
+	if err != nil {
+		log.Printf("打开 checkpoint 存储 %s 失败: %v", path, err)
+		return nil, ""
+	}
+	return store, path
+}
+
+// checkpointService 将 store 适配为 Studio 的只读 CheckpointService；
+// store 为 nil 时返回 nil（接口保持未接入）。
+func checkpointService(store persist.CheckpointStore) studio.CheckpointService {
+	if store == nil {
+		return nil
+	}
+	return studio.NewCheckpointService(store)
 }
 
 // withOptionalAuth 在设置了 -token 时对 /api/v1/* 端点做 Bearer 鉴权。
