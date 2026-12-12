@@ -12,7 +12,7 @@
 #
 # 前置：
 #   - go 1.26+
-#   - synth/internal/agent/eval 包已编译通过
+#   - internal/eval/agentkit 包已编译通过
 #
 # 输出格式：
 #   - 默认：人类可读摘要
@@ -23,7 +23,7 @@ set -euo pipefail
 THRESHOLD=0.8
 JSON_OUTPUT=false
 GO_TEST_FILTER="TestExactMatch|TestEvalSuite|TestEvaluator"
-EVAL_PKG="synth/internal/agent/eval/..."
+EVAL_PKG="./internal/eval/agentkit/..."
 
 for arg in "$@"; do
   case $arg in

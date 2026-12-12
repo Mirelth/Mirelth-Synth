@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cluster"
-	agentmarket "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/marketplace"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/chaos"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
 )
 
 // ===== Cluster =====
@@ -58,7 +58,7 @@ func (a *clusterAdapter) Status(_ context.Context) (*ClusterStatus, error) {
 // ===== Marketplace =====
 
 type marketplaceAdapter struct {
-	reg *agentmarket.TemplateRegistry
+	reg *marketplace.TemplateRegistry
 
 	mu          sync.Mutex
 	deployments map[string]Deployment
@@ -68,7 +68,7 @@ type marketplaceAdapter struct {
 
 // NewMarketplaceServiceAdapter 用真实模板注册表适配 Marketplace 面板。
 // 模板检索来自注册表（可为持久化注册表）；部署记录由适配器跟踪。
-func NewMarketplaceServiceAdapter(reg *agentmarket.TemplateRegistry) MarketplaceService {
+func NewMarketplaceServiceAdapter(reg *marketplace.TemplateRegistry) MarketplaceService {
 	return &marketplaceAdapter{
 		reg:         reg,
 		deployments: make(map[string]Deployment),
@@ -100,7 +100,7 @@ func (a *marketplaceAdapter) SearchTemplates(_ context.Context, query, category 
 	return out, nil
 }
 
-func toStudioTemplate(t *agentmarket.AgentTemplate) AgentTemplate {
+func toStudioTemplate(t *marketplace.AgentTemplate) AgentTemplate {
 	if t == nil {
 		return AgentTemplate{}
 	}
