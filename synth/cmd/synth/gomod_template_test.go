@@ -14,17 +14,21 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// makeFakeFramework 构造最小假框架布局：<dir>/frame/go.mod(module github.com/Mirelth/Mirelth-Synth/v8) + <dir>/pgvector/go.mod
+// makeFakeFramework 构造最小假框架布局：<dir>/frame/go.mod(module github.com/Mirelth/Mirelth-Synth/v8)
+// + <dir>/pgvector/go.mod + <dir>/frame/wasm/go.mod（根 wasm 子模块，M3 收口后
+// 主模块 require 它，脚手架必须同步 emit replace）。
 func makeFakeFramework(t *testing.T, dir string) string {
 	t.Helper()
 	frame := filepath.Join(dir, "frame")
 	pgv := filepath.Join(dir, "pgvector")
-	for _, d := range []string{frame, pgv} {
+	wasm := filepath.Join(frame, "wasm")
+	for _, d := range []string{frame, pgv, wasm} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", d, err)
 		}
@@ -36,6 +40,7 @@ func makeFakeFramework(t *testing.T, dir string) string {
 	}
 	write(filepath.Join(frame, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/v8\n\ngo 1.26\n")
 	write(filepath.Join(pgv, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/pgvector\n\ngo 1.26\n")
+	write(filepath.Join(wasm, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/wasm\n\ngo 1.26\n")
 	return frame
 }
 
@@ -57,7 +62,8 @@ func TestBuildGoMod_Standalone(t *testing.T) {
 	}
 }
 
-// TestBuildGoMod_InRepoWithPgvector 框架内：emit 双 replace（含 pgvector 依赖链闭合）。
+// TestBuildGoMod_InRepoWithPgvector 框架内：emit 多 replace（pgvector 与根 wasm
+// 子模块的依赖链闭合）。
 func TestBuildGoMod_InRepoWithPgvector(t *testing.T) {
 	tmpDir := t.TempDir()
 	frame := makeFakeFramework(t, tmpDir)
@@ -70,12 +76,29 @@ func TestBuildGoMod_InRepoWithPgvector(t *testing.T) {
 		"go 1.26",
 		"github.com/Mirelth/Mirelth-Synth/v8 v8.0.0",
 		"github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0",
+		"github.com/Mirelth/Mirelth-Synth/wasm v0.0.0",
 		"replace github.com/Mirelth/Mirelth-Synth/v8 => ..",
 		"replace github.com/Mirelth/Mirelth-Synth/pgvector => ../../pgvector",
+		"replace github.com/Mirelth/Mirelth-Synth/wasm => ../wasm",
 	} {
 		if !strings.Contains(content, want) {
 			t.Errorf("go.mod 缺少 %q:\n%s", want, content)
 		}
+	}
+}
+
+// TestBuildGoMod_InRepoWithoutWasmSubmodule 本地框架没有 wasm/ 子模块时
+// 不得 emit 指向不存在目录的 wasm replace（避免 tidy 报 replace 目标缺失）。
+func TestBuildGoMod_InRepoWithoutWasmSubmodule(t *testing.T) {
+	tmpDir := t.TempDir()
+	frame := makeFakeFramework(t, tmpDir)
+	if err := os.RemoveAll(filepath.Join(frame, "wasm")); err != nil {
+		t.Fatalf("移除 wasm 子模块失败: %v", err)
+	}
+
+	content, _ := buildGoMod("demo", filepath.Join(frame, "demo"))
+	if strings.Contains(content, "Mirelth-Synth/wasm") {
+		t.Errorf("本地无 wasm 子模块时不应 emit wasm require/replace:\n%s", content)
 	}
 }
 
@@ -102,8 +125,69 @@ func TestRunInit_GoModInRepo(t *testing.T) {
 	if !strings.Contains(s, "replace github.com/Mirelth/Mirelth-Synth/pgvector") {
 		t.Errorf("框架内 init 的 go.mod 必须包含 pgvector replace（否则 tidy 断链）:\n%s", s)
 	}
+	if !strings.Contains(s, "replace github.com/Mirelth/Mirelth-Synth/wasm") {
+		t.Errorf("框架内 init 的 go.mod 必须包含根 wasm 子模块 replace（否则 tidy 去 proxy 拉未发布的 v0.0.0）:\n%s", s)
+	}
 	if !strings.Contains(s, "go 1.26") {
 		t.Errorf("go.mod 应声明 go 1.26:\n%s", s)
+	}
+}
+
+// TestRunInit_GoModOfflineTidyWithWasmReplace 生成项目在 GOWORK=off + GOPROXY=off
+// 下可 tidy + build：证明 wasm 子模块 replace 真正闭合（不依赖 proxy 上尚不存在的
+// github.com/Mirelth/Mirelth-Synth/wasm@v0.0.0）。
+func TestRunInit_GoModOfflineTidyWithWasmReplace(t *testing.T) {
+	tmpDir := t.TempDir()
+	frame := makeFakeFramework(t, tmpDir)
+	writeFile := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(frame, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(p), err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", p, err)
+		}
+	}
+	// 假 wasm 子模块提供可 import 的包（离线可编译，无需 wazero）。
+	writeFile(filepath.Join("wasm", "wasm.go"), "package wasm\n\n// Version 假内核版本。\nconst Version = 1\n")
+	// 假框架提供 stub 包，模拟生成项目对框架的依赖。
+	writeFile(filepath.Join("synth", "stub", "stub.go"), "package stub\n\n// Ping 假框架符号。\nfunc Ping() string { return \"pong\" }\n")
+
+	projectDir := filepath.Join(frame, "demo")
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatalf("mkdir project: %v", err)
+	}
+	goMod, _ := buildGoMod("demo", projectDir)
+	if err := os.WriteFile(filepath.Join(projectDir, "go.mod"), []byte(goMod), 0o644); err != nil {
+		t.Fatalf("write go.mod: %v", err)
+	}
+	mainGo := `package main
+
+import (
+	rootwasm "github.com/Mirelth/Mirelth-Synth/wasm"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/stub"
+)
+
+func main() {
+	_ = rootwasm.Version
+	_ = stub.Ping()
+}
+`
+	if err := os.WriteFile(filepath.Join(projectDir, "main.go"), []byte(mainGo), 0o644); err != nil {
+		t.Fatalf("write main.go: %v", err)
+	}
+
+	env := setEnvVar(os.Environ(), "GOWORK", "off")
+	env = setEnvVar(env, "GOPROXY", "off")
+	for _, args := range [][]string{{"mod", "tidy"}, {"build", "./..."}} {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = projectDir
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("GOWORK=off go %v 失败（wasm replace 未闭合？）: %v\n%s\ngo.mod:\n%s",
+				args, err, out, goMod)
+		}
 	}
 }
 
