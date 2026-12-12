@@ -511,8 +511,52 @@ func TestRunGateOfflineProviderZeroCredential(t *testing.T) {
 	if !report.Blocked {
 		t.Fatal("风险仓库在离线模式下也必须阻断")
 	}
-	if !strings.Contains(report.Report, "pr-gate 代码安全与合规门禁报告") {
-		t.Fatalf("报告缺少标题: %s", report.Report)
+	if got := strings.Count(report.Report, "pr-gate 代码安全与合规门禁报告"); got != 1 {
+		t.Fatalf("报告标题应只出现一次，实际 %d 次: %s", got, report.Report)
+	}
+}
+
+// TestOfflineProviderRendersOnlyAfterAllToolRounds 回归 P2-2：
+// 工具轮次未完成时必须返回空 chunk，避免每轮流式输出把同一报告累加成多份。
+func TestOfflineProviderRendersOnlyAfterAllToolRounds(t *testing.T) {
+	provider := newOfflineGateProvider(t.TempDir(), 1, severityHigh, supportedChecks)
+	ctx := context.Background()
+
+	pending := []synth.ChatMessage{{Role: "user", Content: "门禁"}}
+
+	resp, err := provider.Complete(ctx, &synth.CompletionRequest{Messages: pending})
+	if err != nil {
+		t.Fatalf("Complete 失败: %v", err)
+	}
+	if resp.Content != "" {
+		t.Fatalf("工具轮次未完成时 Complete 不得渲染报告，实际: %q", resp.Content)
+	}
+
+	ch, err := provider.Stream(ctx, &synth.CompletionRequest{Messages: pending})
+	if err != nil {
+		t.Fatalf("Stream 失败: %v", err)
+	}
+	var streamed strings.Builder
+	for chunk := range ch {
+		streamed.WriteString(chunk.Content)
+	}
+	if streamed.Len() != 0 {
+		t.Fatalf("工具轮次未完成时 Stream 不得输出内容，实际: %q", streamed.String())
+	}
+
+	done := append([]synth.ChatMessage{}, pending...)
+	for _, name := range supportedChecks {
+		done = append(done, synth.ChatMessage{
+			Role:    "tool",
+			Content: `{"name":"` + name + `","passed":true,"summary":"ok"}`,
+		})
+	}
+	resp, err = provider.Complete(ctx, &synth.CompletionRequest{Messages: done})
+	if err != nil {
+		t.Fatalf("Complete 失败: %v", err)
+	}
+	if got := strings.Count(resp.Content, "pr-gate 代码安全与合规门禁报告"); got != 1 {
+		t.Fatalf("全部工具轮次完成后应只渲染一次报告，标题实际出现 %d 次", got)
 	}
 }
 

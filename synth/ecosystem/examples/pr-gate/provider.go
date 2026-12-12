@@ -154,14 +154,25 @@ func (p *offlineGateProvider) Info() synth.ModelInfo {
 	}
 }
 
+// ready 判断本轮工具轮次是否全部完成。
+// 只有全部完成后才允许渲染报告：ReAct 每轮都会先调 Stream 再调 CallTools，
+// 若未完成就输出报告，流式文本会在 main 侧被累加成多份互相矛盾的报告。
+func (p *offlineGateProvider) ready(msgs []synth.ChatMessage) bool {
+	return countToolMessagesAfterLastUser(msgs) >= len(p.steps)
+}
+
 func (p *offlineGateProvider) Complete(_ context.Context, req *synth.CompletionRequest) (*synth.CompletionResponse, error) {
+	if !p.ready(req.Messages) {
+		return &synth.CompletionResponse{Content: "", Role: "assistant"}, nil
+	}
 	return &synth.CompletionResponse{Content: p.renderFromMessages(req.Messages), Role: "assistant"}, nil
 }
 
 func (p *offlineGateProvider) Stream(_ context.Context, req *synth.CompletionRequest) (<-chan synth.Chunk, error) {
-	report := p.renderFromMessages(req.Messages)
 	ch := make(chan synth.Chunk, 2)
-	ch <- synth.Chunk{Content: report}
+	if p.ready(req.Messages) {
+		ch <- synth.Chunk{Content: p.renderFromMessages(req.Messages)}
+	}
 	ch <- synth.Chunk{Done: true}
 	close(ch)
 	return ch, nil
