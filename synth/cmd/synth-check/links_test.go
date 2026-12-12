@@ -98,7 +98,6 @@ func TestCheckLinksSkipsArchivedDirs(t *testing.T) {
 	root := writeFixture(t, map[string]string{
 		"docs/a.md":         "[ok](./b.md)\n",
 		"docs/b.md":         "# B\n",
-		"sdk/ts/README.md":  "[dead](./nowhere.md)\n",
 		"deliverables/r.md": "[dead](./nowhere.md)\n",
 	})
 
@@ -111,6 +110,25 @@ func TestCheckLinksSkipsArchivedDirs(t *testing.T) {
 	}
 	if report.MarkdownFiles != 2 {
 		t.Fatalf("MarkdownFiles = %d，期望 2", report.MarkdownFiles)
+	}
+}
+
+func TestCheckLinksScansFormerSDKDir(t *testing.T) {
+	root := writeFixture(t, map[string]string{
+		"docs/a.md":        "[ok](./b.md)\n",
+		"docs/b.md":        "# B\n",
+		"sdk/ts/README.md": "[dead](./nowhere.md)\n",
+	})
+
+	report, err := checkLinksAt(root)
+	if err != nil {
+		t.Fatalf("checkLinksAt: %v", err)
+	}
+	if report.OK() {
+		t.Fatal("sdk/ 已从仓库删除，不应再被 skipDirs 跳过；其死链应被报告")
+	}
+	if report.MarkdownFiles != 3 {
+		t.Fatalf("MarkdownFiles = %d，期望 3", report.MarkdownFiles)
 	}
 }
 

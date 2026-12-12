@@ -41,7 +41,7 @@ export SYNTH_LLM_MODEL=gpt-4o        # OpenAI/Anthropic/Gemini/GLM/Ollama 等 Pr
 
 进阶路线：插件开发用 `synth init x --type plugin`，自定义 LLM 用 --type provider，外部工具生态接 `synth mcp`，多实例部署看 `synth cluster`，协议互通自检用 `synth a2a interop-check`。
 
-更系统的入门教程：docs/getting-started/（installation / quickstart / first-agent）、docs/guide/ReAct循环.md；实战配方见 docs/cookbook/。
+更系统的入门教程：docs/getting-started/（installation / quickstart / first-agent）、synth/docs/guides/ReAct循环.md；实战配方见 docs/cookbook/。
 
 ## 3. 代码结构
 

@@ -313,7 +313,7 @@ etcd/redis backend tests are gated behind build tags and excluded from default s
 docs/Synth-CLI开发手册.md      # deep dive into CLI internals (finer-grained pitfalls)
 docs/getting-started/*.md       # installation / quickstart / first-agent illustrated tutorials
 docs/cookbook/自定义工具.md custom-provider.md customer-support.md …   # recipes
-docs/guide/ReAct循环.md orchestration.md security.md deployment.md     # topic guides
+synth/docs/guides/ReAct循环.md 多Agent编排.md 安全最佳实践.md 部署与运维.md     # topic guides
 docs/版本规范.md              # API compatibility promises & replace-strategy rationale
 docs/供应链安全.md   # SBOM / cosign supply-chain security notes
 synth/internal/AGENTS.md  # responsibility table of all 30 sub-packages

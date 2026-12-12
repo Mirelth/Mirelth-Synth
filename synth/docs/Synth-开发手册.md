@@ -312,7 +312,7 @@ etcd/redis 后端测试由 build tag 门控且不在常规套件：make test-dis
 docs/Synth-CLI开发手册.md      # CLI 内部实现深潜（坑位表更细）
 docs/getting-started/*.md       # installation / quickstart / first-agent 图文教程
 docs/cookbook/自定义工具.md custom-provider.md customer-support.md …   # 实战配方
-docs/guide/ReAct循环.md orchestration.md security.md deployment.md     # 专题指南
+synth/docs/guides/ReAct循环.md 多Agent编排.md 安全最佳实践.md 部署与运维.md     # 专题指南
 docs/版本规范.md              # API 兼容承诺与 replace 策略依据
 docs/供应链安全.md   # SBOM / cosign 供应链安全说明
 synth/internal/AGENTS.md  # 30 个子包职责总表

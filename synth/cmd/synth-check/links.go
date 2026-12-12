@@ -11,8 +11,7 @@ import (
 )
 
 // skipDirs 是不参与文档死链扫描的目录。
-// sdk/ 与 extensions/ 为归档的多语言资产（Batch 2 起由 A2A/MCP/AG-UI 网络协议替代），
-// 其中的历史文档不构成主仓库文档链路的真值。
+// 归档目录（deliverables）与构建/工具目录不构成主仓库文档链路的真值。
 var skipDirs = map[string]bool{
 	".git":         true,
 	".tower":       true,
@@ -26,8 +25,6 @@ var skipDirs = map[string]bool{
 	"dist":         true,
 	"vendor":       true,
 	"deliverables": true,
-	"sdk":          true,
-	"extensions":   true,
 }
 
 // markdownLinkRe 匹配行内 Markdown 链接与图片链接，捕获目标部分。
