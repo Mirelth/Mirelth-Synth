@@ -24,6 +24,7 @@ require (
 
 require (
 	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0
+	github.com/Mirelth/Mirelth-Synth/wasm v0.0.0
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coreos/go-semver v0.3.1 // indirect
 	github.com/coreos/go-systemd/v22 v22.5.0 // indirect
@@ -48,3 +49,8 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
+
+// 根 wasm 模块（纯运行时内核）尚未打 tag：本地子模块解析走 replace，
+// 发布前须补 wasm/vX.Y.Z 标签（见 M3 交付报告遗留项），否则外部消费者
+// 无法解析 require 的版本。工作区内 go.work 亦已 use ./wasm。
+replace github.com/Mirelth/Mirelth-Synth/wasm => ./wasm

@@ -1,12 +1,15 @@
 package wasm
 
-// Phase 4.1: WASM 工具执行基准
+// Phase 4.1: WASM 工具执行基准（M3 收口后：只测保留的单一执行实现）
 //
 // 测量 WASM 工具调用延迟 vs 原生工具：
-//   - Runtime 创建与模块编译开销
-//   - ToolExecutor 注册开销
-//   - 单次 WASM 工具执行延迟（实例化 + 内存传参 + 调用 + 读结果）
+//   - Runtime 创建与模块编译（装入 Sandbox）开销
+//   - 单次内存 ABI 执行延迟（实例化 + alloc + 内存传参 + 调用 + 读结果）
 //   - 并发执行吞吐量
+//
+// 历史：本文件曾对已删除的 ToolExecutor（根模块零消费者的第二套工具执行器）
+// 做基准；M3 收口后 Runtime 与 Sandbox 共用 invokeMemoryABI，基准直接打在
+// 这条唯一路径上。
 
 import (
 	"context"
@@ -73,79 +76,57 @@ func BenchmarkRuntime_CompileModule(b *testing.B) {
 	}
 }
 
-// BenchmarkToolExecutor_Register 基准：工具注册开销
-func BenchmarkToolExecutor_Register(b *testing.B) {
-	ctx := context.Background()
-	rt, _ := NewRuntime(ctx, DefaultConfig())
-	defer rt.Close(ctx)
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		b.StopTimer()
-		executor := NewToolExecutor(rt)
-		b.StartTimer()
-		_ = executor.Register(fmt.Sprintf("tool-%d", i), "execute", benchWASM)
-	}
-}
-
-// BenchmarkToolExecutor_Execute 基准：单次 WASM 工具执行延迟
+// BenchmarkRuntime_Call 基准：单次内存 ABI 执行延迟（Runtime 路径）
 //
-// 这是核心指标：测量完整的 WASM 工具调用路径
-// （实例化 + alloc + 内存写入 + 函数调用 + 内存读取 + JSON 解析）
-func BenchmarkToolExecutor_Execute(b *testing.B) {
+// 核心指标：实例化 + alloc + 内存写入 + 函数调用 + 内存读取。
+func BenchmarkRuntime_Call(b *testing.B) {
 	ctx := context.Background()
 	rt, _ := NewRuntime(ctx, DefaultConfig())
 	defer rt.Close(ctx)
-
-	executor := NewToolExecutor(rt)
-	if err := executor.Register("calculator", "execute", benchWASM); err != nil {
+	if err := rt.CompileModule(ctx, "calc", benchWASM); err != nil {
 		b.Fatal(err)
 	}
 
-	args := map[string]any{"expression": "2+2"}
+	input := []byte(`{"tool_name":"calc","args":{"expression":"2+2"}}`)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = executor.Execute(ctx, "calculator", args)
+		_, _ = rt.Call(ctx, "calc", "execute", input)
 	}
 }
 
-// BenchmarkToolExecutor_ExecuteRaw 基准：原始字节执行（无 JSON 封装）
-func BenchmarkToolExecutor_ExecuteRaw(b *testing.B) {
+// BenchmarkSandbox_ExecuteWithMemory 基准：同一个内存 ABI 的 Sandbox 入口。
+func BenchmarkSandbox_ExecuteWithMemory(b *testing.B) {
 	ctx := context.Background()
-	rt, _ := NewRuntime(ctx, DefaultConfig())
-	defer rt.Close(ctx)
-
-	executor := NewToolExecutor(rt)
-	if err := executor.Register("raw-tool", "execute", benchWASM); err != nil {
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+	if err := s.Load("calc", benchWASM); err != nil {
 		b.Fatal(err)
 	}
 
-	input := []byte(`{"tool_name":"raw-tool","args":{"x":1}}`)
+	input := []byte(`{"tool_name":"calc","args":{"expression":"2+2"}}`)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = executor.ExecuteRaw(ctx, "raw-tool", input)
+		_, _ = s.ExecuteWithMemory(ctx, "calc", "execute", input)
 	}
 }
 
-// BenchmarkToolExecutor_ExecuteParallel 基准：并发执行吞吐量
-func BenchmarkToolExecutor_ExecuteParallel(b *testing.B) {
+// BenchmarkRuntime_CallParallel 基准：并发执行吞吐量（匿名实例化）。
+func BenchmarkRuntime_CallParallel(b *testing.B) {
 	ctx := context.Background()
 	rt, _ := NewRuntime(ctx, DefaultConfig())
 	defer rt.Close(ctx)
-
-	executor := NewToolExecutor(rt)
-	if err := executor.Register("parallel-tool", "execute", benchWASM); err != nil {
+	if err := rt.CompileModule(ctx, "parallel", benchWASM); err != nil {
 		b.Fatal(err)
 	}
 
-	args := map[string]any{"value": 42}
+	input := []byte(`{"tool_name":"parallel","args":{"value":42}}`)
 
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_, _ = executor.Execute(ctx, "parallel-tool", args)
+			_, _ = rt.Call(ctx, "parallel", "execute", input)
 		}
 	})
 }
@@ -157,28 +138,26 @@ func BenchmarkNativeVsWASM(b *testing.B) {
 	ctx := context.Background()
 	rt, _ := NewRuntime(ctx, DefaultConfig())
 	defer rt.Close(ctx)
-
-	executor := NewToolExecutor(rt)
-	if err := executor.Register("cmp-tool", "execute", benchWASM); err != nil {
+	if err := rt.CompileModule(ctx, "cmp", benchWASM); err != nil {
 		b.Fatal(err)
 	}
 
 	// 原生参照：模拟等价的工具调用（无沙箱）
-	nativeTool := func(args map[string]any) string {
+	nativeTool := func() string {
 		return `{"content":"ok"}`
 	}
 
-	args := map[string]any{"expression": "2+2"}
+	input := []byte(`{"tool_name":"cmp","args":{"expression":"2+2"}}`)
 
 	b.Run("Native", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			_ = nativeTool(args)
+			_ = nativeTool()
 		}
 	})
 
 	b.Run("WASM", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			_, _ = executor.Execute(ctx, "cmp-tool", args)
+			_, _ = rt.Call(ctx, "cmp", "execute", input)
 		}
 	})
 }

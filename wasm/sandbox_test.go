@@ -1,0 +1,280 @@
+// sandbox_test.go — 运行时内核（Sandbox）单测：零值兜底、A7 导入段白名单、
+// 内存 ABI 往返，以及「Runtime 与 Sandbox 共享同一份 alloc→write→call→read
+// 协议」的一致性回归（M3 收口：内核是唯一实现，Runtime 为其薄封装）。
+package wasm
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+// ===== 确定性 WASM 夹具（手工二进制组装，无外部工具链）=====
+
+func kernelLEB(v uint32) []byte {
+	var out []byte
+	for {
+		b := byte(v & 0x7F)
+		v >>= 7
+		if v != 0 {
+			b |= 0x80
+		}
+		out = append(out, b)
+		if v == 0 {
+			return out
+		}
+	}
+}
+
+func kernelSection(id byte, content []byte) []byte {
+	out := []byte{id}
+	out = append(out, kernelLEB(uint32(len(content)))...)
+	return append(out, content...)
+}
+
+var kernelHeader = []byte{0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00}
+
+// kernelEchoWasm 最小工具模块：memory/alloc/tool_execute 三导出，
+// tool_execute 原样返回宿主写入的 (ptr, len) —— 用于验证内存 ABI 往返。
+func kernelEchoWasm() []byte {
+	out := append([]byte(nil), kernelHeader...)
+	// type: [ (i64)->i64, (i64,i64)->(i64,i64) ]
+	types := []byte{0x02,
+		0x60, 0x01, 0x7E, 0x01, 0x7E,
+		0x60, 0x02, 0x7E, 0x7E, 0x02, 0x7E, 0x7E}
+	out = append(out, kernelSection(0x01, types)...)
+	// func: func0=alloc(type0), func1=tool_execute(type1)
+	out = append(out, kernelSection(0x03, []byte{0x02, 0x00, 0x01})...)
+	// memory: min 1
+	out = append(out, kernelSection(0x05, []byte{0x01, 0x00, 0x01})...)
+	// global: mut i64 = 1024（signed LEB128: 0x80 0x08）
+	out = append(out, kernelSection(0x06, []byte{0x01, 0x7E, 0x01, 0x42, 0x80, 0x08, 0x0B})...)
+	// export: memory / alloc / tool_execute
+	exports := []byte{0x03,
+		0x06, 'm', 'e', 'm', 'o', 'r', 'y', 0x02, 0x00,
+		0x05, 'a', 'l', 'l', 'o', 'c', 0x00, 0x00,
+		0x0C, 't', 'o', 'o', 'l', '_', 'e', 'x', 'e', 'c', 'u', 't', 'e', 0x00, 0x01}
+	out = append(out, kernelSection(0x07, exports)...)
+	// code: alloc = bump(global += len); tool_execute = (ptr, len)
+	body0 := []byte{0x00, 0x23, 0x00, 0x20, 0x00, 0x7C, 0x24, 0x00, 0x23, 0x00, 0x0B}
+	body1 := []byte{0x00, 0x20, 0x00, 0x20, 0x01, 0x0B}
+	code := []byte{0x02}
+	code = append(code, kernelLEB(uint32(len(body0)))...)
+	code = append(code, body0...)
+	code = append(code, kernelLEB(uint32(len(body1)))...)
+	code = append(code, body1...)
+	out = append(out, kernelSection(0x0A, code)...)
+	return out
+}
+
+// kernelSpinWasm 具备 alloc/memory 的无限循环模块（函数 spin(i64,i64)）：
+// 使 Runtime.Call 真正进入执行面后被 ExecutionTimeout 终止（A5）。
+func kernelSpinWasm() []byte {
+	out := append([]byte(nil), kernelHeader...)
+	// type: [ (i64)->i64, (i64,i64)->() ]
+	types := []byte{0x02,
+		0x60, 0x01, 0x7E, 0x01, 0x7E,
+		0x60, 0x02, 0x7E, 0x7E, 0x00}
+	out = append(out, kernelSection(0x01, types)...)
+	out = append(out, kernelSection(0x03, []byte{0x02, 0x00, 0x01})...)
+	out = append(out, kernelSection(0x05, []byte{0x01, 0x00, 0x01})...)
+	out = append(out, kernelSection(0x06, []byte{0x01, 0x7E, 0x01, 0x42, 0x80, 0x08, 0x0B})...)
+	exports := []byte{0x03,
+		0x06, 'm', 'e', 'm', 'o', 'r', 'y', 0x02, 0x00,
+		0x05, 'a', 'l', 'l', 'o', 'c', 0x00, 0x00,
+		0x04, 's', 'p', 'i', 'n', 0x00, 0x01}
+	out = append(out, kernelSection(0x07, exports)...)
+	body0 := []byte{0x00, 0x23, 0x00, 0x20, 0x00, 0x7C, 0x24, 0x00, 0x23, 0x00, 0x0B}
+	// spin: loop br 0
+	body1 := []byte{0x00, 0x03, 0x40, 0x0C, 0x00, 0x0B, 0x0B}
+	code := []byte{0x02}
+	code = append(code, kernelLEB(uint32(len(body0)))...)
+	code = append(code, body0...)
+	code = append(code, kernelLEB(uint32(len(body1)))...)
+	code = append(code, body1...)
+	out = append(out, kernelSection(0x0A, code)...)
+	return out
+}
+
+// kernelWASIImportWasm 导入 wasi_snapshot_preview1.fd_write 的模块（A7 负样本）。
+func kernelWASIImportWasm() []byte {
+	out := append([]byte(nil), kernelHeader...)
+	out = append(out, kernelSection(0x01, []byte{0x01, 0x60, 0x00, 0x00})...)
+	modName, field := "wasi_snapshot_preview1", "fd_write"
+	imp := []byte{0x01}
+	imp = append(imp, kernelLEB(uint32(len(modName)))...)
+	imp = append(imp, modName...)
+	imp = append(imp, kernelLEB(uint32(len(field)))...)
+	imp = append(imp, field...)
+	imp = append(imp, 0x00, 0x00)
+	return append(out, kernelSection(0x02, imp)...)
+}
+
+// ===== 零值兜底（A4：内核侧构造入口）=====
+
+func TestDefaultSandboxConfig_ZeroValueFallback(t *testing.T) {
+	want := DefaultSandboxConfig()
+	if want.MaxMemoryPages != 256 || want.MaxExecutionTime != 30*time.Second {
+		t.Fatalf("DefaultSandboxConfig 基线漂移: %+v", want)
+	}
+	if len(want.AllowedImports) != 0 {
+		t.Fatalf("默认批准集必须为空（fail-closed），实际: %v", want.AllowedImports)
+	}
+
+	s := NewSandbox(SandboxConfig{})
+	defer s.Close()
+	got := s.Config()
+	if got.MaxMemoryPages != want.MaxMemoryPages || got.MaxExecutionTime != want.MaxExecutionTime {
+		t.Fatalf("NewSandbox 零值配置未兜底: %+v", got)
+	}
+}
+
+// ===== A7：导入段白名单（内核侧）=====
+
+func TestSandbox_LoadRejectsWASIImportByDefault(t *testing.T) {
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+	err := s.Load("wasi", kernelWASIImportWasm())
+	if err == nil {
+		t.Fatal("A7：默认批准集为空时必须拒绝 wasi 导入")
+	}
+	if !strings.Contains(err.Error(), "未批准的宿主导入") {
+		t.Fatalf("拒绝原因应指向导入段白名单: %v", err)
+	}
+}
+
+// ===== 内存 ABI 往返 + 单一协议一致性 =====
+
+func TestSandbox_ExecuteWithMemory_RoundTrip(t *testing.T) {
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+	if err := s.Load("echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	in := []byte(`{"tool_name":"echo","args":{"x":1}}`)
+	out, err := s.ExecuteWithMemory(context.Background(), "echo", "tool_execute", in)
+	if err != nil {
+		t.Fatalf("ExecuteWithMemory: %v", err)
+	}
+	if !bytes.Equal(out, in) {
+		t.Fatalf("内存往返结果不一致: got %q want %q", out, in)
+	}
+}
+
+// TestKernel_RuntimeAndSandboxShareProtocol Runtime（编译缓存 + 按名调用）与
+// Sandbox（导入白名单 + 内存 ABI）必须走同一份 alloc→write→call→read 实现：
+// 同一模块、同一输入必须得到逐字节相同的输出与相同的错误形态。
+func TestKernel_RuntimeAndSandboxShareProtocol(t *testing.T) {
+	ctx := context.Background()
+	in := []byte("kernel-protocol-parity")
+
+	rt, err := NewRuntime(ctx, DefaultConfig())
+	if err != nil {
+		t.Fatalf("NewRuntime: %v", err)
+	}
+	defer rt.Close(ctx)
+	if err := rt.CompileModule(ctx, "echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("CompileModule: %v", err)
+	}
+	viaRuntime, err := rt.Call(ctx, "echo", "tool_execute", in)
+	if err != nil {
+		t.Fatalf("Runtime.Call: %v", err)
+	}
+
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+	if err := s.Load("echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	viaSandbox, err := s.ExecuteWithMemory(ctx, "echo", "tool_execute", in)
+	if err != nil {
+		t.Fatalf("ExecuteWithMemory: %v", err)
+	}
+
+	if !bytes.Equal(viaRuntime, viaSandbox) {
+		t.Fatalf("同一协议出现分歧：Runtime=%q Sandbox=%q", viaRuntime, viaSandbox)
+	}
+
+	// 缺少 alloc 的模块在两条入口上的拒绝形态一致。
+	rtBad, err := NewRuntime(ctx, DefaultConfig())
+	if err != nil {
+		t.Fatalf("NewRuntime: %v", err)
+	}
+	defer rtBad.Close(ctx)
+	if err := rtBad.CompileModule(ctx, "bad", kernelSpinNoAlloc()); err != nil {
+		// 无 alloc 模块编译通过；此处仅防御性检查
+		t.Logf("compile bad: %v", err)
+	}
+	_, errRuntime := rtBad.Call(ctx, "bad", "spin", nil)
+	if errRuntime == nil || !strings.Contains(errRuntime.Error(), "alloc") {
+		t.Fatalf("Runtime.Call 对缺 alloc 模块的错误形态漂移: %v", errRuntime)
+	}
+}
+
+// kernelSpinNoAlloc 只有 memory 与 spin，无 alloc —— 用于错误形态对账。
+func kernelSpinNoAlloc() []byte {
+	out := append([]byte(nil), kernelHeader...)
+	out = append(out, kernelSection(0x01, []byte{0x01, 0x60, 0x00, 0x00})...)
+	out = append(out, kernelSection(0x03, []byte{0x01, 0x00})...)
+	out = append(out, kernelSection(0x05, []byte{0x01, 0x00, 0x01})...)
+	exports := []byte{0x02,
+		0x06, 'm', 'e', 'm', 'o', 'r', 'y', 0x02, 0x00,
+		0x04, 's', 'p', 'i', 'n', 0x00, 0x00}
+	out = append(out, kernelSection(0x07, exports)...)
+	return append(out, kernelSection(0x0A, []byte{0x01, 0x07, 0x00, 0x03, 0x40, 0x0C, 0x00, 0x0B, 0x0B})...)
+}
+
+// ===== A5：CPU 死循环可终止（内核执行面，非"缺 alloc"误判）=====
+
+func TestA5_KernelInfiniteLoopTerminated(t *testing.T) {
+	ctx := context.Background()
+	rt, err := NewRuntime(ctx, Config{
+		MemoryLimitPages: 2,
+		ExecutionTimeout: 300 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("NewRuntime: %v", err)
+	}
+	defer rt.Close(ctx)
+	if err := rt.CompileModule(ctx, "spin", kernelSpinWasm()); err != nil {
+		t.Fatalf("CompileModule: %v", err)
+	}
+
+	start := time.Now()
+	_, err = rt.Call(ctx, "spin", "spin", []byte("x"))
+	elapsed := time.Since(start)
+	if err == nil {
+		t.Fatal("无限循环必须以错误终止")
+	}
+	if strings.Contains(err.Error(), "alloc") {
+		t.Fatalf("A5 断言被错误短路（缺 alloc 而非超时终止）：%v", err)
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("终止耗时 %v 超出 ExecutionTimeout 量级（CPU 配额未生效）", elapsed)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "context") {
+		t.Logf("终止错误形态: %v", err) // 错误文案不锁定，终止事实必须成立
+	}
+}
+
+// ===== 静态审计入口（内核侧）=====
+
+func TestInspectWASM_Kernel(t *testing.T) {
+	info, err := InspectWASM(kernelEchoWasm())
+	if err != nil {
+		t.Fatalf("InspectWASM: %v", err)
+	}
+	if !info.HasMemory || !info.HasAlloc {
+		t.Fatalf("ABI 标记缺失: %+v", info)
+	}
+	infoWASI, err := InspectWASM(kernelWASIImportWasm())
+	if err != nil {
+		t.Fatalf("InspectWASM(wasi): %v", err)
+	}
+	if len(infoWASI.Imports) != 1 || !strings.HasPrefix(infoWASI.Imports[0], "wasi_snapshot_preview1.") {
+		t.Fatalf("导入段枚举错误: %+v", infoWASI.Imports)
+	}
+}

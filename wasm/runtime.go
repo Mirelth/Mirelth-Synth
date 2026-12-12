@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
-
-	"github.com/tetratelabs/wazero"
 )
 
 // Config WASM 沙箱配置
@@ -32,11 +29,13 @@ func DefaultConfig() Config {
 	}
 }
 
-// Runtime WASM 沙箱运行时（wazero 纯 Go 实现，零 CGO）
+// Runtime WASM 运行时（面向嵌入方的按名调用入口）。
+//
+// M3 收口后 Runtime 是 Sandbox 的薄封装：编译、导入段白名单（A7）、匿名实例化
+// 与内存 ABI 全部走 Sandbox/invokeMemoryABI，本类型不再持有 wazero 运行时，
+// 也不再有第二份 alloc→write→call→read 实现。
 type Runtime struct {
-	ctx     wazero.Runtime
-	modules map[string]wazero.CompiledModule
-	mu      sync.RWMutex
+	sandbox *Sandbox
 	config  Config
 }
 
@@ -49,18 +48,24 @@ func NewRuntime(parent context.Context, cfg Config) (*Runtime, error) {
 		cfg.ExecutionTimeout = 30 * time.Second
 	}
 
+	// EnableWASI 是显式 opt-in：默认空批准集 = 拒绝一切宿主导入（fail-closed）。
+	// 注意：内核不注册任何 WASI 宿主模块（无文件系统/时钟/环境变量能力），
+	// 放开白名单只解除 A7 的静态拒绝；实例化仍会因宿主函数未注册而失败。
+	var allowedImports []string
+	if cfg.EnableWASI {
+		allowedImports = []string{"wasi_snapshot_preview1"}
+	}
+
 	// WithCloseOnContextDone(true)：使解释器在每条指令检查 ctx 取消，
 	// ExecutionTimeout 才能真实终止无限循环（CPU 配额核心机制，默认开启）。
-	rtCfg := wazero.NewRuntimeConfig().
-		WithMemoryLimitPages(cfg.MemoryLimitPages).
-		WithCloseOnContextDone(true)
-	engine := wazero.NewRuntimeWithConfig(parent, rtCfg)
+	sandbox := NewSandbox(SandboxConfig{
+		MaxMemoryPages:   int(cfg.MemoryLimitPages),
+		MaxExecutionTime: cfg.ExecutionTimeout,
+		MaxFuel:          cfg.MaxFuel,
+		AllowedImports:   allowedImports,
+	})
 
-	return &Runtime{
-		ctx:     engine,
-		modules: make(map[string]wazero.CompiledModule),
-		config:  cfg,
-	}, nil
+	return &Runtime{sandbox: sandbox, config: cfg}, nil
 }
 
 // Config 返回运行时生效配置（INV-0 断言 A4 审计面：零值兜底后的实际值）。
@@ -70,27 +75,20 @@ func (r *Runtime) Config() Config {
 
 // Close 关闭运行时
 func (r *Runtime) Close(ctx context.Context) error {
-	return r.ctx.Close(ctx)
+	return r.sandbox.Close()
 }
 
 // CompileModule 编译并缓存 WASM 模块
 func (r *Runtime) CompileModule(ctx context.Context, name string, wasmBytes []byte) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
 	if len(wasmBytes) == 0 {
 		return errors.New("wasm: empty WASM bytes")
 	}
-	if _, exists := r.modules[name]; exists {
+	if r.sandbox.hasModule(name) {
 		return fmt.Errorf("wasm: module %q already compiled", name)
 	}
-
-	compiled, err := r.ctx.CompileModule(ctx, wasmBytes)
-	if err != nil {
+	if err := r.sandbox.load(ctx, name, wasmBytes); err != nil {
 		return fmt.Errorf("wasm: compile %q: %w", name, err)
 	}
-
-	r.modules[name] = compiled
 	return nil
 }
 
@@ -98,110 +96,27 @@ func (r *Runtime) CompileModule(ctx context.Context, name string, wasmBytes []by
 // 调用协议：模块需导出 alloc(uint64) -> ptr 和 memory
 // 参数以字节切片写入 WASM 内存，函数签名 fn(ptr, len) -> (ptr, len)
 func (r *Runtime) Call(parent context.Context, moduleName, function string, args []byte) ([]byte, error) {
-	r.mu.RLock()
-	mod, ok := r.modules[moduleName]
-	r.mu.RUnlock()
-
-	if !ok {
+	if !r.sandbox.hasModule(moduleName) {
 		return nil, fmt.Errorf("wasm: module %q not compiled", moduleName)
 	}
-
-	ctx, cancel := context.WithTimeout(parent, r.config.ExecutionTimeout)
-	defer cancel()
-
-	cfg := r.buildModuleConfig()
-
-	instance, err := r.ctx.InstantiateModule(ctx, mod, cfg)
-	if err != nil {
-		return nil, fmt.Errorf("wasm: instantiate %q: %w", moduleName, err)
-	}
-	defer instance.Close(ctx)
-
-	fn := instance.ExportedFunction(function)
-	alloc := instance.ExportedFunction("alloc")
-	if alloc == nil {
-		return nil, fmt.Errorf("wasm: %q does not export alloc", moduleName)
-	}
-	mem := instance.ExportedMemory("memory")
-	if mem == nil {
-		return nil, fmt.Errorf("wasm: %q does not export memory", moduleName)
-	}
-
-	// 分配并写入参数
-	argLen := uint64(len(args))
-	offset, err := alloc.Call(ctx, argLen)
-	if err != nil {
-		return nil, fmt.Errorf("wasm: alloc: %w", err)
-	}
-	if len(offset) == 0 {
-		return nil, errors.New("wasm: alloc returned no offset")
-	}
-
-	if !mem.Write(uint32(offset[0]), args) {
-		return nil, errors.New("wasm: memory write failed")
-	}
-
-	// 调用函数
-	results, err := fn.Call(ctx, offset[0], argLen)
-	if err != nil {
-		return nil, fmt.Errorf("wasm: call: %w", err)
-	}
-
-	if len(results) < 2 {
-		return nil, errors.New("wasm: function must return (ptr, len)")
-	}
-
-	retPtr := uint32(results[0])
-	retLen := uint32(results[1])
-
-	result, ok := mem.Read(retPtr, retLen)
-	if !ok {
-		return nil, errors.New("wasm: memory read failed")
-	}
-
-	if free := instance.ExportedFunction("free"); free != nil {
-		_, _ = free.Call(ctx, uint64(retPtr), uint64(retLen))
-	}
-
-	return result, nil
+	return r.sandbox.ExecuteWithMemory(parent, moduleName, function, args)
 }
 
 // IsCompiled 返回模块是否已编译
 func (r *Runtime) IsCompiled(name string) bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	_, ok := r.modules[name]
-	return ok
-}
-
-// buildModuleConfig 构造实例化的模块配置。
-//
-// 沙箱资源限制（G3-3 安全核心）：
-//   - ExecutionTimeout：单次调用最大执行时间（已在 Call 中通过 context 施加）。
-//   - MemoryLimitPages：内存页上限（已在 NewRuntime 中施加）。
-//   - 默认不启用 WASI、不注册任何宿主函数 → 实例无法访问文件系统/网络/环境变量。
-//
-// 注：wazero v1.12.0 的公共 API 未暴露 Fuel 计量（WithFuel），
-// 因此 CPU 配额以 ExecutionTimeout 形式落地；Config.MaxFuel 保留为
-// 前向兼容字段，待升级到支持 Fuel 的 wazero 版本后启用。
-func (r *Runtime) buildModuleConfig() wazero.ModuleConfig {
-	return wazero.NewModuleConfig().
-		WithStdout(nil).
-		WithStderr(nil).
-		WithStdin(nil)
+	return r.sandbox.hasModule(name)
 }
 
 // ExecuteTool 调用 WASM 模块导出的工具函数（G3-3 公开入口）。
 // 协议与 Call 一致：模块需导出 alloc(uint64)->ptr、memory、(ptr,len)->(ptr,len)。
-// 当配置 MaxFuel > 0 时自动施加 Fuel 计量。
+// CPU 配额由 Config.ExecutionTimeout 经 WithCloseOnContextDone 落地
+// （wazero v1.12.0 公共 API 无 Fuel 计量）。
 func (r *Runtime) ExecuteTool(ctx context.Context, moduleName, functionName string, input []byte) ([]byte, error) {
 	return r.Call(ctx, moduleName, functionName, input)
 }
 
 // GetConfig 返回运行时配置
 func (r *Runtime) GetConfig() Config {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
 	return r.config
 }
 

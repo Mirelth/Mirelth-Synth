@@ -64,9 +64,16 @@ func TestWASMSandbox_IsolationDefaults(t *testing.T) {
 	}
 	defer rt.Close(ctx)
 
-	// 未注册任何宿主函数，实例只能执行纯计算
-	mc := rt.buildModuleConfig()
-	if mc == nil {
-		t.Fatal("buildModuleConfig 不应为 nil")
+	// 未注册任何宿主函数，实例只能执行纯计算：运行时的生效配置必须是
+	// 兜底后的安全值（A4），且 WASI 导入批准集为空（fail-closed）。
+	got := rt.Config()
+	if got.MemoryLimitPages == 0 {
+		t.Fatal("运行时必须带内存上限")
+	}
+	if got.EnableWASI {
+		t.Fatal("默认运行时不得启用 WASI")
+	}
+	if allowed := rt.sandbox.Config().AllowedImports; len(allowed) != 0 {
+		t.Fatalf("默认导入批准集必须为空，实际: %v", allowed)
 	}
 }
