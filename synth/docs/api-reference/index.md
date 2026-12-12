@@ -13,6 +13,7 @@
 | Memory | `synth` | 记忆存储接口与实现（NewInMemoryStore / NewSQLiteStore / NewVectorStore / NewRAGStore 等） |
 | LLM | `synth` | LLM 抽象层与 Provider（NewOpenAIProvider 等） |
 | Orchestration | `synth` | 多 Agent 编排模式（NewPipeline / NewHandoff / NewDAGBuilder / GroupChat / Debate） |
+| Workflow | `synth` | 工作流执行引擎（NewWorkflowExecution，五种类型统一经 StateGraph 执行） |
 | Pool | `synth` | 多 Agent 调度池（NewPool） |
 | Guardrail | `synth` | 输入/输出护栏（NewEngine + 规则构造器） |
 | Security | `synth` | ACL / Sandbox / 密钥管理 |
@@ -24,6 +25,7 @@
 - [Memory API](Memory-API.md)
 - [LLM API](LLM-API.md)
 - [Orchestration API](Orchestration-API.md)
+- [Workflow API](Workflow-API.md)
 - [Pool API](Pool-API.md)
 - [Guardrail API](Guardrail-API.md)
 - [Security API](Security-API.md)
