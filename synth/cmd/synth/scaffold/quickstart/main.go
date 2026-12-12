@@ -6,7 +6,7 @@ import (
 	"log"
 	"os"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
 )
 
 // Synth 快速入门示例
