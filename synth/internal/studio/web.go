@@ -40,16 +40,19 @@ type pageData struct {
 
 // panelTitles 面板路由 → 页面标题。
 var panelTitles = map[string]string{
-	"/":            "系统概览 · Synth Studio",
-	"/chaos":       "混沌实验 · Synth Studio",
-	"/cluster":     "集群 · Synth Studio",
-	"/learning":    "学习监控 · Synth Studio",
-	"/marketplace": "Agent 市场 · Synth Studio",
-	"/help":        "帮助 · Synth Studio",
-	"/autonomy":    "自治目标 · Synth Studio",
-	"/skills":      "技能库 · Synth Studio",
-	"/a2a-interop": "A2A 协议互操作 · Synth Studio",
-	"/realtime":    "实时控制台 · Synth Studio",
+	"/":             "系统概览 · Synth Studio",
+	"/chaos":        "混沌实验 · Synth Studio",
+	"/cluster":      "集群 · Synth Studio",
+	"/learning":     "学习监控 · Synth Studio",
+	"/marketplace":  "Agent 市场 · Synth Studio",
+	"/help":         "帮助 · Synth Studio",
+	"/autonomy":     "自治目标 · Synth Studio",
+	"/skills":       "技能库 · Synth Studio",
+	"/a2a-interop":  "A2A 协议互操作 · Synth Studio",
+	"/realtime":     "实时控制台 · Synth Studio",
+	"/runtime":      "运行时 · Synth Studio",
+	"/wasm-signing": "WASM 验签 · Synth Studio",
+	"/checkpoints":  "Checkpoint 回放 · Synth Studio",
 }
 
 // index 渲染面板壳；前端 Vanilla JS 按路径切换面板内容。

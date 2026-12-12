@@ -27,6 +27,9 @@ var panelRoutes = []string{
 	"/skills",
 	"/a2a-interop",
 	"/realtime",
+	"/runtime",
+	"/wasm-signing",
+	"/checkpoints",
 }
 
 // staticAssets 面板依赖的静态资源。

@@ -1023,6 +1023,387 @@ async function renderRealtime(root) {
   );
 }
 
+/* ---------- 只读运行时（Turn 时间线 / 工具调用 / Token 成本） ---------- */
+
+const EVENT_LABELS = {
+  'turn.start': '轮次开始',
+  'turn.end': '轮次结束',
+  'llm.call': '模型调用',
+  'llm.response': '模型响应',
+  'tool.call': '工具调用',
+  'tool.result': '工具结果',
+  'agent.start': 'Agent 启动',
+  'agent.stop': 'Agent 停止',
+  'agent.error': 'Agent 错误',
+  'agent.panic': 'Agent 异常',
+};
+
+function eventLabel(kind) {
+  return EVENT_LABELS[kind] || kind || '-';
+}
+
+function eventKindClass(kind) {
+  if (!kind) return '';
+  if (kind.indexOf('tool') === 0) return 'kind-tool';
+  if (kind.indexOf('llm') === 0) return 'kind-llm';
+  if (kind.indexOf('turn') === 0) return 'kind-turn';
+  return '';
+}
+
+function durationText(ms) {
+  const value = Number(ms) || 0;
+  return value > 0 ? value + ' ms' : '—';
+}
+
+// sourceLine 统一标注面板数据来源；未接入时显示空态提示。
+function sourceLine(source, note) {
+  if (!source || source === 'unavailable') {
+    return h('p', { class: 'empty' }, note || '数据源未接入');
+  }
+  return h('p', { class: 'card-sub' }, '数据来源：' + source);
+}
+
+// drawToolDurations 工具耗时条形图（SVG 节点一律经 createElementNS 创建）。
+function drawToolDurations(svg, items) {
+  const width = 640;
+  const height = 60 + Math.max(1, items.length) * 26;
+  const pad = { left: 140, right: 70, top: 18 };
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
+  const max = items.reduce((m, item) => Math.max(m, Number(item.durationMs) || 0), 0);
+  if (!items.length || max <= 0) {
+    svg.append(svgText(width / 2, 40, '暂无耗时数据', { 'text-anchor': 'middle' }));
+    return;
+  }
+  const innerW = width - pad.left - pad.right;
+  items.forEach((item, index) => {
+    const y = pad.top + index * 26;
+    const barW = Math.max(2, ((Number(item.durationMs) || 0) / max) * innerW);
+    svg.append(svgText(pad.left - 8, y + 12, item.tool || '-', { 'text-anchor': 'end', 'font-size': 12 }));
+    svg.append(
+      svgEl('rect', { x: pad.left, y: y + 2, width: barW.toFixed(1), height: 14, rx: 3, fill: '#4f8cff' }),
+    );
+    svg.append(svgText(pad.left + barW + 6, y + 13, (Number(item.durationMs) || 0) + ' ms', { 'font-size': 11 }));
+  });
+}
+
+function timelineList(events) {
+  if (!events.length) return h('p', { class: 'empty' }, '暂无事件');
+  return h(
+    'ol',
+    { class: 'timeline' },
+    events.map((ev) =>
+      h(
+        'li',
+        { class: 'timeline-item ' + eventKindClass(ev.kind) },
+        h('span', { class: 'timeline-dot' }),
+        h(
+          'span',
+          { class: 'timeline-body' },
+          h(
+            'span',
+            { class: 'timeline-head' },
+            badge(eventLabel(ev.kind)),
+            ev.turn ? h('span', { class: 'cap-meta' }, '第 ' + ev.turn + ' 轮') : null,
+            ev.tool ? h('span', { class: 'node-id' }, ev.tool) : null,
+            h('span', { class: 'cap-meta' }, durationText(ev.durationMs)),
+          ),
+          ev.detail ? h('code', { class: 'args' }, ev.detail) : null,
+          h('span', { class: 'cap-meta' }, formatTime(ev.at)),
+        ),
+      ),
+    ),
+  );
+}
+
+async function renderRuntime(root) {
+  const [timeline, tools, tokens] = await Promise.all([
+    api('/api/v1/runtime/turns'),
+    api('/api/v1/runtime/tools'),
+    api('/api/v1/runtime/tokens'),
+  ]);
+
+  const runs = timeline.runs || [];
+  const items = tools.items || [];
+  const models = tokens.models || [];
+  const recent = tokens.recent || [];
+  const totalTurns = runs.reduce((sum, run) => sum + (Number(run.turns) || 0), 0);
+
+  const chartSvg = svgEl('svg', { viewBox: '0 0 640 120', role: 'img', 'aria-label': '工具耗时' });
+  drawToolDurations(chartSvg, items);
+
+  const runCards = runs.length
+    ? runs.map((run) =>
+        h(
+          'section',
+          { class: 'card' },
+          h(
+            'div',
+            { class: 'timeline-head' },
+            h('h3', {}, run.requestId ? 'Run ' + (run.runId || '-') : 'Agent ' + (run.agent || run.runId || '-')),
+            badge('Agent ' + (run.agent || '-'), 'ok'),
+            run.requestId ? badge('请求 ' + run.requestId) : null,
+            h('span', { class: 'cap-meta' }, '轮次 ' + (run.turns || 0) + ' · 更新于 ' + formatTime(run.updatedAt)),
+          ),
+          timelineList(run.events || []),
+        ),
+      )
+    : [h('p', { class: 'empty' }, timeline.source === 'unavailable' ? timeline.note || '数据源未接入' : '暂无 turn 事件')];
+
+  const toolRows = items.map((item) => [
+    h('span', { class: 'node-id' }, item.tool || '-'),
+    String(item.turn || 0),
+    item.args ? h('code', { class: 'args' }, item.args) : h('span', { class: 'cap-meta' }, '事件未记录参数'),
+    durationText(item.durationMs),
+    badge(
+      item.status === 'ok' ? '成功' : item.status === 'running' ? '运行中' : item.status === 'error' ? '失败' : item.status || '-',
+      item.status === 'ok' ? 'ok' : item.status === 'error' ? 'bad' : 'warn',
+    ),
+  ]);
+
+  const modelRows = models.map((model) => [
+    model.model || '-',
+    String(model.calls || 0),
+    String(model.tokens || 0),
+    '$' + Number(model.costUsd || 0).toFixed(4),
+  ]);
+  const recentRows = recent.map((call) => [
+    call.model || '-',
+    call.agent || '-',
+    call.sessionId || '-',
+    String(call.totalTokens || 0),
+    '$' + Number(call.costUsd || 0).toFixed(4),
+    formatTime(call.at),
+  ]);
+
+  root.replaceChildren(
+    h(
+      'div',
+      { class: 'stat-grid' },
+      stat('Run 数', runs.length, timeline.source === 'unavailable' ? '数据源未接入' : '事件总线聚合'),
+      stat('Turn 总数', totalTurns),
+      stat('工具调用', items.length),
+      stat('Token 总量', tokens.totalTokens || 0),
+      stat('累计成本', '$' + Number(tokens.totalCostUsd || 0).toFixed(4)),
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'ReAct Turn 时间线'),
+      sourceLine(timeline.source, timeline.note),
+      h('div', {}, runCards),
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, '工具入参与耗时'),
+      sourceLine(tools.source, tools.note),
+      h('p', { class: 'card-sub' }, '参数取自事件 payload；真实 ReAct 事件当前不携带工具入参，此时显示「事件未记录参数」，不做补写。敏感键值脱敏为 *** 并截断；耗时取 tool.call → 结果/失败事件的时间差。'),
+      chartSvg,
+      items.length
+        ? table(['工具', '轮次', '参数（脱敏）', '耗时', '状态'], toolRows)
+        : h('p', { class: 'empty' }, tools.source === 'unavailable' ? tools.note || '数据源未接入' : '暂无工具调用'),
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'Token / 成本'),
+      sourceLine(tokens.source, tokens.note),
+      h(
+        'div',
+        { class: 'stat-grid' },
+        stat('调用次数', tokens.calls || 0),
+        stat('Prompt Token', tokens.promptTokens || 0),
+        stat('Completion Token', tokens.completionTokens || 0),
+      ),
+      models.length
+        ? table(['模型', '调用', 'Token', '成本 USD'], modelRows)
+        : h('p', { class: 'empty' }, tokens.source === 'unavailable' ? tokens.note || '数据源未接入' : '暂无 token 记录'),
+      recentRows.length ? h('h4', {}, '最近调用') : null,
+      recentRows.length ? table(['模型', 'Agent', 'Session', 'Token', '成本 USD', '时间'], recentRows) : null,
+    ),
+  );
+}
+
+/* ---------- WASM 验签状态 ---------- */
+
+async function renderWasmSigning(root) {
+  const data = await api('/api/v1/wasm/signatures');
+  const items = data.items || [];
+  const registered = items.filter((item) => item.registered).length;
+  const rows = items.map((item) => [
+    h('span', { class: 'node-id' }, item.toolName || item.toolId || '-'),
+    item.stage || '-',
+    h('code', { class: 'args' }, item.algorithm || '—'),
+    badge(item.registered ? '已验签' : '未验签', item.registered ? 'ok' : 'warn'),
+    h('code', { class: 'args' }, item.keyFingerprint || '—'),
+    h('code', { class: 'args' }, item.artifactSha ? item.artifactSha.slice(0, 16) : '—'),
+    formatTime(item.registeredAt),
+  ]);
+
+  root.replaceChildren(
+    h(
+      'div',
+      { class: 'stat-grid' },
+      stat('已验签工具', registered, items.length + ' 条注册记录'),
+      stat('指纹口径', 'SHA-256 前 4 字节'),
+      stat('数据来源', data.source === 'unavailable' ? '未接入' : data.source),
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'WASM 工具签名状态'),
+      sourceLine(data.source, data.note),
+      h('p', { class: 'card-sub' }, '只列出生命周期注册表中 signed_registered（签名验证通过并注册）的候选。算法与公钥指纹由注册表保存的公钥材料解析（PKIX PEM 或 base64 原始公钥）；无法解析时显示「—」，不做推断。'),
+      items.length
+        ? table(['工具', '阶段', '算法', '验签', '公钥指纹', '工件 SHA', '注册时间'], rows)
+        : data.source === 'unavailable'
+          ? null
+          : h('p', { class: 'empty' }, '暂无已验签工具'),
+    ),
+  );
+}
+
+/* ---------- Checkpoint 回放（只读） ---------- */
+
+function checkpointStepItem(step) {
+  return h(
+    'li',
+    { class: 'timeline-item' },
+    h('span', { class: 'timeline-dot' }),
+    h(
+      'span',
+      { class: 'timeline-body' },
+      h(
+        'span',
+        { class: 'timeline-head' },
+        badge(step.role || 'step'),
+        step.tool ? h('span', { class: 'node-id' }, step.tool) : null,
+        step.argsMasked ? h('span', { class: 'cap-meta' }, '参数已脱敏截断') : null,
+      ),
+      step.content ? h('p', {}, step.content) : null,
+      step.args ? h('code', { class: 'args' }, step.args) : null,
+    ),
+  );
+}
+
+function renderCheckpointDetail(detail) {
+  return h(
+    'div',
+    {},
+    h(
+      'div',
+      { class: 'stat-grid' },
+      stat('Agent', detail.agentId || '-'),
+      stat('状态', detail.status || '-'),
+      stat('轮次', detail.turnCount || 0),
+      stat('总耗时', detail.duration || '—'),
+      stat('LLM 延迟', detail.llmLatency || '—'),
+      stat('工具延迟', detail.toolLatency || '—'),
+    ),
+    h('p', { class: 'card-sub' }, '只读快照 · 保存于 ' + formatTime(detail.savedAt)),
+    detail.planCompleted && detail.planCompleted.length
+      ? h('p', { class: 'card-sub' }, '已完成子任务：' + detail.planCompleted.join('、'))
+      : null,
+    (detail.steps || []).length
+      ? h('ol', { class: 'timeline' }, detail.steps.map(checkpointStepItem))
+      : h('p', { class: 'empty' }, '快照无步骤记录'),
+  );
+}
+
+async function renderCheckpoints(root) {
+  const params = new URLSearchParams(window.location.search);
+  let session = params.get('session') || '';
+
+  const input = h('input', { placeholder: 'session / run ID', value: session });
+  const listBox = h('div', {});
+  const detailBox = h('div', { class: 'card-sub' }, '选择列表中的「查看」加载只读快照');
+
+  const loadDetail = async (agentId) => {
+    detailBox.replaceChildren(h('p', { class: 'empty' }, '加载中...'));
+    try {
+      const detail = await api('/api/v1/checkpoints/' + encodeURIComponent(agentId));
+      detailBox.replaceChildren(renderCheckpointDetail(detail));
+    } catch (error) {
+      detailBox.replaceChildren(h('p', { class: 'empty' }, '快照读取失败：' + error.message));
+    }
+  };
+
+  const load = async () => {
+    listBox.replaceChildren(h('p', { class: 'empty' }, '加载中...'));
+    const search = new URLSearchParams();
+    if (session) search.set('session', session);
+    const suffix = search.toString();
+    const data = await api('/api/v1/checkpoints' + (suffix ? '?' + suffix : ''));
+    const source = sourceLine(data.source, data.note);
+    const items = data.items || [];
+    if (data.source === 'unavailable') {
+      listBox.replaceChildren(source);
+      return;
+    }
+    if (!items.length) {
+      listBox.replaceChildren(
+        source,
+        h('p', { class: 'empty' }, session ? '该 session 暂无 checkpoint' : '输入 session 后查询'),
+      );
+      return;
+    }
+    listBox.replaceChildren(
+      source,
+      table(
+        ['Agent', 'Session', '状态', '轮次', '工具', '保存时间', '操作'],
+        items.map((item) => [
+          h('span', { class: 'node-id' }, item.agentId || '-'),
+          item.sessionId || '-',
+          statusBadge(item.status),
+          String(item.turnCount || 0),
+          String(item.totalTools || 0),
+          formatTime(item.savedAt),
+          h('button', { type: 'button', class: 'small', onclick: () => loadDetail(item.agentId) }, '查看'),
+        ]),
+      ),
+    );
+  };
+
+  const submit = async () => {
+    session = input.value.trim();
+    const next = new URLSearchParams();
+    if (session) next.set('session', session);
+    const suffix = next.toString();
+    window.history.replaceState(null, '', suffix ? '?' + suffix : window.location.pathname);
+    await load();
+  };
+
+  const form = h(
+    'form',
+    { class: 'form-row' },
+    field('Session / Run', input),
+    h('div', { class: 'form-actions' }, h('button', { type: 'submit', class: 'primary' }, '查询')),
+  );
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await submit();
+    } catch (error) {
+      showError('查询失败：' + error.message, () => submit());
+    }
+  });
+
+  root.replaceChildren(
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'Checkpoint 列表（只读）'),
+      h('p', { class: 'card-sub' }, '仅列出与查看既有 checkpoint，不提供恢复 / 写入 / 重跑操作。'),
+      form,
+      listBox,
+    ),
+    h('section', { class: 'card' }, h('h3', {}, '只读快照'), detailBox),
+  );
+
+  await load();
+}
+
 /* ---------- 帮助 ---------- */
 
 function renderHelp(root) {
@@ -1076,6 +1457,9 @@ const PANELS = {
   '/skills': { title: '技能库', subtitle: 'Skill Library', render: renderSkills },
   '/a2a-interop': { title: 'A2A 协议互操作', subtitle: 'A2A Interop', render: renderA2A },
   '/realtime': { title: '实时控制台', subtitle: 'Realtime Console', render: renderRealtime, interval: 2000 },
+  '/runtime': { title: '运行时', subtitle: 'ReAct Runtime Panels', render: renderRuntime, interval: 5000 },
+  '/wasm-signing': { title: 'WASM 验签', subtitle: 'WASM Signing Status', render: renderWasmSigning, interval: 10000 },
+  '/checkpoints': { title: 'Checkpoint 回放', subtitle: 'Checkpoint Replay', render: renderCheckpoints },
   '/help': { title: '帮助', subtitle: 'Help', render: renderHelp },
 };
 

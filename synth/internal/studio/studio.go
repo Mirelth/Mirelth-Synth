@@ -266,6 +266,17 @@ type StudioHandler struct {
 	learningReal    bool
 	marketplaceReal bool
 	mux             *http.ServeMux
+	runtime         runtimePanelServices // Phase2 只读运行时面板数据源（nil = 未接入）
+}
+
+// runtimePanelServices Phase2 只读运行时面板的数据源集合；
+// 各字段为 nil 表示该数据源未接入，端点返回空态并标注「数据源未接入」。
+type runtimePanelServices struct {
+	turns       TurnTimelineService
+	tools       ToolTraceService
+	signatures  SignatureService
+	tokens      TokenCostService
+	checkpoints CheckpointService
 }
 
 // Option 配置 StudioHandler。

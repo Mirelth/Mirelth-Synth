@@ -194,6 +194,10 @@ func TestAutoLoopEndToEnd(t *testing.T) {
 	if c, _ := m.Get(candID); c.Stage != StageRegistered {
 		t.Fatalf("状态机应到 signed_registered: %s", c.Stage)
 	}
+	// 注册段必须持久化签名者公钥（Get 返回真实值，供只读验签观测）。
+	if c, _ := m.Get(candID); c.SignerKeyPEM != pubPEM {
+		t.Fatalf("注册后签名公钥未持久化: %q", c.SignerKeyPEM)
+	}
 	if len(registered) != 0 {
 		t.Fatal("占位")
 	}

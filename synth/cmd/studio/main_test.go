@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
 )
 
 // TestBuildStudioHandlerReal 生产路径回归：默认装配必须注入真实服务。
@@ -15,7 +21,7 @@ func TestBuildStudioHandlerReal(t *testing.T) {
 	studioDataDir = t.TempDir()
 	defer func() { studioDataDir = oldDir }()
 
-	h := buildStudioHandler(false)
+	h := buildStudioHandler(false, nil)
 	if h == nil {
 		t.Fatal("buildStudioHandler 返回 nil")
 	}
@@ -39,7 +45,7 @@ func TestBuildStudioHandlerReal(t *testing.T) {
 
 // TestBuildStudioHandlerDemo demo 回退模式仍可用，并保留 demo 标识。
 func TestBuildStudioHandlerDemo(t *testing.T) {
-	h := buildStudioHandler(true)
+	h := buildStudioHandler(true, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/cluster/status", nil))
 	if rec.Code != http.StatusOK {
@@ -57,7 +63,7 @@ func TestStudioMarketplaceEndpointUsesRegistry(t *testing.T) {
 	studioDataDir = t.TempDir()
 	defer func() { studioDataDir = oldDir }()
 
-	h := buildStudioHandler(false)
+	h := buildStudioHandler(false, nil)
 
 	// 初始为空（真实注册表，非 demo 固定数据）
 	rec := httptest.NewRecorder()
@@ -73,7 +79,7 @@ func TestStudioMarketplaceEndpointUsesRegistry(t *testing.T) {
 // TestStudioServesOfflinePanel 单命令启动验收：cmd/studio 的 handler 必须
 // 直接返回内嵌面板页面，且页面不依赖任何远程资源（无 Node、无外网）。
 func TestStudioServesOfflinePanel(t *testing.T) {
-	h := buildStudioHandler(true)
+	h := buildStudioHandler(true, nil)
 	for _, path := range []string{"/", "/chaos", "/learning", "/dashboard/learning"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -90,5 +96,98 @@ func TestStudioServesOfflinePanel(t *testing.T) {
 		if strings.Contains(body, "cdn.jsdelivr.net") {
 			t.Fatalf("GET %s 仍引用 cdn.jsdelivr.net", path)
 		}
+	}
+}
+
+// TestCheckpointPanelReadsRealStore 生产装配：-checkpoint-db 指向的既有 SQLite
+// 数据库经只读端点可见，数据由 persist.CheckpointStore 真实读取。
+func TestCheckpointPanelReadsRealStore(t *testing.T) {
+	oldDir := studioDataDir
+	studioDataDir = t.TempDir()
+	defer func() { studioDataDir = oldDir }()
+
+	dbPath := filepath.Join(t.TempDir(), "checkpoint.db")
+	store, err := persist.NewSQLiteCheckpointStore(dbPath)
+	if err != nil {
+		t.Fatalf("创建 checkpoint 存储失败: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	savedAt := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	if err := store.Save(context.Background(), &persist.AgentState{
+		AgentID: "agent-a", SessionID: "sess-1", Status: "running", TurnCount: 2,
+		Messages: []persist.CheckpointMessage{
+			{Role: "user", Content: "读取 a.txt"},
+			{Role: "assistant", ToolCalls: []persist.CheckpointToolCall{{
+				ID: "call-1", Name: "read_file", Args: `{"path":"a.txt","api_key":"sk-1"}`,
+			}}},
+		},
+		Metrics: persist.CheckpointMetrics{TotalTools: 1, Duration: "1.2s"},
+		SavedAt: savedAt,
+	}); err != nil {
+		t.Fatalf("写入 checkpoint 失败: %v", err)
+	}
+
+	opened, path := openCheckpointStore(dbPath)
+	if opened == nil || path != dbPath {
+		t.Fatalf("openCheckpointStore(%q) = (%v, %q)", dbPath, opened, path)
+	}
+	t.Cleanup(func() { _ = opened.Close() })
+
+	// 只读语义：同一句柄写入必须失败（mode=ro）。
+	if err := opened.Save(context.Background(), &persist.AgentState{
+		AgentID: "write-probe", SessionID: "sess-1", SavedAt: time.Now(),
+	}); err == nil {
+		t.Error("openCheckpointStore 应以只读模式打开（写入必须失败）")
+	}
+
+	h := buildStudioHandler(false, checkpointService(opened))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/checkpoints?session=sess-1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("列表状态码 = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("X-Data-Source"); got != "checkpoint-store" {
+		t.Errorf("X-Data-Source = %q, want checkpoint-store", got)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "agent-a") || !strings.Contains(body, "sess-1") {
+		t.Errorf("列表未包含真实 checkpoint: %s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/checkpoints/agent-a", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("详情状态码 = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "sk-1") {
+		t.Errorf("详情泄露工具敏感参数: %s", body)
+	}
+	if !strings.Contains(body, "read_file") {
+		t.Errorf("详情缺少只读步骤: %s", body)
+	}
+}
+
+// TestOpenCheckpointStoreMissing 数据库不存在时不创建空库，返回 nil。
+func TestOpenCheckpointStoreMissing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.db")
+	store, _ := openCheckpointStore(path)
+	if store != nil {
+		t.Errorf("openCheckpointStore 对不存在的文件返回了非 nil 存储")
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Errorf("openCheckpointStore 不应创建数据库文件 %s", path)
+	}
+}
+
+// TestCheckpointReadOnlyDSN 只读 DSN 采用 SQLite URI 并规范化为 file:/// 形式。
+func TestCheckpointReadOnlyDSN(t *testing.T) {
+	dsn := checkpointReadOnlyDSN(filepath.Join(t.TempDir(), "x.db"))
+	if !strings.HasPrefix(dsn, "file:") || !strings.Contains(dsn, "mode=ro") {
+		t.Errorf("DSN = %q, want file: URI with mode=ro", dsn)
+	}
+	if strings.Contains(dsn, "\\") {
+		t.Errorf("DSN 未规范化路径分隔符: %q", dsn)
 	}
 }

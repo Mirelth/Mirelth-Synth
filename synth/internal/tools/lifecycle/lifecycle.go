@@ -230,6 +230,24 @@ func (m *Manager) Retire(id, policy string) error {
 	return nil
 }
 
+// SetSignerKey 持久化候选的签名者公钥（注册段验签锚点）。
+// 公钥是验签证据而非状态推进：不改变 Stage，单独写审计链，供只读观测
+// （Studio 验签面板）与后续审计读取 Manager.Get 的真实值。
+func (m *Manager) SetSignerKey(id, publicKey string) error {
+	if publicKey == "" {
+		return fmt.Errorf("lifecycle: 候选 %s 签名者公钥为空", id)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.candidates[id]
+	if !ok {
+		return fmt.Errorf("lifecycle: 候选 %s 未登记", id)
+	}
+	c.SignerKeyPEM = publicKey
+	m.appendAuditLocked("signer_key", fmt.Sprintf("候选 %s 签名者公钥锚定（%d 字节）", id, len(publicKey)))
+	return nil
+}
+
 // Get 候选快照。
 func (m *Manager) Get(id string) (Candidate, bool) {
 	m.mu.Lock()

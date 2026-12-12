@@ -23,6 +23,9 @@ powershell -ExecutionPolicy Bypass -File scripts\dev-studio.ps1
 
 ```bash
 cd synth && CGO_ENABLED=0 go run ./cmd/studio -addr :8090
+
+# 只读 checkpoint 回放（默认 .synth/checkpoint.db；文件不存在时不接入）
+cd synth && CGO_ENABLED=0 go run ./cmd/studio -checkpoint-db .synth/checkpoint.db
 ```
 
 > 生产接入真实引擎：通过 `internal/studio` 的 `WithChaos / WithCluster / WithLearning / WithMarketplace / WithAutonomy / WithSkills / WithRealtime` 注入对应服务替换 demo 实现（真实引擎适配器见 `internal/studio/adapters_v3x.go`，如 `NewAutonomyServiceAdapter(rt)` / `NewSkillServiceAdapter(store)` / `NewRealtimeServiceAdapter(hub, bus)`）。
@@ -40,7 +43,52 @@ cd synth && CGO_ENABLED=0 go run ./cmd/studio -addr :8090
 | `/skills` | 技能库（v3.4） | 技能列表 + 命中率 + 手动验证/停用（10s 轮询） |
 | `/a2a-interop` | A2A 互操作（v3.5） | 开放协议状态与兼容性信息 |
 | `/realtime` | 实时控制台（v3.6） | 会话状态 + 事件流 + 打断控制（2s 轮询） |
+| `/runtime` | 运行时（Phase2） | ReAct Turn 时间线、工具入参/耗时、Token/成本（5s 轮询；只读） |
+| `/wasm-signing` | WASM 验签（Phase2） | 已验签工具、算法、公钥指纹、工件 SHA（10s 轮询；只读） |
+| `/checkpoints` | Checkpoint 回放（Phase2） | 按 session 列 checkpoint + 只读快照（无恢复/写入） |
 | `/help` | 帮助文档 | 面板、快捷键、混沌语义、市场、数据来源说明 |
+
+## Phase2 只读运行时面板
+
+三个只读面板与 6 个 GET 端点由同一内嵌 UI 提供（无独立前端进程）；数据只来自
+既有真实来源，未接入时端点返回空态并在页面标注「数据源未接入」，不生成演示数据。
+
+### 端点（全部仅 GET，位于 `/api/v1/` 下）
+
+沿用现有 Bearer 鉴权（`-token`）与 JSON 契约，响应头带 `X-Data-Source`：
+
+| 端点 | 说明 | `X-Data-Source` |
+|------|------|-----------------|
+| `GET /api/v1/runtime/turns?run=` | 按 run 聚合 ReAct Turn 序列（turn/llm/tool/耗时） | `events` |
+| `GET /api/v1/runtime/tools?run=` | 工具名、脱敏参数、耗时、状态（ok/running/error） | `events` |
+| `GET /api/v1/runtime/tokens` | Token/成本汇总、按模型聚合与最近调用 | `cost-tracker` |
+| `GET /api/v1/wasm/signatures` | 已验签工具、阶段、算法、密钥格式、公钥指纹、工件 SHA | `lifecycle` |
+| `GET /api/v1/checkpoints?session=` | 按 session 列出 checkpoint 摘要（空 session 返回空列表） | `checkpoint-store` |
+| `GET /api/v1/checkpoints/{id}` | checkpoint 只读快照（消息与工具调用步骤） | `checkpoint-store` |
+
+写方法（POST/PUT/DELETE/PATCH）一律返回 `405 Method Not Allowed`；checkpoint
+只提供列表与查看，不提供写入/恢复/重跑。
+
+### 数据源与空态
+
+- `events.Bus` → `EventRecorder`（有界 512 事件）：Turn 时间线与工具调用；
+  turn 事件缺 `request_id` 时按 `agent.start` / `turn.start(0)` 边界归属，
+  顺序多轮各自切分，并发（时间窗重叠）时保留兜底分组。
+- `lifecycle.Manager` → 已 `signed_registered` 候选；算法/密钥格式/公钥指纹
+  由注册表保存的公钥材料解析（`AutoLoop` 注册段经 `Manager.SetSignerKey` 回写）。
+- `agent/cost.CostTracker` → Token/成本。
+- `persist.CheckpointStore` → checkpoint 列表与快照。
+- 未注入的数据源：200 + `source:"unavailable"` + `note:"数据源未接入"` + 空数组；
+  详情端点 503。嵌入方可通过 `WithTurnTimeline / WithToolTrace / WithWasmSignatures /
+  WithTokenCost / WithCheckpoints` 注入（适配器见 `internal/studio/adapters_runtime.go`）。
+- 工具参数与 checkpoint 步骤递归脱敏（敏感键、Bearer/Basic/Digest 等认证头）并截断。
+
+### `-checkpoint-db`
+
+`synth/cmd/studio` 新增 `-checkpoint-db`（默认 `.synth/checkpoint.db`，与
+`synth loop` 共用约定）：仅当文件已存在时以 SQLite URI `mode=ro` 只读打开，
+不创建新库、不允许写入；文件不存在或打开失败时不注入数据源，面板显示
+「数据源未接入」。可指向任意既有 checkpoint 数据库做只读回放。
 
 ## 设计原则
 

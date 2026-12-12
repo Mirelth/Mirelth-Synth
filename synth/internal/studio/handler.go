@@ -26,6 +26,7 @@ func (h *StudioHandler) registerRoutes() {
 	for _, path := range []string{
 		"/chaos", "/cluster", "/learning", "/marketplace", "/help",
 		"/autonomy", "/skills", "/a2a-interop", "/realtime",
+		"/runtime", "/wasm-signing", "/checkpoints",
 	} {
 		h.mux.HandleFunc("GET "+path, h.index)
 	}
@@ -63,6 +64,8 @@ func (h *StudioHandler) registerRoutes() {
 	h.mux.HandleFunc("GET /api/v1/realtime/sessions", h.realtimeSessions)
 	h.mux.HandleFunc("GET /api/v1/realtime/events", h.realtimeEvents)
 	h.mux.HandleFunc("POST /api/v1/realtime/sessions/{id}/barge-in", h.realtimeBargeIn)
+	// Phase2 只读运行时面板（Turn 时间线 / Tool 调用 / 验签 / Token·成本 / Checkpoint 回放）
+	h.registerRuntimeRoutes()
 }
 
 // ===== Chaos Lab =====
