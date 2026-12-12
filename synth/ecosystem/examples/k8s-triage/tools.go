@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -192,7 +193,29 @@ func (t *scanEventTool) Execute(ctx context.Context, _ json.RawMessage) (*synth.
 	return synth.NewToolResult(string(payload)), nil
 }
 
-// ===== 工具 4：通用只读 kubectl 查询 kubectl_readonly =====
+// readOnlyKubectlOutput 是 kubectl_readonly 的统一 JSON 信封。
+// 统一 JSON 输出让报告生成循环可以严格校验载荷，不必猜测纯文本是否为错误；
+// 成功与失败都带 source=adhoc，失败时带 error 字段。
+type readOnlyKubectlOutput struct {
+	Source    string `json:"source"`
+	Verb      string `json:"verb"`
+	Resource  string `json:"resource,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+	Output    string `json:"output,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// readOnlyErrorResult 返回带 source 的失败信封，便于报告层归集采集错误。
+func readOnlyErrorResult(verb string, err error) *synth.ToolResult {
+	payload, _ := json.Marshal(readOnlyKubectlOutput{
+		Source: "adhoc",
+		Verb:   verb,
+		Error:  err.Error(),
+	})
+	return synth.NewToolErrorResult(string(payload))
+}
 
 type readOnlyKubectlTool struct {
 	runner *kubectlRunner
@@ -228,14 +251,14 @@ func (t *readOnlyKubectlTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &req); err != nil {
-			return synth.NewToolErrorResult("参数 JSON 无效: " + err.Error()), nil
+			return readOnlyErrorResult("", fmt.Errorf("参数 JSON 无效: %w", err)), nil
 		}
 	}
 	if strings.TrimSpace(req.Verb) == "" {
-		return synth.NewToolErrorResult("verb 不能为空"), nil
+		return readOnlyErrorResult(req.Verb, errors.New("verb 不能为空")), nil
 	}
 	if strings.TrimSpace(req.Name) != "" && strings.TrimSpace(req.Resource) == "" {
-		return synth.NewToolErrorResult("指定 name 时必须同时指定 resource"), nil
+		return readOnlyErrorResult(req.Verb, errors.New("指定 name 时必须同时指定 resource")), nil
 	}
 
 	var cmd []string
@@ -254,7 +277,22 @@ func (t *readOnlyKubectlTool) Execute(ctx context.Context, args json.RawMessage)
 
 	raw, err := t.runner.runReadOnly(ctx, req.Verb, cmd...)
 	if err != nil {
-		return synth.NewToolErrorResult(err.Error()), nil
+		return readOnlyErrorResult(req.Verb, err), nil
 	}
-	return synth.NewToolResult(truncateText(raw, agentToolOutputLimit)), nil
+
+	output := string(raw)
+	truncated := len(output) > agentToolOutputLimit
+	if truncated {
+		output = output[:agentToolOutputLimit] + "…（输出已截断）"
+	}
+	payload, _ := json.Marshal(readOnlyKubectlOutput{
+		Source:    "adhoc",
+		Verb:      req.Verb,
+		Resource:  req.Resource,
+		Name:      req.Name,
+		Namespace: req.Namespace,
+		Output:    output,
+		Truncated: truncated,
+	})
+	return synth.NewToolResult(string(payload)), nil
 }

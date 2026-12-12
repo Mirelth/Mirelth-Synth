@@ -24,7 +24,17 @@ const fixturePods = `{"items":[{"metadata":{"name":"api-1","namespace":"prod"},"
 
 const fixtureEvents = `{"items":[{"metadata":{"name":"e1","namespace":"prod"},"type":"Warning","reason":"BackOff","message":"Back-off restarting failed container worker","count":12,"involvedObject":{"kind":"Pod","name":"worker-1","namespace":"prod"}},{"metadata":{"name":"e2","namespace":"prod"},"type":"Warning","reason":"FailedScheduling","message":"0/2 nodes are available","count":1,"involvedObject":{"kind":"Pod","name":"pending-1","namespace":"prod"}},{"metadata":{"name":"e3","namespace":"prod"},"type":"Normal","reason":"Pulled","message":"Successfully pulled image","count":1,"involvedObject":{"kind":"Pod","name":"api-1","namespace":"prod"}}]}`
 
+// fixtureDescribeText 是 kubectl describe 的纯文本输出（非 JSON），
+// 用于验证成功的 kubectl_readonly 不会被报告循环误判为解析失败。
+const fixtureDescribeText = "NAME     STATUS   ROLES           AGE   VERSION\nnode-a   Ready    control-plane   10d   v1.30.0\nnode-b   NotReady <none>          10d   v1.30.0"
+
 const shellKubectlTemplate = `#!/bin/sh
+if [ "$1" = "describe" ]; then
+  cat <<'TEXT'
+__DESCRIBE__
+TEXT
+  exit 0
+fi
 if [ "$1" = "get" ] && [ "$2" = "nodes" ]; then
   cat <<'JSON'
 __NODES__
@@ -49,12 +59,18 @@ exit 1
 
 const batchKubectlTemplate = `@echo off
 if "%1"=="get" goto dispatch
+if "%1"=="describe" goto describe
 goto fail
 :dispatch
 if "%2"=="nodes" goto nodes
 if "%2"=="pods" goto pods
 if "%2"=="events" goto events
 goto fail
+:describe
+echo NAME     STATUS   ROLES           AGE   VERSION
+echo node-a   Ready    control-plane   10d   v1.30.0
+echo node-b   NotReady ^<none^>          10d   v1.30.0
+exit /b 0
 :nodes
 echo __NODES__
 exit /b 0
@@ -85,6 +101,7 @@ func installFakeKubectl(t *testing.T) string {
 	script = strings.ReplaceAll(script, "__NODES__", fixtureNodes)
 	script = strings.ReplaceAll(script, "__PODS__", fixturePods)
 	script = strings.ReplaceAll(script, "__EVENTS__", fixtureEvents)
+	script = strings.ReplaceAll(script, "__DESCRIBE__", fixtureDescribeText)
 
 	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
@@ -350,6 +367,115 @@ func TestScanToolsReadViaPathInjectedFakeKubectl(t *testing.T) {
 	}
 }
 
+// TestKubectlReadonlySuccessTextDoesNotFailGate 回归 P2-1：
+// 成功的 kubectl_readonly（describe 纯文本）不得被报告循环当成“输出无法解析”。
+func TestKubectlReadonlySuccessTextDoesNotFailGate(t *testing.T) {
+	installFakeKubectl(t)
+
+	// 先确认 describe 输出经工具统一包装为 JSON 信封，且 output 内仍是纯文本。
+	res, err := newReadOnlyKubectlTool(newKubectlRunner("kubectl", 10*time.Second)).
+		Execute(context.Background(), json.RawMessage(`{"verb":"describe","resource":"nodes"}`))
+	if err != nil || res.IsError {
+		t.Fatalf("describe 调用失败: err=%v res=%s", err, res.Content)
+	}
+	var envelope readOnlyKubectlOutput
+	if err := json.Unmarshal([]byte(res.Content), &envelope); err != nil {
+		t.Fatalf("kubectl_readonly 应返回 JSON 信封: %v\n%s", err, res.Content)
+	}
+	if envelope.Source != "adhoc" {
+		t.Fatalf("信封 source = %q, want adhoc", envelope.Source)
+	}
+	if !strings.Contains(envelope.Output, "node-a") || json.Valid([]byte(envelope.Output)) {
+		t.Fatalf("信封 output 应为 kubectl 原始纯文本: %q", envelope.Output)
+	}
+
+	mock := NewMockLLM("节点 describe 完成").
+		WithToolCalls(synth.FunctionCall{
+			ID:        "r1",
+			Name:      "kubectl_readonly",
+			Arguments: `{"verb":"describe","resource":"nodes"}`,
+		})
+
+	var out bytes.Buffer
+	report, err := runTriage(context.Background(), triageOptions{
+		Kubectl:      "kubectl",
+		Timeout:      10 * time.Second,
+		FailOn:       severityHigh,
+		Output:       &out,
+		Provider:     mock,
+		ProviderMode: "mock-llm",
+	})
+	if err != nil {
+		t.Fatalf("成功只读巡检不应失败: %v", err)
+	}
+	if report.ToolCalls != 1 {
+		t.Fatalf("期望 1 次工具调用，实际 %d", report.ToolCalls)
+	}
+	if len(report.Errors) != 0 {
+		t.Fatalf("成功的 kubectl_readonly 不应产生采集错误，实际 %+v", report.Errors)
+	}
+	if report.Gate.Blocked {
+		t.Fatalf("无故障特征不应阻断: %+v", report.Findings)
+	}
+	if code := triageExitCode(report); code != exitOK {
+		t.Fatalf("成功巡检期望退出码 %d，实际 %d", exitOK, code)
+	}
+}
+
+// TestKubectlReadonlyFailureStaysFailClosed 确认“区分失败与成功文本”不会放过真正的采集失败。
+func TestKubectlReadonlyFailureStaysFailClosed(t *testing.T) {
+	installFakeKubectl(t)
+
+	mock := NewMockLLM("参数被拒绝").WithToolCalls(synth.FunctionCall{
+		ID:        "r1",
+		Name:      "kubectl_readonly",
+		Arguments: `{"verb":"get","name":"pod-a"}`,
+	})
+
+	report, err := runTriage(context.Background(), triageOptions{
+		Kubectl:      "kubectl",
+		Timeout:      10 * time.Second,
+		FailOn:       severityHigh,
+		Output:       io.Discard,
+		Provider:     mock,
+		ProviderMode: "mock-llm",
+	})
+	if err != nil {
+		t.Fatalf("巡检执行失败: %v", err)
+	}
+	if len(report.Errors) == 0 {
+		t.Fatal("失败的工具结果必须记录采集错误（fail-closed）")
+	}
+	if code := triageExitCode(report); code != exitError {
+		t.Fatalf("失败工具结果期望退出码 %d，实际 %d", exitError, code)
+	}
+}
+
+// TestSummarizeToolOutputsDistinguishesSuccessTextFromFailure 直接锁定归集语义：
+// 成功纯文本忽略、JSON error 字段与失败文本计入采集错误。
+func TestSummarizeToolOutputsDistinguishesSuccessTextFromFailure(t *testing.T) {
+	outputs := []toolOutput{
+		{content: "NAME     STATUS\nnode-a   Ready", isError: false},            // 成功纯文本
+		{content: `{"source":"nodes","nodes":1,"ready":1}`, isError: false},     // 成功 JSON 载荷
+		{content: `{"source":"adhoc","error":"forbidden verb"}`, isError: true}, // JSON 失败信封
+		{content: "boom: tool crashed", isError: true},                          // 非 JSON 失败文本
+	}
+
+	contents, errs := summarizeToolOutputs(outputs)
+	if len(contents) != len(outputs) {
+		t.Fatalf("剖析载荷不应丢内容：got %d want %d", len(contents), len(outputs))
+	}
+	if len(errs) != 2 {
+		t.Fatalf("期望 2 条采集错误，实际 %d: %+v", len(errs), errs)
+	}
+	if !strings.Contains(errs[0], "forbidden verb") || !strings.HasPrefix(errs[0], "adhoc:") {
+		t.Errorf("JSON 失败信封未被正确归集: %q", errs[0])
+	}
+	if !strings.Contains(errs[1], "boom") {
+		t.Errorf("非 JSON 失败文本未被正确归集: %q", errs[1])
+	}
+}
+
 func TestRunTriageEndToEndWithMockLLM(t *testing.T) {
 	installFakeKubectl(t)
 
@@ -443,6 +569,10 @@ func TestRunTriageFailClosedWhenKubectlMissing(t *testing.T) {
 	}
 	if len(report.Errors) == 0 {
 		t.Fatal("kubectl 不可用时必须记录采集错误（fail-closed），实际 Errors 为空")
+	}
+	// 三个 scan_* 各失败一次，且错误不得因 source 归集而重复
+	if len(report.Errors) != 3 {
+		t.Fatalf("期望恰好 3 条采集错误（无重复），实际 %d: %+v", len(report.Errors), report.Errors)
 	}
 	if code := triageExitCode(report); code != exitError {
 		t.Fatalf("采集失败期望退出码 %d，实际 %d", exitError, code)

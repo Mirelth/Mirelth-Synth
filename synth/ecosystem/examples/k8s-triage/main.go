@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -73,6 +74,67 @@ type triageReport struct {
 	Errors        []string       `json:"errors,omitempty"`
 	Gate          gateDecision   `json:"gate"`
 	Report        string         `json:"report,omitempty"`
+}
+
+// toolOutput 记录一次工具结果及其失败标记（失败标记由框架事件 Data 提供）。
+type toolOutput struct {
+	content string
+	isError bool
+}
+
+// toolResultIsError 读取事件 Data 中的工具失败标记。
+// 事件 Data 是框架内部的 core.ToolResult（与 pkg.ToolResult 不是同一 Go 类型），
+// 示例不允许 import internal/*，因此按框架稳定导出的 IsError 字段读取。
+func toolResultIsError(data any) bool {
+	if data == nil {
+		return false
+	}
+	v := reflect.ValueOf(data)
+	for v.Kind() == reflect.Ptr {
+		if v.IsNil() {
+			return false
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return false
+	}
+	field := v.FieldByName("IsError")
+	return field.IsValid() && field.Kind() == reflect.Bool && field.Bool()
+}
+
+// summarizeToolOutputs 归集本轮工具产物并区分成败：
+//   - 所有 JSON 载荷都交给 snapshot 解析（scan_* 与 kubectl_readonly 统一带 source）；
+//   - JSON 中的 error 字段计入采集错误；
+//   - 失败且非 JSON 的文本同样计入采集错误；
+//   - 成功的纯文本输出（非 JSON）属于正常查询结果，直接忽略，不算采集错误。
+func summarizeToolOutputs(outputs []toolOutput) ([]string, []string) {
+	contents := make([]string, 0, len(outputs))
+	var errs []string
+	for _, o := range outputs {
+		contents = append(contents, o.content)
+
+		var probe struct {
+			Source string `json:"source"`
+			Error  string `json:"error"`
+		}
+		if json.Unmarshal([]byte(o.content), &probe) != nil {
+			if o.isError {
+				errs = append(errs, "工具执行失败: "+truncateText([]byte(o.content), 200))
+			}
+			continue
+		}
+		if probe.Error != "" {
+			label := probe.Source
+			if label == "" {
+				label = "tool"
+			}
+			errs = append(errs, label+": "+probe.Error)
+		} else if o.isError {
+			errs = append(errs, "工具执行失败: "+truncateText([]byte(o.content), 200))
+		}
+	}
+	return contents, errs
 }
 
 // buildTriageAgent 组装只读巡检 Agent：4 个真实 kubectl 工具 + 指定 Provider。
@@ -135,7 +197,7 @@ func runTriage(ctx context.Context, opts triageOptions) (*triageReport, error) {
 		Gate:         gateDecision{FailOn: failOn},
 	}
 
-	var contents []string
+	var outputs []toolOutput
 	var reportBuf strings.Builder
 	prompt := "请对当前集群执行一次只读故障巡检，并输出结构化诊断报告。"
 
@@ -147,7 +209,7 @@ func runTriage(ctx context.Context, opts triageOptions) (*triageReport, error) {
 		case synth.StreamEventToolCall:
 			report.ToolCalls++
 		case synth.StreamEventToolResult:
-			contents = append(contents, ev.Content)
+			outputs = append(outputs, toolOutput{content: ev.Content, isError: toolResultIsError(ev.Data)})
 		case synth.StreamEventError:
 			report.Errors = append(report.Errors, strings.TrimSpace(ev.Content))
 		case synth.StreamEventToken:
@@ -159,16 +221,10 @@ func runTriage(ctx context.Context, opts triageOptions) (*triageReport, error) {
 		}
 	}
 
-	snap := snapshotFromOutputs(contents)
-	for _, content := range contents {
-		var probe struct {
-			Source string `json:"source"`
-		}
-		if json.Unmarshal([]byte(content), &probe) != nil {
-			report.Errors = append(report.Errors, "工具输出无法解析: "+truncateText([]byte(content), 200))
-		}
-	}
+	contents, outputErrs := summarizeToolOutputs(outputs)
+	report.Errors = append(report.Errors, outputErrs...)
 
+	snap := snapshotFromOutputs(contents)
 	report.Nodes = snap.Nodes.Nodes
 	report.ReadyNodes = snap.Nodes.Ready
 	report.Pods = snap.Pods.Pods
@@ -176,7 +232,6 @@ func runTriage(ctx context.Context, opts triageOptions) (*triageReport, error) {
 	report.WarningEvents = snap.Events.Warnings
 	report.Findings = snap.findings()
 	report.Counts = countSeverities(report.Findings)
-	report.Errors = append(report.Errors, snap.errors()...)
 	report.Gate.Blocked = shouldBlock(report.Findings, failOn)
 
 	if strings.TrimSpace(reportBuf.String()) == "" {

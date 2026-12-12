@@ -39,6 +39,10 @@ CGO_ENABLED=0 go build -o k8s-triage ./synth/ecosystem/examples/k8s-triage
 
 报告包含节点 / Pod / Warning 事件统计、按级别排序的诊断明细与证据，以及采集失败信息。
 
+`kubectl_readonly` 的成功结果统一包装为 `{"source":"adhoc","output":...}` JSON 信封（失败带 `error` 字段）。
+因此成功的原始 kubectl 文本（含纯文本 describe 输出）不会被报告循环误判为「输出无法解析」，
+也不会抬高退出码；只有失败载荷才计入采集错误。
+
 ## 只读安全边界
 
 1. **子命令白名单**：`get`、`describe`、`logs`、`top`、`events`、`version`、`cluster-info`、`api-resources`、`explain`。
