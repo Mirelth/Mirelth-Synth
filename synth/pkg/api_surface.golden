@@ -253,12 +253,15 @@ func NewEventBusAdapter(bus *events.Bus) agent.EventPublisher
 func NewKnowledgeSearcherAdapter(store *memory.RAGStore) builtin.KnowledgeSearcher
 func NewRAGProviderAdapter(store *memory.RAGStore) agent.RAGProvider
 func NewRAGStore(memStore memory.Memory, embedder memory.EmbeddingProvider) *memory.RAGStore
+func NewRunContext[Deps any](ctx context.Context, deps Deps) *RunContext[Deps]
 func NewSummarizerLLMAdapter(provider llm.Provider) memory.SummarizerLLM
 func NewSwarm(specialists []Specialist, generalist Agent) *Swarm
+func NewTypedTool[In, Out any](name, desc string, fn func(context.Context, In) (Out, error)) Tool
 func ProviderFromEnv() (Provider, error)
 func RecoveryInterceptor() grpc.UnaryServerInterceptor
 func ResumeAgentID() string
 func ResumePrompt() string
+func RunTyped[T any](ctx context.Context, agent Agent, input Message) (T, error)
 func ShouldResume() bool
 func StreamLoggingInterceptor(cfg A2AInterceptorConfig) grpc.StreamServerInterceptor
 func StreamMetricsInterceptor(m *A2AInterceptorMetrics) grpc.StreamServerInterceptor
@@ -661,6 +664,7 @@ type ResponseFormatType = llm.ResponseFormatType
 type RetrievalAugmentedGenerator = memory.RetrievalAugmentedGenerator
 type RetryPolicy = pool.RetryPolicy
 type Role = agent.Role
+type RunContext[Deps any] = typeddx.RunContext[Deps]
 type SQLiteCheckpointStore = persist.SQLiteCheckpointStore
 type SQLiteStore = memory.SQLiteStore
 type SQLiteTool = tools.SQLiteTool

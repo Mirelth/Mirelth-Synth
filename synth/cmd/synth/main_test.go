@@ -384,8 +384,11 @@ func TestRunInit_QuickstartTemplate(t *testing.T) {
 	if contains(string(content), "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/") {
 		t.Error("quickstart 模板不应直接引用 internal/ 包，应使用 pkg/")
 	}
-	if !contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`) {
-		t.Error("quickstart 模板应通过 pkg/ 公共 API 引用框架")
+	if !contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"`) {
+		t.Error("quickstart 模板应通过轻量 pkg/core 公共 API 引用框架")
+	}
+	if contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`) {
+		t.Error("quickstart 模板不应导入全量 pkg，应默认使用轻量 pkg/core")
 	}
 }
 

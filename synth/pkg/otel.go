@@ -11,13 +11,9 @@
 package synth
 
 import (
-	"os"
-	"strings"
-	"time"
-
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/metrics"
 	obsotel "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability/export/otel"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/internal/telemetryenv"
 )
 
 // Tracer 追踪接口
@@ -56,15 +52,7 @@ var NewTelemetryProvider = obsotel.NewTelemetryProvider
 //
 // Stability: Experimental
 func WithTelemetry(tp *obsotel.TelemetryProvider) agent.Option {
-	opts := []agent.Option{agent.WithTracer(tp.Tracer())}
-	if tp.MetricsEnabled() {
-		opts = append(opts, agent.WithMetrics(tp.Metrics()))
-	}
-	return func(c *agent.AgentConfig) {
-		for _, o := range opts {
-			o(c)
-		}
-	}
+	return telemetryenv.With(tp)
 }
 
 // TelemetryFromEnv 从环境变量构造 TelemetryProvider（v7.4 端到端接线）。
@@ -84,69 +72,10 @@ func WithTelemetry(tp *obsotel.TelemetryProvider) agent.Option {
 //
 // Stability: Experimental
 func TelemetryFromEnv() (*TelemetryProvider, bool, error) {
-	endpoint := strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
-	enabled := isEnvTruthy(os.Getenv("SYNTH_OTEL_ENABLED")) || endpoint != ""
-	if !enabled {
-		return nil, false, nil
-	}
-
-	serviceName := strings.TrimSpace(os.Getenv("OTEL_SERVICE_NAME"))
-	if serviceName == "" {
-		serviceName = "synth"
-	}
-
-	cfg := TelemetryConfig{
-		ServiceName:    serviceName,
-		ServiceVersion: Version,
-		OTLPEndpoint:   endpoint,
-		OTLPHeaders:    parseOTLPHeaders(os.Getenv("OTEL_EXPORTER_OTLP_HEADERS")),
-		ExportInterval: 30 * time.Second,
-		EnableTraces:   true,
-		EnableMetrics:  true,
-	}
-	if raw := strings.TrimSpace(os.Getenv("SYNTH_OTEL_EXPORT_INTERVAL")); raw != "" {
-		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
-			cfg.ExportInterval = d
-		}
-	}
-
-	tp, err := NewTelemetryProvider(cfg, metrics.NewMetrics())
-	if err != nil {
-		return nil, false, err
-	}
-	return tp, true, nil
+	return telemetryenv.FromEnv(Version)
 }
 
-// isEnvTruthy 判定环境变量是否表示"开启"。
-func isEnvTruthy(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
-	}
-}
-
-// parseOTLPHeaders 解析 "key=value,key2=value2" 形式的 OTLP 请求头。
+// parseOTLPHeaders 保留为包内测试入口，实现委托给 telemetryenv。
 func parseOTLPHeaders(raw string) map[string]string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil
-	}
-	out := make(map[string]string)
-	for _, pair := range strings.Split(raw, ",") {
-		kv := strings.SplitN(strings.TrimSpace(pair), "=", 2)
-		if len(kv) != 2 {
-			continue
-		}
-		k := strings.TrimSpace(kv[0])
-		if k == "" {
-			continue
-		}
-		out[k] = strings.TrimSpace(kv[1])
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
+	return telemetryenv.ParseOTLPHeaders(raw)
 }
