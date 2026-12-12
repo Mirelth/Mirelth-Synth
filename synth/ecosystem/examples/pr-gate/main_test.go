@@ -73,26 +73,38 @@ func main() {
 const (
 	shellGoPass = "#!/bin/sh\nexit 0\n"
 	shellGoFail = "#!/bin/sh\necho \"synthetic go failure: checks reported issues\" >&2\nexit 1\n"
+	shellGoSlow = "#!/bin/sh\ncd /tmp 2>/dev/null || true\nsleep 5\nexit 0\n"
 	batchGoPass = "@echo off\r\nexit /b 0\r\n"
 	batchGoFail = "@echo off\r\necho synthetic go failure: checks reported issues 1>&2\r\nexit /b 1\r\n"
+	// 先切到 %TEMP%，避免被 kill 后残留的 ping 子进程占用目标仓库目录，干扰测试清理。
+	batchGoSlow = "@echo off\r\ncd /d \"%TEMP%\"\r\nping -n 6 127.0.0.1 > nul\r\nexit /b 0\r\n"
 )
 
 // installFakeGo 写入假 go 并通过 PATH 注入，让门禁测试完全不依赖真实编译链耗时。
 func installFakeGo(t *testing.T, pass bool) string {
 	t.Helper()
-	dir := t.TempDir()
-
-	name := "go"
-	script := shellGoPass
+	shell, batch := shellGoPass, batchGoPass
 	if !pass {
-		script = shellGoFail
+		shell, batch = shellGoFail, batchGoFail
 	}
+	return writeFakeGo(t, shell, batch)
+}
+
+// installFakeGoSlow 安装一个阻塞时间远大于测试超时阈值的假 go，用于验证超时归类。
+func installFakeGoSlow(t *testing.T) string {
+	t.Helper()
+	return writeFakeGo(t, shellGoSlow, batchGoSlow)
+}
+
+func writeFakeGo(t *testing.T, shellScript, batchScript string) string {
+	t.Helper()
+
+	dir := t.TempDir()
+	name := "go"
+	script := shellScript
 	if runtime.GOOS == "windows" {
 		name = "go.bat"
-		script = batchGoPass
-		if !pass {
-			script = batchGoFail
-		}
+		script = batchScript
 	}
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
 		t.Fatalf("写入假 go 失败: %v", err)
@@ -526,6 +538,42 @@ func TestGateFailsClosedWhenGoMissing(t *testing.T) {
 	}
 	if code := gateExitCode(report); code != exitError {
 		t.Fatalf("期望退出码 %d，实际 %d", exitError, code)
+	}
+	if report.Blocked {
+		t.Fatal("工具链缺失不应被归类为违规阻断")
+	}
+}
+
+// TestGateTimeoutIsExecutionErrorNotViolation 回归 P2-2：
+// 阻塞的工具链在 --timeout 触发后必须走退出码 1，而不是被当成高危违规（2）。
+func TestGateTimeoutIsExecutionErrorNotViolation(t *testing.T) {
+	installFakeGoSlow(t)
+	dir := writeCleanProject(t)
+
+	report, err := runGate(context.Background(), gateOptions{
+		Dir:     dir,
+		Checks:  "vet",
+		GoBin:   "go",
+		Timeout: time.Second,
+		Output:  io.Discard,
+	})
+	if err != nil {
+		t.Fatalf("runGate 不应返回 Go error（应以 report.Errors 表达执行错误）: %v", err)
+	}
+	if len(report.Errors) == 0 {
+		t.Fatal("超时必须记录执行错误")
+	}
+	if report.Verdict != "error" {
+		t.Fatalf("Verdict = %q, want error", report.Verdict)
+	}
+	if report.Blocked {
+		t.Fatal("超时不得被归类为高危违规阻断")
+	}
+	if len(report.Findings) != 0 {
+		t.Fatalf("超时不应产生违规 findings: %+v", report.Findings)
+	}
+	if code := gateExitCode(report); code != exitError {
+		t.Fatalf("超时期望退出码 %d，实际 %d", exitError, code)
 	}
 }
 

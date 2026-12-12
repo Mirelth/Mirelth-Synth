@@ -50,13 +50,16 @@ func (r *goRunner) run(ctx context.Context, args ...string) (string, error) {
 
 	cmd := exec.CommandContext(ctx, r.bin, args...)
 	cmd.Dir = r.dir
+	// ctx 取消后子进程可能仍持有输出管道（shell/batch 的子进程），
+	// WaitDelay 保证 Wait 在限定时间内返回，超时判定不会被管道拖住。
+	cmd.WaitDelay = 2 * time.Second
 	out := &cappedBuffer{limit: maxCommandOutputBytes}
 	cmd.Stdout = out
 	cmd.Stderr = out
 
 	if err := cmd.Run(); err != nil {
-		if ctxErr := ctx.Err(); ctxErr == context.DeadlineExceeded {
-			return out.String(), fmt.Errorf("go %s 执行超时（%s）", strings.Join(args, " "), r.timeout)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return out.String(), fmt.Errorf("go %s 被中断（%s）: %w", strings.Join(args, " "), ctxErr, ctxErr)
 		}
 		return out.String(), fmt.Errorf("go %s 未通过: %w", strings.Join(args, " "), err)
 	}

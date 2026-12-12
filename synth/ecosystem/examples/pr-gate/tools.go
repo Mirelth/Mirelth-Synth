@@ -33,15 +33,21 @@ func checkErrorResult(name string, err error) *synth.ToolResult {
 	return marshalCheck(checkResult{Name: name, Passed: false, Summary: "检查执行失败", Error: err.Error()})
 }
 
-// runGoCheck 执行 go vet / go test，并把失败转换为高危 finding。
+// runGoCheck 执行 go vet / go test。
+// 进程已运行但非零退出 = 检查未通过（高危违规）；
+// 工具链缺失 / 启动失败 / 超时 / 取消 = 执行错误，交由 checkErrorResult 走退出码 1。
 func runGoCheck(ctx context.Context, env *gateEnv, name, ruleID string, args ...string) (checkResult, error) {
 	res := checkResult{Name: name}
 	out, err := env.runner.run(ctx, args...)
 	switch {
-	case err != nil && errors.Is(err, exec.ErrNotFound):
-		// 工具链缺失属于执行错误（退出码 1），不是代码违规
+	case err == nil:
+		res.Passed = true
+		res.Summary = fmt.Sprintf("go %s 通过", name)
+		res.Output = truncatedOutput(out, rawOutputLimit)
+		return res, nil
+	case isExecutionFailure(err):
 		return res, err
-	case err != nil:
+	default:
 		res.Passed = false
 		res.Summary = fmt.Sprintf("go %s 未通过", name)
 		res.Output = truncatedOutput(out, rawOutputLimit)
@@ -52,12 +58,18 @@ func runGoCheck(ctx context.Context, env *gateEnv, name, ruleID string, args ...
 			Evidence: truncatedOutput(out, 400),
 		}}
 		return res, nil
-	default:
-		res.Passed = true
-		res.Summary = fmt.Sprintf("go %s 通过", name)
-		res.Output = truncatedOutput(out, rawOutputLimit)
-		return res, nil
 	}
+}
+
+// isExecutionFailure 区分“检查未能执行”与“检查未通过”。
+// 只有进程确实启动并返回非零退出码才属于违规；其余（找不到工具链、
+// 无法启动、超时、被取消）都是执行错误，必须走退出码 1 而非阻断。
+func isExecutionFailure(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	var exitErr *exec.ExitError
+	return !errors.As(err, &exitErr)
 }
 
 // ===== 工具 1：run_go_vet =====
