@@ -61,6 +61,7 @@ func (s *SQLiteCheckpointStore) initSchema() error {
 		metrics TEXT NOT NULL,
 		plan TEXT NOT NULL DEFAULT '',
 		world_state TEXT NOT NULL DEFAULT '',
+		graph_state TEXT NOT NULL DEFAULT '',
 		saved_at TEXT NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_checkpoints_session ON checkpoints(session_id);
@@ -73,6 +74,9 @@ func (s *SQLiteCheckpointStore) initSchema() error {
 	// 新增；旧库该列为空串，WorldState 保持 nil——恢复语义向后兼容。
 	_, _ = s.db.Exec("ALTER TABLE checkpoints ADD COLUMN plan TEXT NOT NULL DEFAULT ''")
 	_, _ = s.db.Exec("ALTER TABLE checkpoints ADD COLUMN world_state TEXT NOT NULL DEFAULT ''")
+	// v8.x 新增 graph_state（StateGraph 持久化 HITL / Time-Travel）；旧库该列为空串，
+	// GraphState 保持 nil——普通 Agent 检查点语义不变。
+	_, _ = s.db.Exec("ALTER TABLE checkpoints ADD COLUMN graph_state TEXT NOT NULL DEFAULT ''")
 	return nil
 }
 
@@ -107,9 +111,14 @@ func (s *SQLiteCheckpointStore) Save(ctx context.Context, state *AgentState) err
 		worldStateJSON = string(state.WorldState)
 	}
 
+	graphStateJSON := ""
+	if len(state.GraphState) > 0 {
+		graphStateJSON = string(state.GraphState)
+	}
+
 	query := `
-	INSERT OR REPLACE INTO checkpoints (agent_id, session_id, status, messages, turn_count, metrics, plan, world_state, saved_at)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	INSERT OR REPLACE INTO checkpoints (agent_id, session_id, status, messages, turn_count, metrics, plan, world_state, graph_state, saved_at)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	_, err = s.db.ExecContext(ctx, query,
 		state.AgentID,
@@ -120,6 +129,7 @@ func (s *SQLiteCheckpointStore) Save(ctx context.Context, state *AgentState) err
 		string(metricsJSON),
 		string(planJSON),
 		worldStateJSON,
+		graphStateJSON,
 		state.SavedAt.Format(time.RFC3339),
 	)
 	if err != nil {
@@ -136,13 +146,13 @@ func (s *SQLiteCheckpointStore) Load(ctx context.Context, agentID string) (*Agen
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	query := `SELECT agent_id, session_id, status, messages, turn_count, metrics, plan, world_state, saved_at FROM checkpoints WHERE agent_id = ?`
+	query := `SELECT agent_id, session_id, status, messages, turn_count, metrics, plan, world_state, graph_state, saved_at FROM checkpoints WHERE agent_id = ?`
 	row := s.db.QueryRowContext(ctx, query, agentID)
 
 	var state AgentState
-	var messagesJSON, metricsJSON, planJSON, worldStateJSON, savedAt string
+	var messagesJSON, metricsJSON, planJSON, worldStateJSON, graphStateJSON, savedAt string
 
-	err := row.Scan(&state.AgentID, &state.SessionID, &state.Status, &messagesJSON, &state.TurnCount, &metricsJSON, &planJSON, &worldStateJSON, &savedAt)
+	err := row.Scan(&state.AgentID, &state.SessionID, &state.Status, &messagesJSON, &state.TurnCount, &metricsJSON, &planJSON, &worldStateJSON, &graphStateJSON, &savedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", ErrCheckpointNotFound, agentID)
@@ -166,6 +176,10 @@ func (s *SQLiteCheckpointStore) Load(ctx context.Context, agentID string) (*Agen
 	if worldStateJSON != "" {
 		state.WorldState = json.RawMessage(worldStateJSON)
 	}
+	// graph_state 为空串（旧库/普通 Agent 检查点）时保持 GraphState=nil。
+	if graphStateJSON != "" {
+		state.GraphState = json.RawMessage(graphStateJSON)
+	}
 
 	if t, err := timeParse(savedAt); err != nil {
 		slog.Warn("解析保存时间失败", "error", err, "saved_at", savedAt)
@@ -182,7 +196,7 @@ func (s *SQLiteCheckpointStore) List(ctx context.Context, sessionID string) ([]*
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	query := `SELECT agent_id, session_id, status, messages, turn_count, metrics, plan, world_state, saved_at FROM checkpoints WHERE session_id = ? ORDER BY saved_at DESC`
+	query := `SELECT agent_id, session_id, status, messages, turn_count, metrics, plan, world_state, graph_state, saved_at FROM checkpoints WHERE session_id = ? ORDER BY saved_at DESC`
 	rows, err := s.db.QueryContext(ctx, query, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list checkpoints: %w", err)
@@ -192,9 +206,9 @@ func (s *SQLiteCheckpointStore) List(ctx context.Context, sessionID string) ([]*
 	var results []*AgentState
 	for rows.Next() {
 		var state AgentState
-		var messagesJSON, metricsJSON, planJSON, worldStateJSON, savedAt string
+		var messagesJSON, metricsJSON, planJSON, worldStateJSON, graphStateJSON, savedAt string
 
-		if err := rows.Scan(&state.AgentID, &state.SessionID, &state.Status, &messagesJSON, &state.TurnCount, &metricsJSON, &planJSON, &worldStateJSON, &savedAt); err != nil {
+		if err := rows.Scan(&state.AgentID, &state.SessionID, &state.Status, &messagesJSON, &state.TurnCount, &metricsJSON, &planJSON, &worldStateJSON, &graphStateJSON, &savedAt); err != nil {
 			return nil, fmt.Errorf("scan checkpoint: %w", err)
 		}
 
@@ -211,6 +225,9 @@ func (s *SQLiteCheckpointStore) List(ctx context.Context, sessionID string) ([]*
 		}
 		if worldStateJSON != "" {
 			state.WorldState = json.RawMessage(worldStateJSON)
+		}
+		if graphStateJSON != "" {
+			state.GraphState = json.RawMessage(graphStateJSON)
 		}
 		if t, err := timeParse(savedAt); err != nil {
 			slog.Warn("解析保存时间失败", "error", err, "saved_at", savedAt)

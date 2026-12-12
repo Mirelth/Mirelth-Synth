@@ -23,6 +23,7 @@ const AGUIEventRunError = agent.AGUIEventRunError
 const AGUIEventRunFinished = agent.AGUIEventRunFinished
 const AGUIEventRunStarted = agent.AGUIEventRunStarted
 const AGUIEventStateDelta = agent.AGUIEventStateDelta
+const AGUIEventStateGraphInterrupt AGUIEventType = "STATE_GRAPH_INTERRUPT"
 const AGUIEventStateSnapshot = agent.AGUIEventStateSnapshot
 const AGUIEventStepFinished = agent.AGUIEventStepFinished
 const AGUIEventStepStarted = agent.AGUIEventStepStarted
@@ -165,6 +166,9 @@ const SeverityCritical = guardrail.SeverityCritical
 const SeverityHigh = guardrail.SeverityHigh
 const SeverityLow = guardrail.SeverityLow
 const SeverityMedium = guardrail.SeverityMedium
+const StateGraphStatusCompleted = stategraph.RunStatusCompleted
+const StateGraphStatusInterrupted = stategraph.RunStatusInterrupted
+const StateGraphStatusRunning = stategraph.RunStatusRunning
 const StateMachineWf = agent.StateMachine
 const StatusCancelled = agent.StatusCancelled
 const StatusCompleted = agent.StatusCompleted
@@ -254,6 +258,8 @@ func NewKnowledgeSearcherAdapter(store *memory.RAGStore) builtin.KnowledgeSearch
 func NewRAGProviderAdapter(store *memory.RAGStore) agent.RAGProvider
 func NewRAGStore(memStore memory.Memory, embedder memory.EmbeddingProvider) *memory.RAGStore
 func NewRunContext[Deps any](ctx context.Context, deps Deps) *RunContext[Deps]
+func NewStateGraphInterrupt(reason, message string) *StateGraphInterrupt
+func NewStateGraph[S any](name string) *StateGraph[S]
 func NewSummarizerLLMAdapter(provider llm.Provider) memory.SummarizerLLM
 func NewSwarm(specialists []Specialist, generalist Agent) *Swarm
 func NewTypedTool[In, Out any](name, desc string, fn func(context.Context, In) (Out, error)) Tool
@@ -263,6 +269,8 @@ func ResumeAgentID() string
 func ResumePrompt() string
 func RunTyped[T any](ctx context.Context, agent Agent, input Message) (T, error)
 func ShouldResume() bool
+func StateGraphDecisionFromContext(ctx context.Context, node string) (StateGraphDecision, bool)
+func StateGraphInterruptEvent(p StateGraphPendingInterrupt) AGUIEvent
 func StreamLoggingInterceptor(cfg A2AInterceptorConfig) grpc.StreamServerInterceptor
 func StreamMetricsInterceptor(m *A2AInterceptorMetrics) grpc.StreamServerInterceptor
 func StreamRecoveryInterceptor() grpc.StreamServerInterceptor
@@ -281,6 +289,7 @@ func WithGRPCMetrics(m *A2AInterceptorMetrics) A2AGRPCServerOption
 func WithGRPCSlowRequestThreshold(d time.Duration) A2AGRPCServerOption
 func WithMaxIterations(n int) AppOption
 func WithMetadata(m Metadata) AppOption
+func WithStateGraphDecision(ctx context.Context, node string, d StateGraphDecision) context.Context
 func WithStreaming(fn StreamingFunc) AppOption
 func WithTelemetry(tp *obsotel.TelemetryProvider) agent.Option
 func WithTemp(t float64) AppOption
@@ -686,6 +695,17 @@ type SessionOption = agent.SessionOption
 type Shell = builtin.Shell
 type SimpleTaskExecutor = a2a.SimpleTaskExecutor
 type Specialist = multi_agent.Specialist
+type StateGraphCheckpoint = stategraph.CheckpointInfo
+type StateGraphDecision = stategraph.Decision
+type StateGraphInterrupt = stategraph.Interrupt
+type StateGraphMergeFunc[S any] = stategraph.MergeFunc[S]
+type StateGraphNodeFunc[S any] = stategraph.NodeFunc[S]
+type StateGraphNodeResult[S any] = stategraph.NodeResult[S]
+type StateGraphPendingInterrupt = stategraph.PendingInterrupt
+type StateGraphResult[S any] = stategraph.RunResult[S]
+type StateGraphRouter[S any] = stategraph.Router[S]
+type StateGraphRunStatus = stategraph.RunStatus
+type StateGraph[S any] = stategraph.Graph[S]
 type StepResult = agent.StepResult
 type StoreConfig = memory.Config
 type StreamEvent = agent.StreamEvent

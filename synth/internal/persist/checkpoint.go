@@ -44,6 +44,10 @@ type AgentState struct {
 	// persist 不得 import agent/*），序列化/反序列化由 agent 接线层完成。
 	// 旧检查点无此字段（nil）——恢复语义不变，向后兼容。
 	WorldState json.RawMessage `json:"world_state,omitempty"`
+	// GraphState 状态图（StateGraph）运行快照（v8.x 持久化 HITL / Time-Travel）。
+	// 同样以 json.RawMessage 透传，persist 层不感知状态图内部结构；
+	// 旧检查点该字段为 nil，读者按"无状态图快照"处理。
+	GraphState json.RawMessage `json:"graph_state,omitempty"`
 	SavedAt    time.Time       `json:"saved_at"`
 }
 
