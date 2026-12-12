@@ -2,8 +2,7 @@ package wasm
 
 import (
 	"context"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -119,15 +118,14 @@ func TestGetConfig(t *testing.T) {
 	}
 }
 
+// TestRuntime_ExecutionTimeout_TerminatesInfiniteLoop A5：无限循环模块必须在
+// ExecutionTimeout 内被真实终止。
+//
+// 历史缺陷（M3 返工整改）：旧用例用 testdata/infinite_loop.wasm（只导出 _start，
+// 无 alloc/memory），Call 在"缺 alloc"处提前返回错误——断言因此恒真（假绿），
+// CPU 配额从未被验证。现改用带 alloc/memory 的 spin 模块（kernelSpinWasm），
+// 确保进入执行面后再由 ctx 取消终止，并显式排除"缺 alloc"这一短路。
 func TestRuntime_ExecutionTimeout_TerminatesInfiniteLoop(t *testing.T) {
-	// 使用 wazero 官方 testdata 的无限循环模块（导出 _start，loop br 0）。
-	// 验证 CPU 配额真实生效：无限循环必须在 ExecutionTimeout 内被终止
-	// （wazero 解释器在每条指令检查 ctx 取消）。
-	wasmBytes, err := os.ReadFile(filepath.Join("testdata", "infinite_loop.wasm"))
-	if err != nil {
-		t.Fatalf("读取测试模块失败: %v", err)
-	}
-
 	rt, err := NewRuntime(context.Background(), Config{
 		MemoryLimitPages: 2,
 		ExecutionTimeout: 300 * time.Millisecond,
@@ -137,15 +135,18 @@ func TestRuntime_ExecutionTimeout_TerminatesInfiniteLoop(t *testing.T) {
 	}
 	defer rt.Close(context.Background())
 
-	if err := rt.CompileModule(context.Background(), "loop", wasmBytes); err != nil {
+	if err := rt.CompileModule(context.Background(), "spin", kernelSpinWasm()); err != nil {
 		t.Fatalf("CompileModule: %v", err)
 	}
 
 	start := time.Now()
-	_, err = rt.Call(context.Background(), "loop", "_start", nil)
+	_, err = rt.Call(context.Background(), "spin", "spin", []byte("x"))
 	elapsed := time.Since(start)
 	if err == nil {
 		t.Fatal("无限循环应被 ExecutionTimeout 终止")
+	}
+	if strings.Contains(err.Error(), "alloc") {
+		t.Fatalf("A5 假绿：错误来自缺 ABI 而非超时终止: %v", err)
 	}
 	if elapsed > 5*time.Second {
 		t.Fatalf("超时终止耗时过长: %v（CPU 配额未生效？）", elapsed)

@@ -58,7 +58,9 @@ func NewRuntime(parent context.Context, cfg Config) (*Runtime, error) {
 
 	// WithCloseOnContextDone(true)：使解释器在每条指令检查 ctx 取消，
 	// ExecutionTimeout 才能真实终止无限循环（CPU 配额核心机制，默认开启）。
-	sandbox := NewSandbox(SandboxConfig{
+	// parent 是生命周期父 ctx：传入 wazero 引擎构造，且取消即关闭沙箱
+	// （详见 NewSandboxWithContext）。
+	sandbox := NewSandboxWithContext(parent, SandboxConfig{
 		MaxMemoryPages:   int(cfg.MemoryLimitPages),
 		MaxExecutionTime: cfg.ExecutionTimeout,
 		MaxFuel:          cfg.MaxFuel,

@@ -6,7 +6,6 @@ package wasm
 import (
 	"bytes"
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -227,36 +226,62 @@ func kernelSpinNoAlloc() []byte {
 	return append(out, kernelSection(0x0A, []byte{0x01, 0x07, 0x00, 0x03, 0x40, 0x0C, 0x00, 0x0B, 0x0B})...)
 }
 
-// ===== A5：CPU 死循环可终止（内核执行面，非"缺 alloc"误判）=====
+// ===== 生命周期父 ctx 真正生效（M3 返工 P2）=====
 
-func TestA5_KernelInfiniteLoopTerminated(t *testing.T) {
-	ctx := context.Background()
-	rt, err := NewRuntime(ctx, Config{
-		MemoryLimitPages: 2,
-		ExecutionTimeout: 300 * time.Millisecond,
-	})
+// TestSandboxWithContext_ParentCancelCloses 父 ctx 取消必须关闭沙箱：
+// 取消前加载/执行正常，取消后 Load/Execute 显式失败，重复 Close 幂等。
+func TestSandboxWithContext_ParentCancelCloses(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	s := NewSandboxWithContext(parent, DefaultSandboxConfig())
+	if err := s.Load("echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("取消前 Load 应成功: %v", err)
+	}
+	if _, err := s.ExecuteWithMemory(context.Background(), "echo", "tool_execute", []byte("x")); err != nil {
+		t.Fatalf("取消前执行应成功: %v", err)
+	}
+
+	cancel()
+	select {
+	case <-s.closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("父 ctx 取消后沙箱未关闭（parent ctx 仍是死参）")
+	}
+
+	if err := s.Load("echo2", kernelEchoWasm()); err == nil {
+		t.Fatal("沙箱关闭后 Load 必须失败")
+	}
+	if _, err := s.ExecuteWithMemory(context.Background(), "echo", "tool_execute", []byte("x")); err == nil {
+		t.Fatal("沙箱关闭后执行必须失败")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("重复 Close 必须幂等（返回 nil）: %v", err)
+	}
+}
+
+// TestRuntime_ParentContextClosesRuntime NewRuntime 的 parent ctx 必须真正接管
+// 运行时生命周期（而非被忽略的死参）。
+func TestRuntime_ParentContextClosesRuntime(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	rt, err := NewRuntime(parent, DefaultConfig())
 	if err != nil {
 		t.Fatalf("NewRuntime: %v", err)
 	}
-	defer rt.Close(ctx)
-	if err := rt.CompileModule(ctx, "spin", kernelSpinWasm()); err != nil {
-		t.Fatalf("CompileModule: %v", err)
+	if err := rt.CompileModule(context.Background(), "echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("取消前 CompileModule 应成功: %v", err)
 	}
 
-	start := time.Now()
-	_, err = rt.Call(ctx, "spin", "spin", []byte("x"))
-	elapsed := time.Since(start)
-	if err == nil {
-		t.Fatal("无限循环必须以错误终止")
+	cancel()
+	select {
+	case <-rt.sandbox.closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("父 ctx 取消后运行时未关闭（parent ctx 未生效）")
 	}
-	if strings.Contains(err.Error(), "alloc") {
-		t.Fatalf("A5 断言被错误短路（缺 alloc 而非超时终止）：%v", err)
+
+	if err := rt.CompileModule(context.Background(), "echo2", kernelEchoWasm()); err == nil {
+		t.Fatal("运行时关闭后 CompileModule 必须失败")
 	}
-	if elapsed > 5*time.Second {
-		t.Fatalf("终止耗时 %v 超出 ExecutionTimeout 量级（CPU 配额未生效）", elapsed)
-	}
-	if !errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "context") {
-		t.Logf("终止错误形态: %v", err) // 错误文案不锁定，终止事实必须成立
+	if err := rt.Close(context.Background()); err != nil {
+		t.Fatalf("重复 Close 必须幂等: %v", err)
 	}
 }
 

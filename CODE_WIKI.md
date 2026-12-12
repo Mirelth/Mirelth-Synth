@@ -1328,20 +1328,33 @@ report.Generate() // 输出 JSON/CSV 合规报告
 
 ---
 
-### 4.30 wasm — 增强沙箱
+### 4.30 wasm — 运行时内核与宿主集成层
 
-**位置：** `wasm/sandbox_enhanced.go`
+**位置：** `wasm/`（工作区根独立模块，纯运行时内核）+ `synth/wasm/`（主模块宿主集成层）
 
-**核心职责：** WASM 模块安全执行（资源限制 + 文件系统隔离）
+**核心职责：** WASM 模块安全执行（资源限制 + 导入段白名单 + 签名前置）
+
+- 根 `wasm/`：唯一 wazero 使用点；内存 ABI（`invoke.go`）、Ed25519 签名
+  （`signing.go`）、静态审计（`InspectWASM`）的唯一实现；
+- `synth/wasm/`：签名门控注册（`WASMToolAdapter`，A6）与 `tools.Tool` 桥接，
+  运行时/签名一律薄转发到根模块（不得出现第二份实现）。
 
 ```go
-sandbox, _ := wasm.NewEnhancedSandbox(wasm.Config{
-    MaxMemory:   64 * 1024 * 1024, // 64MB
-    MaxCPU:      5 * time.Second,
-    FSPolicy:    wasm.FSWhitelist{"/tmp/wasm"},
-    NetPolicy:   wasm.NetDenyAll,
-})
-result, err := sandbox.Execute(ctx, wasmModule, "func_name", args)
+// 运行时内核：256 页 / 30s 超时 / 导入段 fail-closed（A4/A5/A7）
+sandbox := wasm.NewSandbox(wasm.DefaultSandboxConfig())
+defer sandbox.Close()
+if err := sandbox.Load("tool", wasmBytes); err != nil {
+    return err // 未批准的宿主导入在此被拒
+}
+out, err := sandbox.ExecuteWithMemory(ctx, "tool", "tool_execute", args)
+
+// 宿主集成层：A6 签名前置 + tools.Tool 适配
+adapter := synthwasm.NewWASMToolAdapter(sandbox)
+if err := adapter.RegisterTool(ctx, synthwasm.ToolMetadata{
+    Name: "tool", ExecuteFunc: "tool_execute", Signature: sig, PublicKey: pub,
+}, wasmBytes); err != nil {
+    return err // 缺签/验签失败一律拒绝
+}
 ```
 
 ---

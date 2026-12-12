@@ -46,6 +46,10 @@ type Sandbox struct {
 	mu         sync.RWMutex
 	modules    map[string]wazero.CompiledModule
 	rawModules map[string][]byte
+	// closed 在 Close 时关闭，用于终止父 ctx 监听协程。
+	closed chan struct{}
+	// closeOnce 保证 Close 幂等（重复调用返回 nil，不重复关闭 wazero 运行时）。
+	closeOnce sync.Once
 }
 
 // WASMModuleInfo 描述静态审计得到的 WASM 模块导入/导出与 ABI 信息。
@@ -91,30 +95,56 @@ func InspectWASM(wasmBytes []byte) (*WASMModuleInfo, error) {
 	return info, nil
 }
 
-// NewSandbox 创建 WASM 沙箱。
+// NewSandbox 创建 WASM 沙箱（生命周期父 ctx 为 context.Background()）。
 //
 // INV-0 断言 A4/A5（提案-code层沙箱受控释放.md §2.2）：
 //   - WithCloseOnContextDone(true)：解释器逐指令检查 ctx 取消——
 //     MaxExecutionTime 才能真实终止无限循环（零值配置兜底默认开启）；
 //   - WithMemoryLimitPages：零值配置兜底 256 页（16MB）。
 func NewSandbox(config SandboxConfig) *Sandbox {
-	ctx := context.Background()
+	return NewSandboxWithContext(context.Background(), config)
+}
+
+// NewSandboxWithContext 用生命周期父 ctx 创建沙箱。
+//
+// ctx 的作用（避免"死参"）：
+//   - 传给 wazero.NewRuntimeWithConfig——wazero 只在引擎构造期消费它；
+//   - 若 ctx 可取消（Done() != nil），取消即关闭沙箱：宿主退出/请求结束时
+//     运行时不会残留（在途调用随实例关闭而失败，错误形态为沙箱已关闭）。
+//
+// 注意：这不是"执行超时"机制——单次执行的 CPU 配额由 MaxExecutionTime
+// 与每次调用传入的 ctx 叠加落地（见 Execute/ExecuteWithMemory）。
+func NewSandboxWithContext(parent context.Context, config SandboxConfig) *Sandbox {
 	if config.MaxMemoryPages <= 0 {
 		config.MaxMemoryPages = 256
 	}
 	if config.MaxExecutionTime <= 0 {
 		config.MaxExecutionTime = 30 * time.Second
 	}
+	if parent == nil {
+		parent = context.Background()
+	}
 	rc := wazero.NewRuntimeConfig().
 		WithMemoryLimitPages(uint32(config.MaxMemoryPages)).
 		WithCloseOnContextDone(true)
-	r := wazero.NewRuntimeWithConfig(ctx, rc)
-	return &Sandbox{
+	r := wazero.NewRuntimeWithConfig(parent, rc)
+	s := &Sandbox{
 		config:     config,
 		runtime:    r,
 		modules:    make(map[string]wazero.CompiledModule),
 		rawModules: make(map[string][]byte),
+		closed:     make(chan struct{}),
 	}
+	if parent.Done() != nil {
+		go func() {
+			select {
+			case <-parent.Done():
+				_ = s.Close()
+			case <-s.closed:
+			}
+		}()
+	}
+	return s
 }
 
 // Load 加载并编译 WASM 模块（强制导入段白名单——INV-0 断言 A7）。
@@ -127,6 +157,9 @@ func (s *Sandbox) load(ctx context.Context, name string, wasmBytes []byte) error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.runtime == nil {
+		return fmt.Errorf("sandbox closed")
+	}
 	compiled, err := s.runtime.CompileModule(ctx, wasmBytes)
 	if err != nil {
 		return fmt.Errorf("compile module %s: %w", name, err)
@@ -293,6 +326,9 @@ func (s *Sandbox) SetMemoryLimit(pages int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.runtime == nil {
+		return
+	}
 	s.config.MaxMemoryPages = pages
 	ctx := context.Background()
 	rc := wazero.NewRuntimeConfig().
@@ -340,16 +376,22 @@ func (s *Sandbox) ListModules() []string {
 	return names
 }
 
-// Close 关闭沙箱。
+// Close 关闭沙箱（幂等：重复调用返回 nil）。
 func (s *Sandbox) Close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.modules = nil
-	s.rawModules = nil
-	if s.runtime == nil {
-		return nil
-	}
-	return s.runtime.Close(context.Background())
+	var err error
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.modules = nil
+		s.rawModules = nil
+		rt := s.runtime
+		s.runtime = nil
+		close(s.closed)
+		s.mu.Unlock()
+		if rt != nil {
+			err = rt.Close(context.Background())
+		}
+	})
+	return err
 }
 
 // WithFuelTimeout 为执行上下文附加基于 MaxExecutionTime 的截止期限。

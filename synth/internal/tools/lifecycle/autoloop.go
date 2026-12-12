@@ -16,10 +16,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"time"
+
+	"github.com/Mirelth/Mirelth-Synth/wasm"
 )
 
 // Generator 生成器接口：把缺口候选转成 WASM 工件。
@@ -214,12 +215,16 @@ type Ed25519Signer struct {
 	Priv ed25519.PrivateKey
 }
 
-// Sign 实现 ArtifactSigner（cosign 同款口径：签名对象为 SHA-256(工件)，
-// 与 github.com/Mirelth/Mirelth-Synth/v8/synth/wasm SignWASM/VerifySignature 逐字节一致）。
+// Sign 实现 ArtifactSigner：直接调用根 wasm 模块的签名内核
+// （github.com/Mirelth/Mirelth-Synth/wasm.SignWASM，签名对象为 SHA-256(工件)）。
+// 直接依赖纯运行时内核（而非 synth/wasm 集成层），避免宿主集成依赖回流。
+//
+// M3 收口：签名只允许一份真实实现——这里不得再写裸 ed25519.Sign，
+// 否则 lifecycle 彩排链签出的工件会与 A6 注册门（synth/wasm →
+// wasm.VerifySignature）各自演进而漂移。逐字节等价由
+// signer_kernel_equivalence_test.go 钉住。
 func (s *Ed25519Signer) Sign(artifact []byte) ([]byte, []byte, error) {
-	h := sha256.Sum256(artifact)
-	sig := ed25519.Sign(s.Priv, h[:])
-	return sig, s.Priv.Public().(ed25519.PublicKey), nil
+	return wasm.SignWASM(artifact, s.Priv)
 }
 
 // GenerateKeyPairEd25519 生成签名密钥（组装根初始化用）。

@@ -1,7 +1,8 @@
 // verifiers.go — 强验证器族（v6.3 核心任务内部构件；路线图 §五「强验证器族归位」）
 //
 //   - CodeExecVerifier：沙箱彩排复用——工具工件在彩排执行器上按规格用例
-//     全过才放行（执行器接口注入，wasm.ToolExecutor 由组装根适配）；
+//     全过才放行（执行器接口注入；组装根绑定 github.com/Mirelth/Mirelth-Synth/wasm
+//     Sandbox 或签名门控的 synth/wasm WASMToolAdapter）；
 //   - EnsembleJudgeVerifier：多裁判加权表决（平票=不过——保守语义）；
 //   - CalibrateFAR：假接受率标定 harness（对抗样本集上验证器接受率，
 //     R3 口径点估计 + Wilson 区间，漏检全量披露）。
@@ -29,8 +30,9 @@ type SpecCase struct {
 	Expected string `json:"expected"`
 }
 
-// CodeExecutor 沙箱执行器窄接口（彩排复用面；组装根绑定 wasm.ToolExecutor
-// 或测试替身——internal/tools 不直接依赖 wasm 模块，依赖方向不变）。
+// CodeExecutor 沙箱执行器窄接口（彩排复用面；组装根绑定根模块 wasm.Sandbox /
+// synth/wasm WASMToolAdapter 或测试替身——internal/tools 不直接依赖主模块 wasm 包，
+// 依赖方向不变）。
 type CodeExecutor interface {
 	// Run 在沙箱内执行工件的一个入口，返回输出摘要。
 	Run(ctx context.Context, artifact []byte, function, input string) (string, error)
