@@ -293,4 +293,4 @@ orch := orchestration.NewDAGOrchestrator().
 
 - 学习如何 [实现多 Agent 协作](../guides/多Agent协作.md)
 - 查看 [多 Agent 指南](../guides/多Agent协作.md) 了解实际应用
-- 阅读 [API 参考](../api/Orchestration-API.md) 了解详细接口定义
+- 阅读 [API 参考](../api-reference/Orchestration-API.md) 了解详细接口定义

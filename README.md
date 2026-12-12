@@ -5,6 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26+-00ADD8.svg)](https://golang.org)
 [![Zero CGO](https://img.shields.io/badge/CGO-0%20(pure%20Go)-2ea44f.svg)](AGENTS.md)
+[![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="Latest release"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
@@ -51,7 +52,7 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 | **Agent-to-Agent (A2A)** | Dual-surface A2A (gRPC + HTTP JSON-RPC/SSE) with atomic persistent task store & restart checkpoint resume | In-memory or DIY persistence |
 | **Engineering discipline** | Pre-registered A/B gates; capabilities that fail gates are documented as failures or cut from `pkg/` | Marketing feature matrices |
 
-- **Choose Synth** when you need a single portable binary for air-gapped/intranet DevSecOps, high-concurrency backend services, strict sandboxing/guardrails, or native Go + TypeScript parity.
+- **Choose Synth** when you need a single portable binary for air-gapped/intranet DevSecOps, high-concurrency backend services, strict sandboxing/guardrails, or native Go with protocol-level interop through **A2A**, **MCP**, and **AG-UI**.
 - **Choose Python (LangGraph / CrewAI / ADK)** when your workflow lives inside a Python ML/data-science stack and relies on rich Python-only model/tool ecosystems.
 
 ---
@@ -239,8 +240,8 @@ Mirelth-Synth/
 ├── wasm/                   # Standalone zero-CGO wazero sandbox module
 ├── pgvector/               # Optional PostgreSQL/pgvector vector store module
 ├── gateway/                # Standalone gateway module
-├── sdk/typescript/         # Feature-parity TypeScript SDK (@mirelth/synth v8.0.0)
-└── sdk/python/             # Lightweight Python HTTP client (mirelth-synth)
+├── docs/                   # Documentation (current facts, archive, authority index)
+└── scripts/                # POSIX + Go ops scripts; Python only for eval/corpus generation
 ```
 
 ---
@@ -250,7 +251,7 @@ Mirelth-Synth/
 - **[v8.0.0 Changelog](synth/docs/CHANGELOG-v8.0.md)** · **[Full Changelog](docs/CHANGELOG.md)** · **[Doc Authority Index](docs/文档权威索引.md)**
 - **Getting Started**: [5-Minute Quickstart (EN)](synth/docs/getting-started/five-minutes.md) · [Installation (EN)](synth/docs/getting-started/installation.md) · [First Agent (EN)](synth/docs/getting-started/first-agent.md) · [中文快速入门](synth/docs/getting-started/五分钟入门.md)
 - **Concepts & Guides**: [Framework Positioning](synth/docs/concepts/framework-positioning.md) · [A2A Interop](synth/docs/concepts/multi-agent-interop.md) · [Security Model](synth/docs/concepts/security-model.md) · [Architecture](docs/架构图.md) · [API Reference](docs/API参考.md) · [Version Policy](synth/docs/版本规范.md)
-- **Migration & Transparency**: [Experimental Capability Registry](docs/实验性能力清单.md) · [Migration to Synth](docs/迁移到-Synth.md) · [TypeScript SDK](sdk/typescript/README.md) · [Internal Module Map](synth/internal/AGENTS.md)
+- **Migration & Transparency**: [Experimental Capability Registry](docs/实验性能力清单.md) · [Migration to Synth](docs/迁移到-Synth.md) · [Archived SDK docs](docs/archive/) · [Internal Module Map](synth/internal/AGENTS.md)
 
 ---
 
@@ -271,7 +272,7 @@ Mirelth-Synth/
 | v7.5 | Security & quality | Shell allowlist hardened against 7 verified attack chains, `jsonutil` concurrency fix, 167 tests restored |
 | v7.4 | Wiring batch | OTel OTLP export, Studio on real engines, signed template registry, skill & autonomy wiring |
 | v7.0–v7.3 | Evaluation & interop | Pre-registered A/B acceptance campaigns, zero-barrier CLI, A2A protocol interop |
-| v1.0–v6.0 | Core architecture | ReAct microkernel, three-tier memory, Pool scheduler, multi-mode orchestration, dual-language SDK |
+| v1.0–v6.0 | Core architecture | ReAct microkernel, three-tier memory, Pool scheduler, multi-mode orchestration, polyglot SDKs (archived in v8.0) |
 
 </details>
 
@@ -281,16 +282,3 @@ Apache-2.0 © Synth Contributors
 
 ---
 
-<!--
-  Machine-checked anchors for scripts/doc-version-consistency.mjs.
-  These lines are deliberately not rendered: the gate's regexes are Chinese-phrased and
-  numeric, so the visible English text above stays qualitative and non-rotting while the
-  gate still forces an update whenever the measured numbers move.
-  Update together with the code, then re-run: node scripts/doc-version-consistency.mjs
-
-  [![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
-  [![Tests](https://img.shields.io/badge/tests-694%20files-green.svg)](synth/internal/)
-  Red → Green → Refactor，694 个测试文件
-  核心框架主模块（164 个包，1399 个 Go 文件）
-  微内核（34 个子包）
--->

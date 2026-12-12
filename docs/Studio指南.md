@@ -1,12 +1,13 @@
-# Synth Studio — 设计文档
+# Synth Studio — 使用与设计说明
 
 > **状态**: 生产可用 · 设计评分 **40/40**（八轮设计批判迭代）
-> **技术栈**: React 19 + TypeScript + Vite（前端，零第三方运行时依赖）/ Go 标准库（后端）
-> **入口**: `synth/studio/web`（前端）· `synth/cmd/studio`（后端）
+> **技术栈**: 纯 Go — `go:embed` + `html/template` + 原生语义化 HTML/CSS + 轻量 Vanilla JS（内联 SVG 图表）
+> **入口**: `synth/cmd/studio`（单二进制，前后端同端口，无 Node / npm / 外部 CDN）
 
 ## 一键启动
 
-脚本同时启动后端（:8090）与前端（:5173），等待就绪后自动打开浏览器，Ctrl+C 一起停止。
+Studio 是单个 Go 进程：HTTP API 与内嵌 UI 共用同一端口（默认 `:8090`），
+启动后 Ctrl+C 即停止，全程无需 Node 运行时或联网加载静态资源。
 
 ```bash
 # Windows（PowerShell）
@@ -14,17 +15,14 @@ powershell -ExecutionPolicy Bypass -File scripts\dev-studio.ps1
 
 # macOS / Linux
 ./scripts/dev-studio.sh            # 默认端口
-./scripts/dev-studio.sh -b 9000    # 自定义后端端口
+./scripts/dev-studio.sh -p 9000    # 自定义端口
+./scripts/dev-studio.sh -n         # 不自动打开浏览器
 ```
 
 手动启动等价命令：
 
 ```bash
-# 后端（:8090，内置 demo 数据，开箱即演示）
-cd synth && go run ./cmd/studio
-
-# 前端（:5173，/api 代理到 :8090）
-cd synth/studio/web && npm install && npm run dev
+cd synth && CGO_ENABLED=0 go run ./cmd/studio -addr :8090
 ```
 
 > 生产接入真实引擎：通过 `internal/studio` 的 `WithChaos / WithCluster / WithLearning / WithMarketplace / WithAutonomy / WithSkills / WithRealtime` 注入对应服务替换 demo 实现（真实引擎适配器见 `internal/studio/adapters_v3x.go`，如 `NewAutonomyServiceAdapter(rt)` / `NewSkillServiceAdapter(store)` / `NewRealtimeServiceAdapter(hub, bus)`）。
@@ -47,26 +45,31 @@ cd synth/studio/web && npm install && npm run dev
 ## 设计原则
 
 ### 身份（原初涌现）
-- **1.5px 圆角描边 SVG 图标集**（`icons.tsx`）替代 emoji，跨平台统一渲染
+- **内联 SVG 图标集**替代 emoji，跨平台统一渲染
 - **原初体主视觉**：Overview 首页的哈希环——在线节点按分片比例分布为弧段，中心"脉搏"为真实能力平均分动画
 - **`--shard-*` 分片色令牌**贯穿集群条与原初体弧线，形成跨页身份
-- **中文主标题 + 英文副行**（`PageTitle`）惯例，全站统一
+- **中文主标题 + 英文副行**惯例，全站统一
+
+### 离线与单二进制
+- 全部静态资源经 `go:embed` 编入二进制，**禁止 `http(s)://` 外链**（由离线守卫测试断言）
+- 无前端构建步骤：修改模板/样式后重新编译即可，`go build ./cmd/studio` 即产物
+- CSP 与安全响应头由 Go 中间件统一注入，不依赖反向代理
 
 ### 运维可靠性
 - **破坏性操作两步确认**：进程终止 / 中止 / 停止均有确认对话框 + 影响范围警告
 - **绝不静默吞错**：错误面板 + 重试、`res.ok` 校验、逐端点部分失败报告（"部分接口返回异常（集群、能力）"）
-- **陈旧提示**：`Staleness` 每秒跳动，超过 30s 标记"数据可能已过期"
+- **陈旧提示**：每秒跳动，超过 30s 标记"数据可能已过期"
 - **轮询失败保留旧数据**：显示"（显示上次数据）"而非整页错误
 
 ### 数据来源与陈旧语义（v4.1 真实接线复核）
 - **注入即真实**：v3.3-v3.6 四面板（autonomy / skills / a2a-interop / realtime）数据来自注入的 `AutonomyService / SkillService / RealtimeService`（真实运行时经 `WithAutonomy / WithSkills / WithRealtime` 注入），未注入时返回空数组并在响应头标 `X-Data-Source: demo`，面板渲染空态而非 404
-- **demo → 真实切换不回归陈旧语义**：面板轮询（autonomy 5s / skills 10s / realtime 2s）与 30s `Staleness` 标记、轮询失败保留旧数据的原则对真实数据源同样生效；真实运行时由适配器层做并发安全快照（`AgentGoal.Snapshot` / `Monitor.RecentAlerts` / `ListSessions` / `RecentEvents`），不阻塞执行链路
+- **demo → 真实切换不回归陈旧语义**：面板轮询（autonomy 5s / skills 10s / realtime 2s）与 30s 陈旧标记、轮询失败保留旧数据的原则对真实数据源同样生效；真实运行时由适配器层做并发安全快照（`AgentGoal.Snapshot` / `Monitor.RecentAlerts` / `ListSessions` / `RecentEvents`），不阻塞执行链路
 
 ### 一致性工程
-- **`useConfirmDialog`**：统一全部模态的初始聚焦 / Esc / Tab 陷阱 / 焦点恢复（含触发元素卸载时的页面标题回退）
-- **`useTableSort`**：排序持久化到 URL（`?sort=&dir=`）
-- **状态徽章**：字形 + 文字 + 颜色三重编码（非纯色），`status-badge status-*`
-- **共享组件**：`ErrorPanel` / `SuccessBanner` / `Staleness` / `FlashValue` / `Sparkline` 全站复用
+- **统一确认对话框**：初始聚焦 / Esc / Tab 陷阱 / 焦点恢复（含触发元素卸载时的页面标题回退）
+- **排序持久化到 URL**（`?sort=&dir=`）
+- **状态徽章**：字形 + 文字 + 颜色三重编码（非纯色）
+- **共享组件**：错误面板 / 成功横幅 / 陈旧提示 / 数值闪烁 / Sparkline 全站复用
 
 ### 效率
 - **快捷键**：`Shift+/` 快捷键面板、`/` 聚焦搜索、`g 1-5` 跳转页面、`Esc` 关闭
@@ -96,14 +99,8 @@ cd synth/studio/web && npm install && npm run dev
 ## 测试
 
 ```bash
-# 前端（Studio 30 例 + 壳层 9 例）
-cd synth/studio/web && npm test
-
-# 后端 handler
-cd synth && go test ./internal/studio/...
-
-# 类型检查
-cd synth/studio/web && npm run typecheck
+# handler / 内嵌资源 / 离线守卫（全部纯 Go）
+cd synth && go test ./internal/studio/... ./cmd/studio/...
 
 # 压力测试（v5.0：并发/写路径/轮询/极限 + 30 分钟稳态 Soak，报告见 bench/results/studio-load-report.md）
 cd synth
@@ -115,5 +112,7 @@ SOAK_STUDIO_DURATION=30m SOAK_STUDIO_RPS=50 go test -timeout 40m -run TestSoak_S
 ## 构建
 
 ```bash
-cd synth/studio/web && npm run build   # 产物输出到 dist/
+cd synth && CGO_ENABLED=0 go build -o studio ./cmd/studio
 ```
+
+单文件产物即为完整面板，无需额外静态资源目录；桌面/容器部署只需拷贝该二进制。

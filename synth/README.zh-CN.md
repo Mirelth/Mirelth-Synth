@@ -1,6 +1,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&style=for-the-badge" alt="Go Version">
-  <img src="https://img.shields.io/badge/TypeScript-5.4+-3178C6?logo=typescript&style=for-the-badge" alt="TypeScript">
+  <img src="https://img.shields.io/badge/A2A-MCP-AG--UI-5B8DEF?style=for-the-badge" alt="A2A / MCP / AG-UI">
   <img src="https://img.shields.io/badge/License-Apache--2.0-blue?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/Zero_CGO-✓-brightgreen?style=for-the-badge" alt="Zero CGO">
   <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=for-the-badge" alt="最新发布"></a>
@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong>万物之源，智能之始</strong><br>
-  生产级 AI Agent 开发框架 — Go 为主，TypeScript 双语言对等
+  生产级纯 Go AI Agent 开发框架 — 单二进制、零 CGO、A2A / MCP / AG-UI 协议互通
 </p>
 
 <p align="center">
@@ -186,16 +186,15 @@ Sandbox/ACL、A2A 协议互操作（`synth a2a interop-check`）、可复现评�
 
 ---
 
-## 🟦 TypeScript SDK
+## 🌐 以协议互操作替代多语言绑定
 
-为 Node.js 开发者提供与 Go 功能对等的 TypeScript SDK（`@mirelth/synth`，Node 18+）：
+跨语言消费统一走网络协议，不再维护生成的 SDK：
 
-```bash
-npm install @mirelth/synth
-```
+- **A2A** — 跨进程 Agent 委派（HTTP JSON-RPC/SSE 与 gRPC 双协议面）。
+- **MCP** — 基于 Model Context Protocol 的工具服务端与注册表。
+- **AG-UI** — 面向 Web 前端的 SSE 事件流（`synth.NewAGUIHandler`）。
 
-> Go 是唯一权威实现面，TS 侧由跨语言 API 检查保持同步（一份契约、一套基准）。
-> 详见 [sdk/typescript/](../sdk/typescript/)。
+原 TypeScript / Python / Rust SDK 已归档至 `docs/archive/`；Go 模块是唯一实现面。
 
 ---
 
@@ -216,7 +215,7 @@ synth/
 ├── operator/            # Kubernetes Operator (CRD + HPA)
 ├── bench/               # 性能基准 / 评测套件 / soak
 ├── docs/                # 概念 / 指南 / API 参考 / 路线图
-└── ../sdk/typescript/   # TypeScript SDK（仓库根，另有 ../sdk/python、../sdk/rust）
+└── ../docs/             # 仓库级文档权威索引、路线图与归档
 ```
 
 ---
@@ -248,7 +247,7 @@ go run ./ecosystem/examples/resilient-provider/# 重试 / 降级 / 熔断
   [docs/Synth-开发手册.md](docs/Synth-开发手册.md)
 - **概念** — [concepts/](docs/concepts/)（react-loop / memory / orchestration / tools / a2a / autonomy / skills / realtime）
 - **指南与 cookbook** — [guides/](docs/guides/) · [cookbook/](docs/cookbook/)（RAG / 多 Agent / 代码审查机器人 / K8s 部署 / WASM 沙箱）
-- **API 参考** — [docs/api/](docs/api/) · [docs/api-reference/](docs/api-reference/)
+- **API 参考** — [docs/api-reference/](docs/api-reference/)
 - **兼容性与稳定性分级** — [版本规范.md](docs/版本规范.md)
 - **路线图与变更** — [V7路线图.md](../docs/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v8.0.md](docs/CHANGELOG-v8.0.md)
 - **性能与部署** — [benchmarks/](docs/benchmarks/) · [部署指南.md](../docs/部署指南.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
@@ -259,7 +258,7 @@ go run ./ecosystem/examples/resilient-provider/# 重试 / 降级 / 熔断
 
 | | Synth | LangChain | AutoGen |
 |---|---|---|---|
-| **语言** | Go + TypeScript | Python | Python |
+| **语言** | Go | Python | Python |
 | **CGO 依赖** | ❌ 零 CGO | — | — |
 | **弹性调用** | ✅ 内建重试+降级+熔断 | 需自行实现 | 需自行实现 |
 | **记忆系统** | ✅ SQLite+FTS5+向量+RAG | 需外接 | 基础支持 |
@@ -267,7 +266,6 @@ go run ./ecosystem/examples/resilient-provider/# 重试 / 降级 / 熔断
 | **自治 / 技能 CLI** | ✅ 真实接线（v7.4 起） | ❌ | ❌ |
 | **Prometheus** | ✅ 内建 | 需自行集成 | 需自行集成 |
 | **结构化错误码** | ✅ 35 个错误码 | ❌ | — |
-| **TypeScript SDK** | ✅ 官方对等 | 社区 | ❌ |
 | **单二进制部署** | ✅ | ❌ | ❌ |
 
 ---

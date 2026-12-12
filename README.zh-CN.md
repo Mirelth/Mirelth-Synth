@@ -5,6 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26+-00ADD8.svg)](https://golang.org)
 [![Zero CGO](https://img.shields.io/badge/CGO-0%20(%E7%BA%AF%20Go)-2ea44f.svg)](AGENTS.md)
+[![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="最新发布"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
@@ -51,7 +52,7 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 | **跨进程 A2A 互联** | 双协议面 A2A（gRPC + HTTP JSON-RPC/SSE），支持原子文件持久化与进程重启断点恢复 | 仅内存态或需自建任务持久化 |
 | **工程纪律** | 预注册 A/B 验收门；未过门或负向显著能力公开披露，并在 v8.0 直接从 `pkg/` 切除 | 营销式功能勾选表 |
 
-- **推荐选 Synth**：需要离线/内网单文件交付（如 DevSecOps 巡检、运维排障）、高并发后端 Agent 服务、严格沙箱/护栏合规、或 Go + TypeScript 双语契约一致的场景。
+- **推荐选 Synth**：需要离线/内网单文件交付（如 DevSecOps 巡检、运维排障）、高并发后端 Agent 服务、严格沙箱/护栏合规、或需要以 A2A / MCP / AG-UI 协议与其它语言生态互通的场景。
 - **推荐选 Python（LangGraph / CrewAI / ADK）**：团队本身深度绑定 Python 数据科学/机器学习栈，且强依赖 Python 专属工具生态的场景。
 
 ---
@@ -225,7 +226,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // 直接注册进 synth.ToolRegistry
 
 ---
 
-## 仓库结构与多语言生态
+## 仓库结构与纯 Go 工具链
 
 ```text
 Mirelth-Synth/
@@ -239,8 +240,8 @@ Mirelth-Synth/
 ├── wasm/                   # 独立零 CGO wazero 沙箱模块
 ├── pgvector/               # 可选 PostgreSQL/pgvector 向量存储扩展模块
 ├── gateway/                # 独立网关模块
-├── sdk/typescript/         # 功能对等的 TypeScript SDK（@mirelth/synth v8.0.0）
-└── sdk/python/             # 轻量 Python HTTP 客户端（mirelth-synth）
+├── docs/                   # 文档体系（当前事实、归档与权威索引）
+└── scripts/                # POSIX 与 Go 运维脚本；Python 仅保留评测清单/语料生成
 ```
 
 ---
@@ -250,7 +251,7 @@ Mirelth-Synth/
 - **[v8.0.0 变更日志](synth/docs/CHANGELOG-v8.0.md)** · **[完整变更记录](docs/CHANGELOG.md)** · **[文档权威索引](docs/文档权威索引.md)**
 - **快速上手**：[五分钟入门](synth/docs/getting-started/五分钟入门.md) · [安装指南](synth/docs/getting-started/安装指南.md) · [第一个 Agent](synth/docs/getting-started/第一个Agent.md) · [English Quickstart](synth/docs/getting-started/five-minutes.md)
 - **核心概念与参考**：[框架定位](synth/docs/concepts/framework-positioning.md) · [A2A 跨生态互联](synth/docs/concepts/multi-agent-interop.md) · [安全模型](synth/docs/concepts/security-model.md) · [架构设计](docs/架构图.md) · [API 参考](docs/API参考.md) · [版本规范](synth/docs/版本规范.md)
-- **迁移与透明度**：[实验性能力清单](docs/实验性能力清单.md) · [迁移到 Synth](docs/迁移到-Synth.md) · [TypeScript SDK](sdk/typescript/README.md) · [内部模块清单](synth/internal/AGENTS.md)
+- **迁移与透明度**：[实验性能力清单](docs/实验性能力清单.md) · [迁移到 Synth](docs/迁移到-Synth.md) · [已归档 SDK 文档](docs/archive/) · [内部模块清单](synth/internal/AGENTS.md)
 
 ---
 
@@ -271,7 +272,7 @@ Mirelth-Synth/
 | v7.5 | 安全与质量战役 | Shell 白名单加固（阻断 7 条实证攻击链）、`jsonutil` 并发修复、167 个测试恢复 |
 | v7.4 | 真实接线批次 | OTel OTLP 导出、Studio 接真实引擎、签名模板注册表、技能与自治真实接线 |
 | v7.0–v7.3 | 评测与互操作 | 预注册 A/B 验收实验、零门槛 CLI、A2A 协议互操作 |
-| v1.0–v6.0 | 核心架构奠基 | ReAct 微内核、三层记忆、Pool 调度器、多模式编排、双语言 SDK |
+| v1.0–v6.0 | 核心架构奠基 | ReAct 微内核、三层记忆、Pool 调度器、多模式编排、多语言 SDK（v8.0 起归档） |
 
 </details>
 

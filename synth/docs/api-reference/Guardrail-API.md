@@ -45,6 +45,24 @@ type Report struct {
 }
 ```
 
+## 检查点与动作常量
+
+```go
+// CheckPoint 护栏检查点
+const (
+    CheckInput  CheckPoint = "input"
+    CheckOutput CheckPoint = "output"
+)
+
+// Action 规则命中后的处理动作
+const (
+    ActionPass     Action = "pass"
+    ActionReject   Action = "reject"
+    ActionSanitize Action = "sanitize"
+    ActionFlag     Action = "flag"
+)
+```
+
 ## 内置规则构造器
 
 各规则通过 Config 结构注入动作/严重度/优先级（不设则用各规则默认值）：
@@ -68,6 +86,24 @@ engine.AddRule(guardrail.NewPIIRule(guardrail.PIIRuleConfig{
     DetectEmail: true,
 }))
 report, err := engine.CheckInput("我的手机号是 13800138000")
+```
+
+## 与 Agent 集成
+
+通过 `WithInputGuard` 选项注入，用户输入进入 ReAct 循环前自动检查。`WithInputGuard` 接收 `InputGuard` 函数类型 `func(content string) (sanitized string, blocked bool, err error)`：
+
+```go
+agent, err := synth.NewAgent("my-agent", "You are a helpful assistant.", provider,
+    synth.WithInputGuard(func(content string) (string, bool, error) {
+        report, err := engine.Check(content, synth.CheckInput)
+        if err != nil {
+            return content, false, err
+        }
+        if !report.Passed {
+            return content, true, nil // blocked=true 拒绝该输入
+        }
+        return content, false, nil
+    }))
 ```
 
 ## 优先级常量

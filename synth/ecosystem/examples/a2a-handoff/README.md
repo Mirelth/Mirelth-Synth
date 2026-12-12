@@ -68,7 +68,7 @@ Checkpoint 能力（`internal/persist/`）覆盖 ReActLoop 与 plan 级执行，
 ## 延伸阅读
 
 - 英文概念页：[multi-agent-interop.md](../../../docs/concepts/multi-agent-interop.md)
-- API 参考（两套客户端面，勿混用）：[A2A-API.md](../../../docs/api/A2A-API.md)
+- API 参考（两套客户端面，勿混用）：[A2A-API.md](../../../docs/api-reference/A2A-API.md)
 - 中文概念页：[A2A通信.md](../../../docs/concepts/A2A通信.md)
 - 单进程参照 demo（发现→委托→查询→取消）：[a2a-interop](../a2a-interop/main.go)
 - 协议符合性自检：`synth a2a interop-check`

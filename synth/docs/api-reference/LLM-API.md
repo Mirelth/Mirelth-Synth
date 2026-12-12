@@ -1,5 +1,13 @@
 ﻿# LLM API Reference
 
+> **包归属**：本页大部分符号（`Provider`、`Config`、`CompletionRequest` / `CompletionResponse`、
+> `NewOpenAIProvider` … `NewDeepSeekProvider`、`NewResilientProvider`、`NewCachedProvider` 等）
+> 定义在 `internal/llm`，经 `synth/pkg`（及 `synth/pkg/llm` 子包）以类型别名/函数变量导出，
+> 导入路径为 `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg`。
+> **仅 `internal/llm` 可用、未在 `pkg` 导出**：`NewModelRouter` / `ModelRouter` / `RouteStrategy`
+>（`internal/llm/model_router.go`）与 `NewRateLimitedProvider` / `RateLimitedProvider` / `RateLimitConfig`
+>（`internal/llm/rate_limiter.go`）。
+
 ## Provider Interface
 
 ```go
@@ -60,6 +68,7 @@ func NewCohereProvider(cfg Config) (*CohereProvider, error)
 func NewMistralProvider(cfg Config) (*MistralProvider, error)
 func NewQwenProvider(cfg Config) (*QwenProvider, error)
 func NewGLMProvider(cfg Config) (*GLMProvider, error)
+func NewDeepSeekProvider(cfg Config) (*DeepSeekProvider, error)
 ```
 
 另有环境变量驱动入口 `ProviderFromEnv()` / `ConfigFromEnv()`（读取 `SYNTH_LLM_PROVIDER` / `SYNTH_LLM_MODEL` / `SYNTH_LLM_API_KEY` / `SYNTH_LLM_BASE_URL`）。
@@ -75,7 +84,11 @@ func NewCachedProvider(inner Provider, cache LLMCache, minScore float32) (*Cache
 func NewCachedProviderWithManager(inner Provider, mgr *CacheManager, minScore float32) (*CachedProvider, error)
 
 // 模型路由器：按策略路由，策略取值 StrategyCostFirst / StrategyQualityFirst / StrategyBalanced
+// （仅 internal/llm，pkg 未导出）
 func NewModelRouter(strategy RouteStrategy) *ModelRouter
+
+// 限流装饰器：令牌桶限流（cfg 见 RateLimitConfig；仅 internal/llm，pkg 未导出）
+func NewRateLimitedProvider(provider Provider, cfg RateLimitConfig) (*RateLimitedProvider, error)
 ```
 
 ## Sentinel Errors

@@ -256,4 +256,4 @@ agent, err := synth.NewAgent("assistant", "你是助手", provider,
 
 - 深入了解 [ReAct 循环](ReAct循环.md) 的工作原理
 - 学习如何 [创建 Agent](../guides/创建Agent.md)
-- 查看 [API 参考](../api/Agent-API.md) 了解详细接口定义
+- 查看 [API 参考](../api-reference/Agent-API.md) 了解详细接口定义

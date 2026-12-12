@@ -41,7 +41,7 @@ export SYNTH_LLM_MODEL=gpt-4o        # OpenAI/Anthropic/Gemini/GLM/Ollama 等 Pr
 
 进阶路线：插件开发用 `synth init x --type plugin`，自定义 LLM 用 --type provider，外部工具生态接 `synth mcp`，多实例部署看 `synth cluster`，协议互通自检用 `synth a2a interop-check`。
 
-更系统的入门教程：docs/getting-started/（installation / quickstart / first-agent）、docs/guide/ReAct循环.md；实战配方见 docs/cookbook/。
+更系统的入门教程：docs/getting-started/（installation / quickstart / first-agent）、synth/docs/guides/ReAct循环.md；实战配方见 docs/cookbook/。
 
 ## 3. 代码结构
 
@@ -69,7 +69,7 @@ export SYNTH_LLM_MODEL=gpt-4o        # OpenAI/Anthropic/Gemini/GLM/Ollama 等 Pr
 ## 4. 构建与版本注入
 
 - 本地运行：go build ./cmd/synth；var Version 缺省值 dev。
-- 发布版本由根 Makefile 注入：LDFLAGS=-ldflags="-X main.Version=$(VERSION)"，与 scripts/version-check.sh 联动校验。
+- 发布版本由根 Makefile 注入：LDFLAGS=-ldflags="-X main.Version=$(VERSION)"，与 `synth/cmd/synth-check` 的版本真值对账联动校验。
 - 注意：go run 绝对路径/cmd/synth 在模块外会报 go.mod file not found——跨目录使用请先 go build -o /tmp/synth-bin ./cmd/synth 再执行二进制。
 
 ## 5. 新增子命令 SOP
@@ -121,7 +121,7 @@ cd .. && rm -rf "$TMP" /tmp/synth-bin                    # 清理现场
 |---|------|------|---------------------|
 | ① | monorepo 树内 init 生成的项目 go build 报 directory prefix does not contain modules listed in go.work | 仓库根 go.work 只列 5 个已有模块，新生成模块不在 use 列表 | 绕法：GOWORK=off 或 go work use ./demo。修复方向：init 检测 workspace 上下文后自动追加 use 并提示 |
 | ② | 框架目录外生成的项目 go mod tidy 失败：malformed module path | standalone 分支无 replace 可写（语义化导入版本限制，v0.0.0 占位） | 按 init 提示手动添加 replace synth => <框架源码目录>。修复方向：提示提升到 Next steps 首行 |
-| ③ | 开发约束：修改 buildGoMod 模板或 bump 版本会被现有门拦下 | gomod_template_test.go 四场景、TestAPIContractNoDrift、version-check.sh 联动守卫 | 改模板先补四场景断言；改 pkg 导出面需四方 bump（VERSION、pkg/agent.go、TS package.json、Helm values） |
+| ③ | 开发约束：修改 buildGoMod 模板或 bump 版本会被现有门拦下 | gomod_template_test.go 四场景、TestAPIContractNoDrift、synth-check 版本锚点守卫 | 改模板先补四场景断言；改 pkg 导出面需 bump 版本真值（VERSION、pkg/agent.go、Helm values） |
 
 ## 10. 相关文档
 

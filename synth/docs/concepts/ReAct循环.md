@@ -351,4 +351,4 @@ go tool pprof http://localhost:6060/debug/pprof/heap
 
 - 学习 [工具系统](工具系统.md) 如何与 ReAct 循环集成
 - 查看 [多 Agent 编排](多Agent编排.md) 如何组合多个 ReAct 循环
-- 阅读 [API 参考](../api/Agent-API.md) 了解详细接口定义
+- 阅读 [API 参考](../api-reference/Agent-API.md) 了解详细接口定义

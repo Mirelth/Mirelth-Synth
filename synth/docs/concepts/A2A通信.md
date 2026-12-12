@@ -129,5 +129,5 @@ fmt.Println(remoteCard.Name, remoteCard.Endpoints)
 
 ## 下一步
 
-- 阅读 [A2A API 参考](../api/A2A-API.md)
+- 阅读 [A2A API 参考](../api-reference/A2A-API.md)
 - 查看 [多 Agent 示例](../../ecosystem/examples/multi-agent-collab/main.go)

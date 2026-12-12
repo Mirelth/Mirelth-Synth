@@ -19,39 +19,18 @@ Synth 改名同时更换了模块路径、Go 公共 API 包名、CLI、配置契
 | 配置文件 | `.ap.yaml` / `.ap.json` | `.synth.yaml` / `.synth.json` |
 | 环境变量 | `AP_LLM_API_KEY`、`AP_ROOT`、`AP_*` | `SYNTH_LLM_API_KEY`、`SYNTH_ROOT`、`SYNTH_*` |
 | 指标前缀 | `ap_*`、`agentprimordia_*` | `synth_*` |
-| npm / 扩展 | `@agentprimordia/sdk`、publisher `agentprimordia`、`agentprimordia.*` 命令 ID | `@mirelth/synth`、publisher `mirelth`、`synth.*` 命令 ID |
-| Python / Rust | 包 `agentprimordia` | 分发名 `mirelth-synth`（Python import 名与 Rust crate 名仍为 `synth`） |
+| npm / 扩展 | `@agentprimordia/sdk`、publisher `agentprimordia`、`agentprimordia.*` 命令 ID | v8.0 起不再发布多语言 SDK / IDE 扩展（跨语言走 A2A / MCP / AG-UI） |
+| Python / Rust | 包 `agentprimordia` | v8.0 起不再发布；历史客户端归档于 `docs/archive/` |
 | K8s | CRD group `agent.primordia.dev` | `synth.dev` |
 | 镜像 | `ghcr.io/gleamseekers/...` | `ghcr.io/mirelth/...` |
 
-## 3. 自动迁移（推荐）
+## 3. 迁移方式（手工）
 
-```bash
-# 1) 预览（默认 dry-run，不写任何文件）
-python3 scripts/migrate-to-synth.py --target /path/to/your-agent
+原名迁移的批量 Python 脚本已在 v8.0 纯 Go 工具链收口时下线；历史版本可从 git 历史
+（`v7.9.1` 之前）取得该脚本。当前推荐按 §4 的手工清单逐项迁移——只需处理 Go 模块、
+包限定符、配置/环境变量与部署清单，工作量可控且不会误改业务标识。
 
-# 2) 确认预览无误后执行
-python3 scripts/migrate-to-synth.py --target /path/to/your-agent --apply
-```
-
-脚本会：
-
-- 替换源码与配置中的品牌名、模块路径、包名别名、环境变量前缀、指标前缀、CRD group；
-- 重命名 `.ap.yaml` / `.ap.json` 等含旧名的文件；
-- 跳过 `.git`、`node_modules`、`dist`、`vendor`、二进制文件；
-- 保持原文件编码（UTF-8，失败时回退 GBK）；
-- 检测目标路径冲突，冲突即中止，不覆盖已有文件。
-
-脚本的替换**只落在无歧义的语境**上：完整模块路径、`AgentPrimordia` 各大小写变体、`Gleamseekers`、`AP_` / `ap_` 前缀、`.ap.yaml` / `.ap.json`、`ap-` 前缀产物名、`cmd/ap/` 路径段、`package ap`、`import ap "…"`、`ap.NewAgent` 这类限定符、`ap init` 这类 CLI 调用。
-
-**裸词 `AP` / `ap` 不会被自动改写**：它们同时是 CAP 定理里的 Availability（`CP 优先于 AP`）、下游局部变量（`for _, ap := range …`）和业务缩写，盲改会破坏语义。脚本会把这类命中列在 `manual review` 清单里（文件 + 命中数），需人工逐处确认。
-
-脚本**不会**做以下事情（需人工处理，见 §5）：
-
-- 不改写 git 历史 / commit message / tag；
-- 不迁移存量 K8s CRD 资源、Grafana 面板与告警规则；
-- 不重建 npm / PyPI / crates.io / VS Code Marketplace 的发布身份；
-- 不重置 `.env`、CI secrets 或部署平台上的环境变量名。
+> 已归档的多语言 SDK 文档见 [`archive/`](archive/)；跨语言消费请改用 A2A / MCP / AG-UI 协议。
 
 ## 4. 手工迁移要点
 
@@ -83,4 +62,4 @@ python3 scripts/migrate-to-synth.py --target /path/to/your-agent --apply
 - Go Modules 语义化导入版本规则：`/v7` 后缀是模块路径的一部分，改名不重置主版本。
 - 版本真值与兼容性承诺：[`synth/docs/版本规范.md`](../synth/docs/版本规范.md)。
 - 文档权威入口：[`docs/文档权威索引.md`](文档权威索引.md)。
-- 迁移脚本的错误输出风格对齐 `scripts/version-check.sh`（CI annotation `::error::`）。
+- 迁移后的自检：`CGO_ENABLED=0 go run ./synth/cmd/synth-check`（死链 + 版本锚点）。

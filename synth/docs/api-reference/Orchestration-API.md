@@ -88,7 +88,7 @@ dag, err := synth.NewDAGBuilder("etl").
     Node("report", reportHandler).
     Edge("analyze", "report").
     Build()
-result, err := dag.Execute(ctx, input)
+result, err := dag.Run(ctx, input)
 ```
 
 ## GroupChat（圆桌讨论）
@@ -116,6 +116,23 @@ chat, err := synth.NewGroupChat(synth.GroupChatConfig{
 })
 result, err := chat.Run(ctx, synth.UserMessage("评估这个方案的可行性"))
 ```
+
+## 错误处理
+
+- Pipeline 步骤可配置 `Condition`（基于上一步结果决定是否执行/跳过）
+- DAG 节点失败时内置重试，下游节点可以选择跳过或终止
+- 超时控制通过 `context.Context` 传递
+
+## 可观测性
+
+编排器**当前没有专属 Prometheus 指标**（全仓不存在 `synth_orchestration_*`）。
+观测能力来自 Agent 运行时指标（`synth/internal/metrics/metrics.go`）与审计/OTel 链路：
+
+- `synth_llm_total_calls` / `synth_llm_total_errors` — LLM 调用数与错误数
+- `synth_tool_total_calls` / `synth_tool_total_errors` — 工具调用数与错误数
+
+编排结果（stage 输出、耗时、错误）由各编排器返回值携带；需要 stage 级指标时，在调用方基于
+`PipelineResult` / `DAGResult` / `DebateResult` 自行埋点，不要引用不存在的指标名。
 
 ## Debate（辩论）
 

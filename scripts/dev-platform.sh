@@ -25,14 +25,16 @@ fi
 echo "==> Synth Platform launcher (dev 形态)"
 echo "    Studio backend: :$PORT"
 
-# 1. 验证全能力示例可编译（四跃迁 + 双 SDK 契约）
+# 1. 验证全能力示例可编译（四跃迁）
 echo "==> 验证全能力示例编译..."
 cd "$AGENT_DIR"
 for example in autonomous-task skill-evolution realtime-voice a2a-interop coding-agent; do
   go build ./ecosystem/examples/$example/
   echo "    ✓ $example"
 done
-echo "    ✓ 跨语言契约: $(cd "$ROOT" && node scripts/cross-language-api-check.mjs >/dev/null && echo PASS)"
+echo "==> 文档与版本一致性校验..."
+(cd "$ROOT" && CGO_ENABLED=0 go run ./synth/cmd/synth-check)
+echo "    ✓ synth-check PASS"
 
 # 2. 启动 Studio 后端（真实引擎注入模式）
 echo "==> 启动 Studio 后端 :$PORT ..."

@@ -98,7 +98,7 @@ agent:
 │   └── bench/             # eval-ci / llm-bench / soak / suite / self-bootstrap / results
 ├── pgvector/              # 独立向量扩展模块（internal 不得直接 import pgx）
 ├── gateway/ wasm/         # 独立部署单元 / WASM 执行（wazero，CGO-free）
-└── sdk/                   # python / rust / typescript 多语言 SDK（非 Go 模块）
+└── docs/                  # 文档体系与归档（跨语言经 A2A / MCP / AG-UI）
 ```
 
 **分层规则（实测 134 包零违规，grep 可复核）**：
@@ -124,28 +124,21 @@ agent:
 | eval | 基准集单一权威 JSON；季度自举 RunQuarterly vs base 对照 + CompareQuarters 回归门 | synth test |
 | observability | trace→指标→审计全链路关联；otel 导出桥 | — |
 
-## 8. 多语言 SDK 与跨语言一致性
+## 8. 跨语言互操作（多语言 SDK 已归档）
 
-Synth 的对外能力不止 Go 一条路：`sdk/` 下提供 typescript / python / rust 三套 SDK，**Go 是唯一权威实现面**，其余语言经同一份契约与基准对齐。
+Synth 自 v8.0 起为**纯 Go 单实现面**：`sdk/typescript`、`sdk/python`、`sdk/rust` 已移出主仓库，
+历史文档归档在 `docs/archive/`。跨语言消费统一走网络协议，不再维护生成的绑定：
 
-### 8.1 TypeScript SDK（sdk/typescript，@mirelth/synth v7.0.0）
+| 协议 | 形态 | 入口 |
+|------|------|------|
+| **A2A** | 跨进程 Agent 委派（HTTP JSON-RPC/SSE + gRPC 双协议面） | `synth/pkg/a2a`、`synth a2a` |
+| **MCP** | 工具服务端/注册表（客户端与服务端两个方向） | `synth.NewMCPClient` / `internal/tools/mcp` |
+| **AG-UI** | 面向前端的 SSE 事件流 | `synth.NewAGUIHandler` |
 
-- 构建 `npm run build`（tsup，ESM）；类型检查 `npm run typecheck`；API 面检查 `npm run api-check`（api-extractor）；
-- 测试 `npm run test`（vitest，111 个测试文件；另有 coverage / affected / bench 变体）；文档站 vitepress；
-- `src/` 域与 Go internal 同构映射：agent / a2a / cluster / eval / governance / marketplace / …（二十余域，一域一目录）；
-- 版本联动：Go 四方 bump 中的一项就是 TS package.json + lockfile——Go 侧升版时 TS 必须同步。
+一致性由**同一条工具链**保证：公共 API 契约基线 `synth/pkg/api_surface.golden` + `TestAPIContractNoDrift`；
+不再有跨语言 spec 或双线基准对照。文档与版本漂移由 `synth/cmd/synth-check` 一次性校验。
 
-### 8.2 跨语言一致性双线机制
-
-`scripts/cross-language-api-check.mjs` 是守门人，流程：
-
-1. 运行 Go 侧 api-extract 生成最新 api-contract.json；
-2. 读取 cross-language-spec.json 中声明的 Go↔TS 类型/函数等价关系；
-3. 校验每个 Go 符号存在于契约、每个 TS 对应实现在源码中存在；发现漂移 **CI 直接失败**。
-
-基准集同理单一权威：评测用例的权威 JSON 在 Go 侧维护，TS 侧**再生成**而非手改——历史上 v5.1 扩容 60→160 条时 TS 未同步导致双线测试失败，此后该教训固化为流程：扩基准必须同步再生成 TS 集。
-
-> ⚠ 给贡献者：改任何 pkg 导出面或基准集结构时，把「跑一次 cross-language-api-check + 再生成 TS 基准」加进你的 checklist，否则 CI 的最后一环会替你补课。
+> ⚠ 给贡献者：改 `pkg` 导出面时刷新 `api_surface.golden` 并跑 `go test ./pkg/...`；改版本时跑 `synth-check`。
 
 ## 9. 依赖白名单（硬约束）
 
@@ -197,7 +190,7 @@ cp provider_template.go yourname_provider.go
 go test -run TestTemplate ./internal/llm/
 ```
 
-完成后：在 .synth.yaml provider 枚举处登记、补对照测试；若公开到 pkg 层会触发契约漂移门——按 §16 四方 bump。
+完成后：在 .synth.yaml provider 枚举处登记、补对照测试；若公开到 pkg 层会触发契约漂移门——按 §16 版本 bump + 契约基线刷新。
 
 ## 13. Recipe D：切换/组合记忆后端
 
@@ -237,15 +230,15 @@ vec := memory.NewVectorStoreWithHNSW(dim, cfg)        // 大规模向量检索
 | 变更日志 | [Unreleased] 段缺失即拦 |
 | 安全扫描 | govulncheck；supply-chain.yml 出 Syft SBOM + cosign 镜像签名 |
 | 契约漂移 | api-diff.sh + TestAPIContractNoDrift：pkg 导出面变更未重锁基线即拦 |
-| 版本一致性 | version-check.sh：源码 Version 与发布流水不符即拦 |
+| 版本一致性 | synth-check：const Version / VERSION / Helm / 文档锚点漂移即拦 |
 
-提交信息：feat:/fix:/refactor: 单 Task 单提交；改 pkg 导出面或 buildGoMod 模板需四方 bump（VERSION、pkg/agent.go、TS package.json、Helm values）并刷新契约基线。
+提交信息：feat:/fix:/refactor: 单 Task 单提交；改 pkg 导出面或 buildGoMod 模板需 bump 版本真值（VERSION、pkg/agent.go、Helm values）并刷新契约基线。
 
 ## 17. 发布流程速览
 
 ```
 git tag vX.Y.0 && push          # tag-release.yml / release.yml 接管
-#   version 四方同步 → Makefile ldflags 注入 main.Version → cosign 签名 → SBOM 归档
+#   synth-check 版本校验 → Makefile ldflags 注入 main.Version → cosign 签名 → SBOM 归档
 #   季度: make benchmark 跑 RunQuarterly 自举对比，结果落盘 bench/results/
 ```
 
@@ -319,7 +312,7 @@ etcd/redis 后端测试由 build tag 门控且不在常规套件：make test-dis
 docs/Synth-CLI开发手册.md      # CLI 内部实现深潜（坑位表更细）
 docs/getting-started/*.md       # installation / quickstart / first-agent 图文教程
 docs/cookbook/自定义工具.md custom-provider.md customer-support.md …   # 实战配方
-docs/guide/ReAct循环.md orchestration.md security.md deployment.md     # 专题指南
+synth/docs/guides/ReAct循环.md 多Agent编排.md 安全最佳实践.md 部署与运维.md     # 专题指南
 docs/版本规范.md              # API 兼容承诺与 replace 策略依据
 docs/供应链安全.md   # SBOM / cosign 供应链安全说明
 synth/internal/AGENTS.md  # 30 个子包职责总表

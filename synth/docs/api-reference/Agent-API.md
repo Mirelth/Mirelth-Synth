@@ -84,6 +84,40 @@ type Usage struct {
 }
 ```
 
+## Agent 接口
+
+所有编排模式与 `Pool` 均面向该接口编程（`CapabilityAgent` 是其推荐实现）：
+
+```go
+type Agent interface {
+    Run(ctx context.Context, input Message) (*Response, error)
+    StreamRun(ctx context.Context, input Message) (<-chan StreamEvent, error)
+    Stop()               // 停止当前运行，无返回值
+    Stats() AgentStats   // 运行统计
+    Name() string        // Agent 名称
+}
+```
+
+## 流式运行
+
+`StreamRun` 返回只读事件通道，流结束后由 Provider 关闭：
+
+```go
+ch, err := agent.StreamRun(ctx, input)
+for event := range ch {
+    switch event.Type {
+    case synth.StreamEventThought:
+        fmt.Print(event.Content)
+    case synth.StreamEventToolCall:
+        fmt.Printf("[工具调用] %v\n", event.Data)
+    case synth.StreamEventComplete:
+        fmt.Println("\n[完成]")
+    }
+}
+```
+
+> 需要统一消费 token / 工具 / 生命周期事件时，优先用 `agent.EventsSeq(ctx, msg)`（Go 1.23+ `iter.Seq2`，提前 break 会取消运行）。
+
 ## 构造函数
 
 ```go
@@ -98,12 +132,12 @@ func NewAgent(name, systemPrompt string, model llm.Provider, opts ...Option) (*C
 |--------|------|
 | `WithMaxTurns(n int)` | 设置最大 ReAct 轮次 |
 | `WithTemperature(t float64)` | 设置温度参数 |
-| `WithMemory(mem memory.Memory)` | 注入记忆后端 |
-| `WithToolkit(registry *tools.Registry)` | 注入工具注册表 |
-| `WithPromptTemplate(tmpl PromptTemplate)` | 自定义提示模板 |
+| `WithMemory(m MemoryStore)` | 注入记忆后端（`MemoryStore` 接口：`Add` / `UpdateSummary`） |
+| `WithToolkit(r *tools.Registry)` | 注入工具注册表 |
+| `WithPromptTemplate(t *PromptTemplate)` | 自定义提示模板（`PromptTemplate` 为 `internal/agent/prompt` 的别名） |
 | `WithCache(cache llm.LLMCache)` | 注入 LLM 缓存 |
-| `WithHooks(hooks *HookManager)` | 注入 Hook 管理器 |
-| `WithInputGuard(engine *guardrail.Engine)` | 注入输入端护栏（用户输入进入循环前检查，v3.4-4） |
+| `WithHooks(h Hooks)` | 注入 Hook 管理器（`Hooks` 为 `internal/hooks` 的别名） |
+| `WithInputGuard(g InputGuard)` | 注入输入端护栏，`InputGuard = func(content string) (sanitized string, blocked bool, err error)` |
 
 ## 方法
 
@@ -133,6 +167,10 @@ if err != nil {
 resp, err := agent.Run(ctx, synth.UserMessage("今天北京天气？"))
 fmt.Println(resp.Content)
 ```
+
+## 相关类型
+
+- `AgentStats`：运行统计（轮次、工具调用次数等；`internal/agent/types.go` 的别名）
 
 ## 错误处理
 
