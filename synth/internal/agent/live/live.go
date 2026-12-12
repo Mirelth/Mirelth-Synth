@@ -24,6 +24,14 @@ const (
 	WakeIdleTick = livelong.WakeIdleTick
 )
 
+// soak 判据常量（转发）：崩溃注入下限、自愈点估计下限、Wilson 95% 下界与 z 值。
+const (
+	SoakMinInjections = livelong.SoakMinInjections
+	SoakMinHealRate   = livelong.SoakMinHealRate
+	SoakMinWilsonLB   = livelong.SoakMinWilsonLB
+	WilsonZ95         = livelong.WilsonZ95
+)
+
 type (
 	// WakeSource 自唤醒来源。
 	WakeSource = livelong.WakeSource
