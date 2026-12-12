@@ -235,6 +235,33 @@ func TestMaskArgsRootString(t *testing.T) {
 	}
 }
 
+// TestMaskArgsAuthSchemes Basic/Digest 凭据本体必须整体脱敏（JSON 与非 JSON）。
+func TestMaskArgsAuthSchemes(t *testing.T) {
+	const (
+		basicToken     = "dXNlcjpwYXNz"
+		digestResponse = "6629fae49393a05397450978507c4ef1"
+	)
+	cases := []string{
+		`{"command":"curl -H 'Authorization: Basic dXNlcjpwYXNz' http://x"}`,
+		`"Basic dXNlcjpwYXNz"`,
+		"Authorization: Basic dXNlcjpwYXNz",
+		`Authorization: Digest username="Mufasa", response="6629fae49393a05397450978507c4ef1"`,
+	}
+	for _, raw := range cases {
+		masked, changed := maskArgs(raw, 512)
+		if !changed {
+			t.Errorf("未触发脱敏: %q", raw)
+			continue
+		}
+		if strings.Contains(masked, basicToken) || strings.Contains(masked, digestResponse) {
+			t.Errorf("凭据本体泄露: %q -> %q", raw, masked)
+		}
+		if !strings.Contains(masked, "***") {
+			t.Errorf("脱敏结果缺少 ***: %q", masked)
+		}
+	}
+}
+
 // TestLifecycleSignatureService 验签面板数据源：已注册候选的签名状态与
 // 公钥指纹（SHA-256 前 4 字节 hex，与 wasm.KeyFingerprint 同口径）。
 func TestLifecycleSignatureService(t *testing.T) {
@@ -632,8 +659,8 @@ func TestEventRecorderToolFailure(t *testing.T) {
 	}
 }
 
-// TestEventRecorderConcurrentRequests 同一 agent 出现多个 request_id 时
-// 不把无 request_id 的 turn 事件强行归并（无法可靠归属）。
+// TestEventRecorderConcurrentRequests 并发（请求时间窗重叠）时保留兜底 run：
+// turn/llm 事件无法仅凭事件流可靠归属，不得强行并入任一 request run。
 func TestEventRecorderConcurrentRequests(t *testing.T) {
 	bus := events.NewBus(64)
 	defer bus.Close()
@@ -641,21 +668,91 @@ func TestEventRecorderConcurrentRequests(t *testing.T) {
 	defer rec.Close()
 
 	base := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
-	publishRealisticTurn(t, bus, "agent-a", "req-1", 0, base, false)
-	publishRealisticTurn(t, bus, "agent-a", "req-2", 1, base.Add(time.Second), false)
-	waitForRecorder(t, rec, 10)
+	// run A（req-1）与 run B（req-2）交错执行；turn 事件不带 request_id。
+	seq := []struct {
+		typ     events.EventType
+		offset  time.Duration
+		payload any
+	}{
+		{events.EventTurnStart, 0, map[string]int{"turn": 0}},
+		{events.EventTurnStart, 5 * time.Millisecond, map[string]int{"turn": 0}},
+		{events.EventToolCall, 10 * time.Millisecond, map[string]any{"tool": "read_file", "turn": 0, "request_id": "req-1"}},
+		{events.EventToolCall, 15 * time.Millisecond, map[string]any{"tool": "shell", "turn": 0, "request_id": "req-2"}},
+		{events.EventToolResult, 20 * time.Millisecond, map[string]any{"tool": "read_file", "request_id": "req-1"}},
+		{events.EventToolResult, 25 * time.Millisecond, map[string]any{"tool": "shell", "request_id": "req-2"}},
+		{events.EventTurnEnd, 30 * time.Millisecond, map[string]int{"turn": 0}},
+		{events.EventTurnEnd, 35 * time.Millisecond, map[string]int{"turn": 0}},
+	}
+	for _, s := range seq {
+		if err := bus.PublishAsync(events.Event{
+			Type: s.typ, Source: "agent-a", Timestamp: base.Add(s.offset), Payload: s.payload,
+		}); err != nil {
+			t.Fatalf("发布事件失败: %v", err)
+		}
+	}
+	waitForRecorder(t, rec, len(seq))
 
 	tl := rec.Timeline("")
 	if len(tl.Runs) != 3 {
-		t.Fatalf("runs = %d, want 3（base + 两个 request run）: %+v", len(tl.Runs), tl.Runs)
+		t.Fatalf("runs = %d, want 3（兜底 + 两个 request run）: %+v", len(tl.Runs), tl.Runs)
 	}
-	keys := make(map[string]bool)
+	keys := make(map[string]TurnRun)
 	for _, run := range tl.Runs {
-		keys[run.RunID] = true
+		keys[run.RunID] = run
 	}
 	for _, want := range []string{"agent-a", "agent-a#req-1", "agent-a#req-2"} {
-		if !keys[want] {
+		if _, ok := keys[want]; !ok {
 			t.Errorf("缺少 run %q: %+v", want, keys)
+		}
+	}
+	if got := len(keys["agent-a#req-1"].Events); got != 2 {
+		t.Errorf("req-1 事件 = %d, want 2（仅工具事件）", got)
+	}
+	if got := len(keys["agent-a#req-2"].Events); got != 2 {
+		t.Errorf("req-2 事件 = %d, want 2（仅工具事件）", got)
+	}
+}
+
+// TestEventRecorderSequentialRequestRuns 顺序多轮且每轮都带 request_id：
+// 每个 request key 独立按 turn 边界切分，2 个 run 各 5 条事件。
+func TestEventRecorderSequentialRequestRuns(t *testing.T) {
+	bus := events.NewBus(64)
+	defer bus.Close()
+	rec := NewEventRecorder(bus, 128)
+	defer rec.Close()
+
+	base := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	publishRealisticTurn(t, bus, "agent-a", "req-1", 0, base, false)
+	publishRealisticTurn(t, bus, "agent-a", "req-2", 0, base.Add(time.Second), false)
+	waitForRecorder(t, rec, 10)
+
+	tl := rec.Timeline("")
+	if len(tl.Runs) != 2 {
+		t.Fatalf("runs = %d, want 2: %+v", len(tl.Runs), tl.Runs)
+	}
+	byID := make(map[string]TurnRun, len(tl.Runs))
+	for _, run := range tl.Runs {
+		byID[run.RunID] = run
+	}
+	for _, want := range []struct {
+		id  string
+		req string
+	}{
+		{"agent-a#req-1", "req-1"},
+		{"agent-a#req-2", "req-2"},
+	} {
+		run, ok := byID[want.id]
+		if !ok {
+			t.Fatalf("缺少 run %q: %+v", want.id, byID)
+		}
+		if len(run.Events) != 5 {
+			t.Fatalf("%s events = %d, want 5: %+v", want.id, len(run.Events), run.Events)
+		}
+		if run.RequestID != want.req || run.Turns != 1 {
+			t.Errorf("%s run = %+v", want.id, run)
+		}
+		if run.Events[0].Kind != "turn.start" || run.Events[4].Kind != "turn.end" {
+			t.Errorf("%s 事件顺序不符: %+v", want.id, run.Events)
 		}
 	}
 }

@@ -184,22 +184,33 @@ func eventKind(t events.EventType) string {
 	return string(t)
 }
 
-// isRunBoundary 新一轮 run 的边界：agent 启动，或 turn 序号从 0 重新开始。
-// 真实事件流中 turn.* 不携带 request_id，靠该边界把无 id 事件归属到相邻 run。
-func isRunBoundary(e recordedEvent) bool {
-	if e.kind == "agent.start" {
-		return true
+// runBoundaries 标记 base 中可作为 run 起点的边界：agent 启动，或 turn 序号
+// 从 0 重新开始 / 不回增（上一轮结束、新一轮开始）。真实事件流中 turn.* 不
+// 携带 request_id，靠该边界把无 id 事件归属到相邻 run。
+func runBoundaries(base []recordedEvent) []bool {
+	out := make([]bool, len(base))
+	lastTurn := -2
+	for i, e := range base {
+		switch e.kind {
+		case "agent.start":
+			out[i] = true
+		case "turn.start":
+			if e.turn <= lastTurn || e.turn == 0 {
+				out[i] = true
+			}
+			lastTurn = e.turn
+		}
 	}
-	return e.kind == "turn.start" && e.turn == 0
+	return out
 }
 
 // groupByRun 按 run 分组并做 request_id 归并。
 //
 // 真实 ReAct 事件中 turn.*/llm.* 的 payload 为 map[string]int，发布侧只对
 // map[string]string 注入 request_id，导致同一 run 的 turn 事件与工具事件
-// 落入不同分组。若某 agent 在缓冲内只出现一个 request_id，则把无
-// request_id 的事件并入该 run；出现多个 request_id（并发 run）时保持
-// 分离，避免凭空推断归属。
+// 落入不同分组。适配器对每个 request key 独立按「agent.start / turn.start(0)」
+// 边界切分无 request_id 事件的时间窗：窗口互不重叠（顺序多轮）时各自归并；
+// 请求时间窗或切分窗重叠（并发 run）时保留兜底分组，避免凭空推断归属。
 func groupByRun(entries []recordedEvent) ([]string, map[string][]recordedEvent) {
 	order := make([]string, 0, 8)
 	groups := make(map[string][]recordedEvent, 8)
@@ -217,69 +228,96 @@ func groupByRun(entries []recordedEvent) ([]string, map[string][]recordedEvent) 
 			requestKeys[agent] = append(requestKeys[agent], key)
 		}
 	}
+
+	type runWindow struct {
+		key        string
+		start, end int
+		first      time.Time
+		last       time.Time
+	}
 	merged := make(map[string]bool, 4)
 	for agent, keys := range requestKeys {
-		if len(keys) != 1 {
-			continue
-		}
 		base, ok := groups[agent]
-		if !ok {
+		if !ok || len(base) == 0 {
 			continue
 		}
-		req := groups[keys[0]]
-		if len(req) == 0 {
+		// 按 request 首事件时间排序，保证切分与并发判定确定性。
+		sort.SliceStable(keys, func(i, j int) bool {
+			return earliestEvent(groups[keys[i]]).Before(earliestEvent(groups[keys[j]]))
+		})
+
+		windows := make([]runWindow, 0, len(keys))
+		bounds := runBoundaries(base)
+		for _, key := range keys {
+			req := groups[key]
+			if len(req) == 0 {
+				continue
+			}
+			first, last := earliestEvent(req), latestEvent(req)
+			startIdx := 0
+			for i, e := range base {
+				if e.at.After(first) {
+					break
+				}
+				if bounds[i] {
+					startIdx = i
+				}
+			}
+			endIdx := len(base)
+			for i := startIdx; i < len(base); i++ {
+				if base[i].at.After(last) && bounds[i] {
+					endIdx = i
+					break
+				}
+			}
+			if startIdx < endIdx {
+				windows = append(windows, runWindow{key: key, start: startIdx, end: endIdx, first: first, last: last})
+			}
+		}
+
+		// 并发（请求时间窗或切分窗重叠）时不做归属推导，保留兜底 run。
+		overlap := false
+		for i := 0; i < len(windows) && !overlap; i++ {
+			for j := i + 1; j < len(windows); j++ {
+				a, b := windows[i], windows[j]
+				if a.first.Before(b.last) && b.first.Before(a.last) {
+					overlap = true
+					break
+				}
+				if a.start < b.end && b.start < a.end {
+					overlap = true
+					break
+				}
+			}
+		}
+		if overlap {
 			continue
 		}
 
-		// request 事件的时间窗（用于切分无 request_id 的历史事件）。
-		reqFirst, reqLast := req[0].at, req[0].at
-		for _, e := range req {
-			if e.at.Before(reqFirst) {
-				reqFirst = e.at
+		assigned := make([]bool, len(base))
+		for _, w := range windows {
+			events := append([]recordedEvent{}, groups[w.key]...)
+			events = append(events, base[w.start:w.end]...)
+			_, suffix, _ := strings.Cut(w.key, "#")
+			for i := range events {
+				events[i].runID = w.key
+				if events[i].requestID == "" {
+					events[i].requestID = suffix
+				}
 			}
-			if e.at.After(reqLast) {
-				reqLast = e.at
+			sort.SliceStable(events, func(i, j int) bool { return events[i].at.Before(events[j].at) })
+			groups[w.key] = events
+			for i := w.start; i < w.end; i++ {
+				assigned[i] = true
 			}
 		}
 
-		// 仅合并属于本 run 的无 request_id 事件：从 req 开始前最后一个
-		// agent.start / turn.start(0) 边界起，到 req 结束后第一个边界止。
-		// 这样上一轮（尤其是无工具事件的轮次）不会并入新 run。
-		startIdx := 0
+		rest := make([]recordedEvent, 0, len(base))
 		for i, e := range base {
-			if e.at.After(reqFirst) {
-				break
-			}
-			if isRunBoundary(e) {
-				startIdx = i
+			if !assigned[i] {
+				rest = append(rest, e)
 			}
 		}
-		endIdx := len(base)
-		for i := startIdx; i < len(base); i++ {
-			if base[i].at.After(reqLast) && isRunBoundary(base[i]) {
-				endIdx = i
-				break
-			}
-		}
-		segment := base[startIdx:endIdx]
-		if len(segment) == 0 {
-			continue
-		}
-		rest := make([]recordedEvent, 0, len(base)-len(segment))
-		rest = append(rest, base[:startIdx]...)
-		rest = append(rest, base[endIdx:]...)
-
-		events := append([]recordedEvent{}, req...)
-		events = append(events, segment...)
-		_, suffix, _ := strings.Cut(keys[0], "#")
-		for i := range events {
-			events[i].runID = keys[0]
-			if events[i].requestID == "" {
-				events[i].requestID = suffix
-			}
-		}
-		sort.SliceStable(events, func(i, j int) bool { return events[i].at.Before(events[j].at) })
-		groups[keys[0]] = events
 		if len(rest) == 0 {
 			delete(groups, agent)
 			merged[agent] = true
@@ -297,6 +335,27 @@ func groupByRun(entries []recordedEvent) ([]string, map[string][]recordedEvent) 
 		}
 	}
 	return kept, groups
+}
+
+// earliestEvent / latestEvent 事件时间窗（调用方保证非空）。
+func earliestEvent(events []recordedEvent) time.Time {
+	t := events[0].at
+	for _, e := range events[1:] {
+		if e.at.Before(t) {
+			t = e.at
+		}
+	}
+	return t
+}
+
+func latestEvent(events []recordedEvent) time.Time {
+	t := events[0].at
+	for _, e := range events[1:] {
+		if e.at.After(t) {
+			t = e.at
+		}
+	}
+	return t
 }
 
 // Timeline 聚合 turn 时间线：按 run 分组，耗时取可对账的时间差。
@@ -669,8 +728,11 @@ func maskValue(v any) (any, bool) {
 }
 
 var (
-	// Bearer 凭据：保留方案名，令牌整体替换。
-	bearerTokenPattern = regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+`)
+	// 认证方案 + 凭据（Bearer/Basic/Negotiate/NTLM）：整体替换为 ***，
+	// 凭据本体不得输出（Basic 的 base64 用户名口令同理）。
+	authSchemePattern = regexp.MustCompile(`(?i)\b(?:bearer|basic|negotiate|ntlm)\s+[A-Za-z0-9._~+/=-]{8,}`)
+	// Digest 凭据为逗号分隔的多个参数，按整段（同一行/同一字符串值）脱敏。
+	digestCredentialPattern = regexp.MustCompile(`(?i)\bdigest\s+[^\r\n]*=[^\r\n]*`)
 	// 敏感键值对（token=xxx / api_key: "xxx"）；键名含敏感词即命中。
 	secretKVPattern = regexp.MustCompile(`(?i)\b([A-Za-z0-9_.-]*(?:token|key|secret|password|passwd|authorization|credential)[A-Za-z0-9_.-]*)\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&]+)`)
 	// 常见密钥前缀的裸令牌（sk-… / ghp_… / AKIA… / xox?-…）。
@@ -681,8 +743,14 @@ var (
 func maskSensitiveString(s string) (string, bool) {
 	out := s
 	changed := false
-	if bearerTokenPattern.MatchString(out) {
-		out = bearerTokenPattern.ReplaceAllString(out, "$1 ***")
+	// 先处理认证方案，避免 secretKVPattern 只吃掉「Authorization: Basic」
+	// 而把真正凭据留在后面。
+	if digestCredentialPattern.MatchString(out) {
+		out = digestCredentialPattern.ReplaceAllString(out, "***")
+		changed = true
+	}
+	if authSchemePattern.MatchString(out) {
+		out = authSchemePattern.ReplaceAllString(out, "***")
 		changed = true
 	}
 	if secretKVPattern.MatchString(out) {
