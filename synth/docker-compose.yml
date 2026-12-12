@@ -1,14 +1,7 @@
 services:
   go-demo:
     build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["sh", "/opt/synth-demo/run-go.sh"]
+      context: ..
+      dockerfile: synth/Dockerfile
+    command: ["/usr/local/bin/synth-basic"]
     container_name: synth-go-demo
-
-  ts-demo:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["sh", "/opt/synth-demo/run-ts.sh"]
-    container_name: synth-ts-demo
