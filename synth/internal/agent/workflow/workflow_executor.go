@@ -1,7 +1,10 @@
 // workflow_executor.go — 节点级执行器
 //   - executeNode：调度节点类型的分发 + 错误处理（retry/skip/fallback）
-//   - executeTaskNode / executeConditionNode / executeFallbackNode / executeParallelNode
-//   - retryNodeExecution + parallelResult
+//   - executeTaskNode / executeConditionNode / executeFallbackNode
+//   - retryNodeExecution
+//
+// 并行分叉的并发调度由 workflow_graph.go 编译到状态图扇出完成，本文件不再
+// 维护独立的并行执行路径。
 //
 // 注意：本文件依赖 workflow_evaluator.go 中的 evaluate* / compareValues / toFloat64 /
 // renderTemplate / buildPrompt / applyInputMapping / applyOutputMapping。
@@ -10,7 +13,6 @@ package workflow
 import (
 	"context"
 	"encoding/json"
-	"sync"
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/core"
@@ -156,60 +158,6 @@ func (w *WorkflowExecution) executeConditionNode(ctx context.Context, node *Work
 func (w *WorkflowExecution) executeFallbackNode(ctx context.Context, node *WorkflowNode, input map[string]any) (map[string]any, error) {
 	w.emitEvent("fallback_executed", node.ID, nil)
 	return w.executeTaskNode(ctx, node, input)
-}
-
-// executeParallelNode 并行执行所有子节点，结果以 "{nodeID}_{key}" 为前缀合并
-func (w *WorkflowExecution) executeParallelNode(ctx context.Context, node *WorkflowNode, input map[string]any) (map[string]any, error) {
-	childTransitions := w.transitions[node.ID]
-	if len(childTransitions) == 0 {
-		return input, nil
-	}
-
-	var wg sync.WaitGroup
-	resultsCh := make(chan *parallelResult, len(childTransitions))
-
-	for _, trans := range childTransitions {
-		childNode, exists := w.nodes[trans.To]
-		if !exists {
-			continue
-		}
-
-		wg.Add(1)
-		go func(cn *WorkflowNode) {
-			defer wg.Done()
-
-			output, err := w.executeNode(ctx, cn, input)
-			resultsCh <- &parallelResult{
-				nodeID: cn.ID,
-				output: output,
-				error:  err,
-			}
-		}(childNode)
-	}
-
-	wg.Wait()
-	close(resultsCh)
-
-	mergedOutput := make(map[string]any)
-	for result := range resultsCh {
-		if result.error != nil {
-			mergedOutput[result.nodeID+"_error"] = result.error.Error()
-		}
-		if result.output != nil {
-			for k, v := range result.output {
-				mergedOutput[result.nodeID+"_"+k] = v
-			}
-		}
-	}
-
-	return mergedOutput, nil
-}
-
-// parallelResult 是并行执行的子节点结果（私有类型，不导出）
-type parallelResult struct {
-	nodeID string
-	output map[string]any
-	error  error
 }
 
 // retryNodeExecution 按 MaxRetries 次数重试任务节点（线性退避）

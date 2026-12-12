@@ -1,7 +1,10 @@
-// workflow_engine.go — 工作流调度器：Execute 入口 + 5 个 execute* 调度方法
-// （Linear / Conditional / Loop / ParallelForkJoin / StateMachine）
+// workflow_engine.go — 工作流执行入口。
 //
-// 每个 execute* 方法负责按其工作流类型遍历节点并执行，最终写入 w.result。
+// 五种工作流类型（linear / conditional / loop / parallel_fork_join /
+// state_machine）在 Execute 时统一编译为一张 StateGraph，再由
+// stategraph.Graph.Run 单次驱动；编译细节与节点语义见 workflow_graph.go。
+// 历史上五条独立的 execute* 遍历路径（executeLinear / executeConditional /
+// executeLoop / executeParallelForkJoin / executeStateMachine）已删除。
 package workflow
 
 import (
@@ -11,6 +14,11 @@ import (
 )
 
 // Execute 执行工作流
+//
+// 内部先按 WorkflowConfig.Type 把工作流编译成状态图，再单次执行；节点执行
+// 记录、WorkflowEvent、WorkflowMetrics 与 WorkflowResult 的字段语义与编译前
+// 保持一致。状态（节点间流转的 map[string]any）必须可 JSON 序列化，否则返回
+// 包装 ErrStateNotSerializable 的明确错误。
 func (w *WorkflowExecution) Execute(initialInput map[string]any) (*WorkflowResult, error) {
 	w.mu.Lock()
 	w.status = WfStatusRunning
@@ -34,16 +42,8 @@ func (w *WorkflowExecution) Execute(initialInput map[string]any) (*WorkflowResul
 
 	var err error
 	switch w.config.Type {
-	case LinearWorkflow:
-		err = w.executeLinear(ctx, initialInput)
-	case ConditionalWorkflow:
-		err = w.executeConditional(ctx, initialInput)
-	case LoopWorkflow:
-		err = w.executeLoop(ctx, initialInput)
-	case ParallelForkJoin:
-		err = w.executeParallelForkJoin(ctx, initialInput)
-	case StateMachine:
-		err = w.executeStateMachine(ctx, initialInput)
+	case LinearWorkflow, ConditionalWorkflow, LoopWorkflow, ParallelForkJoin, StateMachine:
+		err = w.executeGraph(ctx, initialInput)
 	default:
 		err = fmt.Errorf("unsupported workflow type: %s", w.config.Type)
 	}
@@ -75,303 +75,4 @@ func (w *WorkflowExecution) Execute(initialInput map[string]any) (*WorkflowResul
 	})
 
 	return w.result, err
-}
-
-// executeLinear 线性工作流：按转换顺序依次执行节点
-func (w *WorkflowExecution) executeLinear(ctx context.Context, input map[string]any) error {
-	currentID := w.startNodeID
-	currentInput := input
-
-	for currentID != "" {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		node, exists := w.nodes[currentID]
-		if !exists {
-			return fmt.Errorf("node not found: %s", currentID)
-		}
-
-		output, err := w.executeNode(ctx, node, currentInput)
-		if err != nil {
-			return fmt.Errorf("node %s execution error: %w", node.ID, err)
-		}
-
-		currentInput = output
-
-		// 检查暂停请求
-		if err := w.checkPause(ctx); err != nil {
-			return err
-		}
-
-		transitions := w.transitions[currentID]
-		if len(transitions) == 0 {
-			break
-		}
-
-		nextID := ""
-		for _, trans := range transitions {
-			if w.evaluateTransitionCondition(trans, output) {
-				nextID = trans.To
-				break
-			}
-		}
-
-		currentID = nextID
-	}
-
-	return nil
-}
-
-// executeConditional 条件分支工作流：每节点检查 node.Condition，按转换条件选择 next
-func (w *WorkflowExecution) executeConditional(ctx context.Context, input map[string]any) error {
-	currentID := w.startNodeID
-	currentInput := input
-
-	for currentID != "" {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		node, exists := w.nodes[currentID]
-		if !exists {
-			return fmt.Errorf("node not found: %s", currentID)
-		}
-
-		if node.Condition != nil && !w.evaluateNodeCondition(node.Condition, currentInput) {
-			w.recordExecution(node, currentInput, nil, NodeSkipped, 0)
-			w.emitEvent("node_skipped", node.ID, nil)
-		} else {
-			output, err := w.executeNode(ctx, node, currentInput)
-			if err != nil {
-				if w.config.ErrorHandling.ContinueOnError {
-					w.emitEvent("node_error_continued", node.ID, map[string]any{"error": err.Error()})
-					output = currentInput
-				} else {
-					return err
-				}
-			}
-			currentInput = output
-		}
-
-		transitions := w.transitions[currentID]
-		if len(transitions) == 0 {
-			break
-		}
-
-		nextID := ""
-		for _, trans := range transitions {
-			if trans.Condition == nil || trans.Condition.Type == "always" ||
-				w.evaluateTransitionCondition(trans, currentInput) {
-				nextID = trans.To
-				w.result.Metrics.BranchesTaken.Add(1)
-				break
-			}
-		}
-
-		currentID = nextID
-	}
-
-	return nil
-}
-
-// executeLoop 循环工作流：节点带 LoopEndNode 时按 node.Condition 决定是否结束
-func (w *WorkflowExecution) executeLoop(ctx context.Context, input map[string]any) error {
-	currentID := w.startNodeID
-	currentInput := input
-	loopCount := 0
-
-	for currentID != "" && loopCount < w.config.MaxIterations {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		loopCount++
-		w.iterationCount = loopCount
-
-		node, exists := w.nodes[currentID]
-		if !exists {
-			return fmt.Errorf("node not found: %s", currentID)
-		}
-
-		if node.Type == LoopEndNode {
-			if node.Condition != nil && !w.evaluateNodeCondition(node.Condition, currentInput) {
-				break
-			}
-		}
-
-		output, err := w.executeNode(ctx, node, currentInput)
-		if err != nil {
-			return fmt.Errorf("loop iteration %d error: %w", loopCount, err)
-		}
-
-		currentInput = output
-
-		w.SetVariable("_iteration", loopCount)
-		w.SetVariable("_loop_input", currentInput)
-
-		transitions := w.transitions[currentID]
-		if len(transitions) == 0 {
-			break
-		}
-
-		nextID := ""
-		for _, trans := range transitions {
-			if w.evaluateTransitionCondition(trans, currentInput) {
-				nextID = trans.To
-				break
-			}
-		}
-
-		currentID = nextID
-	}
-
-	w.result.Metrics.Iterations.Store(int64(loopCount))
-	return nil
-}
-
-// executeParallelForkJoin 并行分叉合并：遇到 ParallelNode 时调用 executeParallelNode
-func (w *WorkflowExecution) executeParallelForkJoin(ctx context.Context, input map[string]any) error {
-	currentID := w.startNodeID
-	currentInput := input
-
-	for currentID != "" {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		node, exists := w.nodes[currentID]
-		if !exists {
-			return fmt.Errorf("node not found: %s", currentID)
-		}
-
-		if node.Type == ParallelNode {
-			output, err := w.executeParallelNode(ctx, node, currentInput)
-			if err != nil {
-				return err
-			}
-			currentInput = output
-
-			childTransitions := w.transitions[node.ID]
-			if len(childTransitions) == 0 {
-				break
-			}
-
-			downstreamSet := make(map[string]bool)
-			for _, trans := range childTransitions {
-				childTrans := w.transitions[trans.To]
-				for _, ct := range childTrans {
-					downstreamSet[ct.To] = true
-				}
-			}
-
-			if len(downstreamSet) == 1 {
-				for nextID := range downstreamSet {
-					currentID = nextID
-				}
-			} else if len(downstreamSet) > 1 {
-				for nextID := range downstreamSet {
-					currentID = nextID
-					break
-				}
-			} else {
-				break
-			}
-		} else {
-			output, err := w.executeNode(ctx, node, currentInput)
-			if err != nil {
-				return err
-			}
-			currentInput = output
-
-			transitions := w.transitions[currentID]
-			if len(transitions) == 0 {
-				break
-			}
-
-			nextID := ""
-			for _, trans := range transitions {
-				if w.evaluateTransitionCondition(trans, currentInput) {
-					nextID = trans.To
-					break
-				}
-			}
-
-			currentID = nextID
-		}
-	}
-
-	return nil
-}
-
-// executeStateMachine 状态机：每个状态对应一个节点，按 transition 选择 next state
-func (w *WorkflowExecution) executeStateMachine(ctx context.Context, input map[string]any) error {
-	currentState := w.startNodeID
-	currentInput := input
-
-	maxIter := w.config.MaxIterations
-	if maxIter <= 0 {
-		maxIter = defaultMaxIterations
-	}
-	iterations := 0
-
-	for currentState != "" {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		iterations++
-		if iterations > maxIter {
-			return fmt.Errorf("state machine exceeded max iterations (%d), possible infinite loop at state %q", maxIter, currentState)
-		}
-
-		node, exists := w.nodes[currentState]
-		if !exists {
-			return fmt.Errorf("state not found: %s", currentState)
-		}
-
-		output, err := w.executeNode(ctx, node, currentInput)
-		if err != nil {
-			return fmt.Errorf("state %s error: %w", currentState, err)
-		}
-
-		currentInput = output
-		w.SetVariable("_current_state", currentState)
-
-		// 检查暂停请求
-		if err := w.checkPause(ctx); err != nil {
-			return err
-		}
-
-		transitions := w.transitions[currentState]
-		if len(transitions) == 0 {
-			break
-		}
-
-		nextState := ""
-		for _, trans := range transitions {
-			if w.evaluateTransitionCondition(trans, output) {
-				nextState = trans.To
-				w.emitEvent("state_transition", currentState, map[string]any{
-					"from": currentState,
-					"to":   nextState,
-				})
-				break
-			}
-		}
-
-		currentState = nextState
-	}
-
-	return nil
 }
