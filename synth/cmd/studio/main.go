@@ -1,7 +1,7 @@
 // Command studio 启动 Synth Studio 后端 HTTP 服务。
 //
-// 提供 studio/web 四面板（Chaos Lab / Cluster / Learning / Marketplace）
-// 依赖的 /api/v1/* 端点。
+// 提供内嵌原生面板（go:embed + html/template + Vanilla JS，内联 SVG 图表）
+// 与 /api/v1/* 端点，单二进制离线运行，不依赖 Node、npm 或远程 CDN。
 //
 // v7.4 起**默认接入真实引擎**：chaos(ChaosEngine) / cluster(ClusterManager) /
 // learning(SelfModel) / marketplace(持久化 TemplateRegistry) / autonomy(AutonomyRuntime) /
@@ -13,7 +13,7 @@
 //	go run ./cmd/studio -addr :8090 -token <bearer>   # 启用鉴权
 //	go run ./cmd/studio -demo                          # 回退 demo 数据
 //
-// Studio Web 开发模式：npm run dev（vite.config.ts 已将 /api 代理到 :8090）。
+// 启动后浏览器访问 http://localhost:8090/ 即可使用面板（面板本身零外网依赖）。
 package main
 
 import (

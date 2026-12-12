@@ -11,7 +11,7 @@
 // 默认使用 demo 实现（demo.go），保证开箱即可演示；真实引擎通过
 // WithChaos / WithCluster / WithLearning / WithMarketplace 注入。
 //
-// 响应类型与 studio/web/src/pages/*.tsx 中前端定义的接口一一对应。
+// 响应类型与原生离线面板（assets/static/app.js）消费的 JSON 字段一一对应。
 package studio
 
 import (
@@ -19,7 +19,7 @@ import (
 	"net/http"
 )
 
-// ===== 前端契约类型（与 studio/web/src/pages/ 中 TS 接口对齐） =====
+// ===== 前端契约类型（与 assets/static/app.js 中面板数据结构对齐） =====
 
 // Experiment 混沌实验定义。
 type Experiment struct {
@@ -145,7 +145,7 @@ type Deployment struct {
 	DeployedAt string `json:"deployedAt"`
 }
 
-// ===== v3.3-v3.6 面板契约类型（与 studio/web/src/pages/*.tsx 对齐） =====
+// ===== v3.3-v3.6 面板契约类型（与 assets/static/app.js 对齐） =====
 
 // AutonomyGoal 自治目标条目（AutonomyMonitor.tsx GoalInfo）。
 type AutonomyGoal struct {
