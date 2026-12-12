@@ -35,6 +35,10 @@ const (
 	AGUIEventToolCallResult     AGUIEventType = "TOOL_CALL_RESULT"
 	AGUIEventStateSnapshot      AGUIEventType = "STATE_SNAPSHOT"
 	AGUIEventStateDelta         AGUIEventType = "STATE_DELTA"
+	// AGUIEventStateGraphInterrupt 是 StateGraph 节点中断的审批请求帧（v8.x
+	// 持久化 HITL）。前端收到后渲染审批卡片，并以 Resume(checkpointID,
+	// decision) 回传决定；checkpointID 见事件帧 messageId / result.checkpointId。
+	AGUIEventStateGraphInterrupt AGUIEventType = "STATE_GRAPH_INTERRUPT"
 )
 
 // AGUIEvent 表示一条标准 AG-UI SSE 协议事件帧。
