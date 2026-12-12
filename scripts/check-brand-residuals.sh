@@ -6,7 +6,7 @@
 #
 # 用法：bash scripts/check-brand-residuals.sh
 # CI：.cnb.yml 的「品牌名残留检查」stage、.github/workflows/ci.yml 的
-#     version-consistency job 均调用本脚本。
+#     docs-version job（Docs Links & Version Consistency (synth-check)）均调用本脚本。
 #
 # 说明：
 #   - 模式用字符类断开（如 agent[p]rimordia），避免脚本自身被自己命中；
