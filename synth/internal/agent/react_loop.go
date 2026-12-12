@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/compaction"
+	agentcontext "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/context"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
@@ -117,6 +119,15 @@ type ReActConfig struct {
 	// ToolIntelligence 工具智能配置（Task 7：IntelligenceHook 桥接）
 	// 非 nil 时自动在 ReAct 循环中记录工具使用画像 + 缺口检测 + 自动创建工具
 	ToolIntelligence *ToolIntelligenceConfig
+
+	// AutoCompaction 自动上下文压缩配置（Phase2 P0-3）。
+	// nil（默认）表示关闭，ReAct 循环行为与压缩能力落地前完全一致；
+	// 非 nil 时每轮上下文裁剪处检查 token 阈值，超阈压缩为
+	// 「system prompt + 原始任务目标 + 摘要标记 + 最近 N 轮」。
+	// 压缩作用于每轮送往 LLM 的上下文视图；运行期 history 仍完整保留，
+	// 供 checkpoint 恢复与审计回溯使用。
+	// 阈值与保留轮数见 compaction.Config；也可用链式 API WithAutoCompaction 开启。
+	AutoCompaction *compaction.Config
 }
 
 // ReActAgent implements the ReAct (Reasoning + Acting) pattern
@@ -310,7 +321,7 @@ func (a *ReActAgent) resolveCapabilities(requestID string) *capabilityCache {
 		eventPublisher:  a.getEventPublisher(),
 		checkpointStore: a.getCheckpointStore(),
 		failureStore:    a.getFailureStore(),
-		contextWindow:   a.getContextWindowStrategy(),
+		contextWindow:   a.resolveContextWindow(),
 		summarizer:      a.getSummarizer(),
 		fileScope:       a.getFileScope(),
 		toolkit:         a.getToolkit(),
@@ -351,6 +362,54 @@ func (a *ReActAgent) resolveCapabilities(requestID string) *capabilityCache {
 			c.toolDefinitions = convertToolDefsToLLMDefinitions(defs)
 		}
 	}
+	return c
+}
+
+// ===== Phase2 P0-3：自动上下文压缩接线 =====
+
+// resolveContextWindow 解析本轮生效的上下文窗口策略。
+//
+// 未启用自动压缩（config.AutoCompaction == nil，默认）时原样返回链式注入的策略，
+// 行为与压缩能力落地前完全一致；启用时返回 compaction.Compactor——超阈压缩，
+// 未超阈委托下游策略。下游优先级：Config.Delegate > 链式注入的策略 > 默认滑动窗口
+// （与 trimContext 的默认路径保持同一上限 defaultMaxHistoryMessages）。
+func (a *ReActAgent) resolveContextWindow() ContextWindowStrategy {
+	injected := a.getContextWindowStrategy()
+	cfgPtr := a.config.AutoCompaction
+	if cfgPtr == nil {
+		return injected
+	}
+	cfg := *cfgPtr
+	if cfg.Delegate == nil {
+		cfg.Delegate = injected
+	}
+	if cfg.Delegate == nil {
+		cfg.Delegate = agentcontext.NewDefaultStrategy(defaultMaxHistoryMessages)
+	}
+	return compaction.New(cfg)
+}
+
+// WithAutoCompaction 启用自动上下文压缩（Phase2 P0-3），返回可继续链式调用的
+// CapabilityAgent。默认关闭：不调用本方法时 ReAct 循环行为零变化。
+//
+// 开启后每轮 ReAct 在上下文裁剪处检查 token 阈值（context.EstimateHistoryTokens，
+// 计入 ToolCalls），超阈压缩为「system prompt + 原始任务目标 + 摘要标记 + 最近 N 轮」，
+// 压缩后仍超阈值时回落到 token 预算裁剪。阈值与保留轮数见 compaction.Config。
+func (a *ReActAgent) WithAutoCompaction(cfg compaction.Config) *CapabilityAgent {
+	c := cfg
+	a.config.AutoCompaction = &c
+	if capAgent, ok := a.self.(*CapabilityAgent); ok && capAgent != nil {
+		return capAgent
+	}
+	return a.wrapSelf(&CapabilityAgent{inner: a})
+}
+
+// WithAutoCompaction 是 CapabilityAgent 侧的链式入口，与 ReActAgent 版本同义。
+// 链式 API 实现通常位于 capability_agent.go；本方法随自动压缩能力一并新增，
+// 为保持改动收敛置于此文件。
+func (c *CapabilityAgent) WithAutoCompaction(cfg compaction.Config) *CapabilityAgent {
+	cc := cfg
+	c.inner.config.AutoCompaction = &cc
 	return c
 }
 

@@ -252,6 +252,7 @@ func NewA2ATaskManager() *a2a.TaskManagerImpl
 func NewA2ATaskManagerWithStore(store A2ATaskStore) (*a2a.TaskManagerImpl, error)
 func NewA2ATextPart(text string) A2ATextPart
 func NewAGUIHandler(a Agent, opts ...AGUIOption) *AGUIHandler
+func NewContextCompactor(cfg AutoCompactionConfig) *ContextCompactor
 func NewEmbeddingAdapter(provider llm.Provider, dimensions int) memory.EmbeddingProvider
 func NewEventBusAdapter(bus *events.Bus) agent.EventPublisher
 func NewKnowledgeSearcherAdapter(store *memory.RAGStore) builtin.KnowledgeSearcher
@@ -373,6 +374,7 @@ type AnthropicProvider = llm.AnthropicProvider
 type AppOption func(*options)
 type Argument = orchestration.Argument
 type AspectSentiment = llm.AspectSentiment
+type AutoCompactionConfig = compaction.Config
 type AzureConfig = llm.AzureConfig
 type AzureOpenAIProvider = llm.AzureOpenAIProvider
 type BackendType = memory.BackendType
@@ -423,6 +425,7 @@ type CompressorSummary = memory.CompressorSummary
 type Config = llm.Config
 type ConsistentHash = cluster.ConsistentHash
 type ContentPart = agent.ContentPart
+type ContextCompactor = compaction.Compactor
 type ContextWindowCapable = agent.ContextWindowCapable
 type ContextWindowStrategy = agent.ContextWindowStrategy
 type CostCapable = agent.CostCapable

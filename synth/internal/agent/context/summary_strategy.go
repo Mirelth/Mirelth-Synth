@@ -72,17 +72,17 @@ func (s *SummarizingStrategy) Trim(messages []core.Message, maxMessages int) []c
 		result = append(result, *goal)
 	}
 
-	// 中间历史折叠为摘要标记
+	// 中间历史折叠为摘要标记。
+	// 标记本身占用一个保留位：若不计入预算，末尾截断会把最新的消息裁掉，
+	// 「保留最近 N 条」的语义被破坏（Phase2 P0-3 自动压缩回归修复）。
 	dropped := len(messages) - effectiveMax
-	if dropped > 0 {
-		result = append(result, core.Message{
-			Role:    core.RoleSystem,
-			Content: fmt.Sprintf("[上下文已压缩：省略 %d 条历史消息]", dropped),
-		})
-	}
+	result = append(result, core.Message{
+		Role:    core.RoleSystem,
+		Content: fmt.Sprintf("[上下文已压缩：省略 %d 条历史消息]", dropped),
+	})
 
-	// 保留最近 (effectiveMax - preserved) 条（跳过已保留项）
-	recent := effectiveMax - preserved
+	// 保留最近 (effectiveMax - preserved - 标记位) 条（跳过已保留项）
+	recent := effectiveMax - preserved - 1
 	if recent < 0 {
 		recent = 0
 	}

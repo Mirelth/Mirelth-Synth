@@ -83,3 +83,25 @@ func TestSummarizingStrategy_NoSystem(t *testing.T) {
 		t.Errorf("无系统消息时也应保留目标, got %+v", got)
 	}
 }
+
+// TestSummarizingStrategy_KeepsNewestMessage 回归（Phase2 P0-3）：
+// 折叠标记占用保留位，末尾截断不得裁掉最新的消息——否则「保留最近 N 条」被破坏。
+func TestSummarizingStrategy_KeepsNewestMessage(t *testing.T) {
+	s := NewSummarizingStrategy(6)
+	history := append(
+		[]core.Message{{Role: core.RoleSystem, Content: "system"}},
+		msgs([]core.Role{
+			core.RoleUser, core.RoleAssistant, core.RoleUser, core.RoleAssistant,
+			core.RoleUser, core.RoleAssistant, core.RoleUser,
+		})...,
+	)
+	newest := history[len(history)-1]
+
+	got := s.Trim(history, 6)
+	if len(got) > 6 {
+		t.Fatalf("裁剪后 len = %d, want <= 6", len(got))
+	}
+	if last := got[len(got)-1]; last.Content != newest.Content {
+		t.Fatalf("末条应为最新消息 %q, got %q", newest.Content, last.Content)
+	}
+}
