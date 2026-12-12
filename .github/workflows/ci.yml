@@ -7,7 +7,9 @@ on:
     branches: [main]
 
 jobs:
-  # ===== 变更范围检测：按 source root 选择性触发 Go/TS 检查 =====
+  # ===== 变更范围检测：按 source root 选择性触发 Go 检查 =====
+  # 纯 Go 仓库（sdk/{typescript,python,rust} 与 extensions/* 已于 Batch2 删除），
+  # 故过滤器只保留 go 与 workspace 两个维度。
   changes:
     name: Detect Changed Scope
     runs-on: ubuntu-latest
@@ -16,11 +18,7 @@ jobs:
       pull-requests: read
     outputs:
       go: ${{ steps.filter.outputs.go }}
-      ts: ${{ steps.filter.outputs.ts }}
-      py: ${{ steps.filter.outputs.py }}
-      rust: ${{ steps.filter.outputs.rust }}
       workspace: ${{ steps.filter.outputs.workspace }}
-      dual-line: ${{ steps.filter.outputs.dual-line }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -29,24 +27,10 @@ jobs:
           filters: |
             go:
               - 'synth/**'
-            ts:
-              - 'sdk/typescript/**'
-            py:
-              - 'sdk/python/**'
-            rust:
-              - 'sdk/rust/**'
             workspace:
               - 'wasm/**'
               - 'pgvector/**'
               - 'gateway/**'
-            # 双线召回门的共享输入：任一变更都可能让两份夹具"同向过期"，必须触发对账 job。
-            dual-line:
-              - 'docs/evals/**'
-              - 'scripts/dual-line-recall-check.mjs'
-              - '.github/workflows/ci.yml'
-              - 'synth/Makefile'
-              - 'synth/bench/results/s0-3-recall-go.json'
-              - 'sdk/typescript/bench/results/s0-3-recall-ts.json'
 
   test:
     name: Go Test (${{ matrix.os }}, Go ${{ matrix.go-version }})
@@ -222,37 +206,6 @@ jobs:
           go install github.com/google/go-licenses@latest
           go-licenses check ./... 2>&1 || echo "::warning::许可证检查发现问题（非阻塞）"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: sdk/typescript/package-lock.json
-
-      - name: Install npm dependencies
-        working-directory: sdk/typescript
-        run: npm ci
-
-      - name: Run npm audit (runtime dependencies, blocking)
-        working-directory: sdk/typescript
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: Run npm audit (dev dependencies, informational)
-        working-directory: sdk/typescript
-        run: npm audit --audit-level=high
-        continue-on-error: true
-
-      - name: Run Socket security scan
-        working-directory: sdk/typescript
-        env:
-          SOCKET_API_KEY: ${{ secrets.SOCKET_API_KEY }}
-        run: |
-          if [ -n "$SOCKET_API_KEY" ]; then
-            npx @socketsecurity/cli scan --strict || echo "::warning::Socket 扫描发现问题"
-          else
-            echo "::notice::Socket API key 未配置，跳过 Socket 扫描"
-          fi
-        continue-on-error: true
-
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -302,118 +255,6 @@ jobs:
             echo "::error::Incompatible API changes detected. Review before merging."
             exit 1
           }
-
-  ts-test:
-    name: TypeScript SDK Test (${{ matrix.os }})
-    needs: [changes]
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: sdk/typescript/package-lock.json
-
-      - name: Install dependencies
-        working-directory: sdk/typescript
-        run: npm ci
-
-      - name: Type check
-        working-directory: sdk/typescript
-        run: npx tsc --noEmit
-
-      - name: Lint (ESLint)
-        working-directory: sdk/typescript
-        run: npm run lint
-
-      - name: Build
-        working-directory: sdk/typescript
-        run: npm run build
-
-      - name: API Compatibility Check
-        working-directory: sdk/typescript
-        run: npx api-extractor run --local
-
-      - name: Test with coverage
-        working-directory: sdk/typescript
-        run: npm test -- --coverage
-
-      - name: Upload TS coverage
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ts-coverage
-          path: sdk/typescript/coverage
-
-  python-sdk:
-    name: Python SDK Check
-    runs-on: ubuntu-latest
-    needs: [changes]
-    if: needs.changes.outputs.py == 'true'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.11'
-
-      - name: Syntax check (compileall)
-        working-directory: sdk/python
-        run: python -m compileall -q synth
-
-      - name: Import check
-        working-directory: sdk/python
-        run: python -c "from synth.client import Synth; from synth import __version__; print('Python SDK import OK, version', __version__)"
-
-      - name: Verify no mojibake (U+FFFD) in source
-        working-directory: sdk/python
-        run: |
-          if grep -rlP '\xEF\xBF\xBD' synth/ ; then
-            echo "::error::Python SDK 源码存在 U+FFFD 乱码字符（编码损坏），请修复。"
-            exit 1
-          fi
-          echo "OK: Python SDK 源码无乱码"
-
-      - name: Run unit tests (stdlib unittest, 本地 mock 服务)
-        working-directory: sdk/python
-        run: python -m unittest discover -s tests -v
-
-  rust-sdk:
-    name: Rust SDK Check
-    runs-on: ubuntu-latest
-    needs: [changes]
-    if: needs.changes.outputs.rust == 'true'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-        with:
-          # pin 到 SHA 后 github.action_ref 不再是 'stable'，必须显式声明 toolchain
-          toolchain: stable
-          components: clippy
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          workspaces: sdk/rust
-
-      - name: Build (check)
-        working-directory: sdk/rust
-        run: cargo build --locked
-
-      - name: Clippy lint
-        working-directory: sdk/rust
-        run: cargo clippy -- -D warnings
-
-      - name: Test (本地 TcpListener mock 服务)
-        working-directory: sdk/rust
-        run: cargo test --locked
 
   build-cli:
     name: Build CLI
@@ -664,138 +505,10 @@ jobs:
           go build ./...
           go test -count=1 ./...
 
-  # ===== S0-3 双线召回对账门（Go 臂 × TS 臂） =====
-  # 背景：scripts/dual-line-recall-check.mjs 自 S0-3 落地起就是"门存在但从不运行"——
-  # 全仓（CI / Makefile / nightly / release）零消费者，对账结论只存在于人工批次里。
-  # 本 job 把它接线进 CI，并且不只做"已提交夹具互相对账"（那种对账在两侧同步漂移时仍绿），
-  # 而是先用 SYNTH_WRITE_S03_RESULTS=1 真跑两侧 lexical 底档臂，再对账，最后断言
-  # 重生成结果与已提交夹具逐字节一致（夹具确定性）。两臂均为离线 lexical 降级位臂
-  # （semantic=false，语义臂 ≥0.95 需真实端点，带降级豁免），实测重生成零 diff。
-  dual-line-recall:
-    name: Dual-Line Recall Reconciliation (S0-3)
-    runs-on: ubuntu-latest
-    needs: [changes]
-    # 触发面必须覆盖"两臂共享输入"：语料 docs/evals/**、门脚本 scripts/**、工作流自身与两份夹具
-    # （否则改语料 → 两夹具同向过期 → job 不跑 → 假绿）。
-    # 注：带连字符的 output 名用**方括号**取值（`outputs['dual-line']`）——点号写法在生态中虽常见
-    # （如 actions/cache 的 `steps.cache.outputs.cache-hit`），但 GitHub 官方表达式文档未对连字符做
-    # 明文承诺；方括号写法无歧义，故此处取零风险形式（2026-10-17 复核建议）。
-    if: >-
-      needs.changes.outputs.go == 'true' ||
-      needs.changes.outputs.ts == 'true' ||
-      needs.changes.outputs['dual-line'] == 'true'
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.10'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: sdk/typescript/package-lock.json
-
-      - name: Install npm dependencies
-        working-directory: sdk/typescript
-        run: npm ci
-
-      # 单一真源：四步（先删夹具重生成两臂 → 对账 → 夹具零 diff/无 untracked）都定义在
-      # synth/Makefile 的 dual-line-recall 目标里，CI 不再复制一份步骤（避免两处漂移）。
-      - name: S0-3 双线召回对账（make -C synth dual-line-recall）
-        env:
-          CGO_ENABLED: 0
-        run: make -C synth dual-line-recall
-
-  # ===== API 契约基线检查（防 pkg/ 公共 API 契约过期） =====
-
-  contract-baseline:
-    name: API Contract Baseline Check
-    runs-on: ubuntu-latest
-    needs: [changes]
-    if: needs.changes.outputs.go == 'true'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.26.10'
-
-      - name: Cache Go modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-1.26-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-1.26-
-
-      - name: Download dependencies
-        run: go mod download
-
-      - name: Regenerate API contract and check drift
-        working-directory: synth
-        run: |
-          go run ./scripts/api-extract/ -no-timestamp -output /tmp/api-contract.json
-          if ! cmp -s /tmp/api-contract.json ../sdk/typescript/api-contract.json; then
-            echo "::error::sdk/typescript/api-contract.json 与当前 pkg/ 公共 API 漂移。"
-            echo "::error::请在 synth/ 下运行 'make api-extract'（或 go run ./scripts/api-extract/ -no-timestamp -output ../sdk/typescript/api-contract.json）并提交更新。"
-            diff ../sdk/typescript/api-contract.json /tmp/api-contract.json | head -40 || true
-            exit 1
-          fi
-          echo "OK: API 契约与当前代码一致"
-
-  # ===== Phase 4: 跨语言同步验证 =====
-
-  # ===== v3.9-3：文档站自动构建 =====
-  # vitepress 文档站每次 PR/推送自动构建，确保文档可发布、无断链错误。
-  docs-build:
-    name: Docs Build (vitepress)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: sdk/typescript/package-lock.json
-
-      - name: Install dependencies
-        working-directory: sdk/typescript
-        run: npm ci
-
-      - name: Build docs site
-        working-directory: sdk/typescript
-        run: npm run docs:build
-
-      - name: Dead-link gate (v4.4-4)
-        run: node scripts/check-docs-links.mjs
-
-  cross-language-check:
-    name: Cross-Language API Compatibility
-    runs-on: ubuntu-latest
-    needs: [changes, test, ts-test]
-    if: always() && needs.changes.outputs.go == 'true' && needs.changes.outputs.ts == 'true'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.26.10'
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '20'
-
-      - name: Run cross-language API compatibility check
-        run: node scripts/cross-language-api-check.mjs
-
-      - name: Run dual-SDK version sync check
-        run: node scripts/version-sync-check.mjs
+  # ===== V7 S0 题面冻结与台账结构门（行为评估见 eval.yml） =====
 
   eval-gates:
-    name: Eval Registry & Dual-Line Gates (V7 S0)
+    name: Eval Registry Gates (V7 S0)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -804,10 +517,6 @@ jobs:
         with:
           python-version: '3.11'
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '20'
-
       # V7 新规 R4：题面一经冻结不得修改——台账与磁盘 sha256 对账，漂移即红
       - name: 题面冻结门（eval-manifest verify）
         run: python3 scripts/eval-manifest.py --verify
@@ -815,31 +524,32 @@ jobs:
       - name: 题面台账结构自检（留出比例 ≥30% / id 唯一）
         run: python3 scripts/eval-manifest.py --check
 
-      # S0-5：双线豁免矩阵进 CI（豁免必须带理由与升格条件；已落地路径必须存在）
-      - name: 双线豁免矩阵门（dual-line-matrix-check）
-        run: node scripts/dual-line-matrix-check.mjs
-
-  version-consistency:
-    name: Version Consistency Check
+  # ===== 文档死链与版本一致性门（纯 Go：synth/cmd/synth-check） =====
+  # 原 version-consistency job 依赖 scripts/version-check.sh、
+  # scripts/doc-version-consistency.mjs、scripts/check-docs-links.mjs（Batch2/3 已删除）
+  # 与 Node runtime；现由纯 Go 的 synth-check 承接死链 + 版本真值对账，
+  # 全仓无 Node 参与。该门无条件运行（不受 path filter 影响）。
+  docs-version:
+    name: Docs Links & Version Consistency (synth-check)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          node-version: '20'
+          go-version: '1.26.10'
 
-      - name: Run version consistency check
-        run: bash scripts/version-check.sh
+      # 版本真值唯一来源 = synth/pkg/agent.go const Version；
+      # 对账 synth/VERSION、Helm values/Chart 与全部文档版本锚点，同时校验
+      # docs/ 下 Markdown 相对链接无死链（退出码 0 通过 / 1 失败 / 2 参数错误）。
+      - name: synth-check（文档死链 + 版本一致性）
+        working-directory: synth
+        env:
+          CGO_ENABLED: 0
+        run: go run ./cmd/synth-check
 
       - name: Check legacy brand residuals
         run: bash scripts/check-brand-residuals.sh
-
-      # V7.3 整改：版本真值唯一来源 = pkg/agent.go const Version。
-      # 该门无条件运行（不受 path filter 影响），对账 VERSION/TS/Helm/文档锚点/README 统计，
-      # 并覆盖 sdk/typescript/docs 与 synth/docs 的"当前版本"声明。
-      - name: Run doc version consistency check
-        run: node scripts/doc-version-consistency.mjs
 
   perf-regression:
     name: Performance Regression Check

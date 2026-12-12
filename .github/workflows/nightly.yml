@@ -79,14 +79,6 @@ jobs:
           go install github.com/psampaz/go-mod-outdated@latest
           go list -u -m -json all 2>/dev/null | go-mod-outdated -update -direct || true
 
-      - name: npm audit (TypeScript SDK)
-        working-directory: sdk/typescript
-        run: |
-          npm ci
-          npm audit --audit-level=high || echo "::warning::npm audit 发现问题"
-          echo "## 覆盖率报告" >> $GITHUB_STEP_SUMMARY
-          go tool cover -func=coverage.out >> $GITHUB_STEP_SUMMARY
-
   docker-build:
     name: Docker Build Check
     runs-on: ubuntu-latest
@@ -242,112 +234,6 @@ jobs:
             cat synth/llm-bench-report.json >> $GITHUB_STEP_SUMMARY
           else
             echo "未产生报告（无 API Key 或跳过）" >> $GITHUB_STEP_SUMMARY
-          fi
-
-  # ===== TS 真实 LLM 跑分（v3.7-2 双线可比基线） =====
-  # 与 Go 端跑分同一套基准集，产出可比分数。
-  ts-llm-benchmark:
-    name: TS LLM Benchmark (v3.7-2)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: sdk/typescript/package-lock.json
-
-      - name: Install dependencies
-        working-directory: sdk/typescript
-        run: npm ci
-
-      - name: Run TS real LLM benchmark
-        id: tsbench
-        working-directory: sdk/typescript
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: |
-          if [ -z "${OPENAI_API_KEY}" ]; then
-            echo "::warning::OPENAI_API_KEY 未配置，跳过 TS 真实跑分"
-            exit 0
-          fi
-          npx vitest run tests/integration/llm-bench.test.ts 2>&1 | tee ts-llm-bench-log.txt
-
-      - name: Upload TS benchmark log
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ts-llm-bench
-          path: sdk/typescript/ts-llm-bench-log.txt
-          if-no-files-found: ignore
-
-  # ===== 双线真实 LLM 基准对照表（v4.2-5 可比化入 CI） =====
-  # 同一模型在 Go 与 TS 两侧各跑一遍同一基准集，生成对照表
-  # （bench/results/dual/dual-bench-comparison.{json,md}）随 nightly 发布。
-  # 可比化契约：两侧用例集必须一致（scripts/dual-bench-compare.mjs 门禁）。
-  # 未配置 OPENAI_API_KEY 时跳过。
-  dual-bench:
-    name: Dual-Line LLM Benchmark Compare (v4.2-5)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.26.10'
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: sdk/typescript/package-lock.json
-
-      - name: Install TS dependencies
-        working-directory: sdk/typescript
-        run: npm ci
-
-      - name: Run dual-line benchmarks and generate comparison table
-        working-directory: synth
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: |
-          if [ -z "${OPENAI_API_KEY}" ]; then
-            echo "::warning::OPENAI_API_KEY 未配置，跳过双线跑分对照"
-            exit 0
-          fi
-          MODEL=gpt-4o-mini
-          # Go 侧报告
-          go run ./bench/llm-bench --provider openai --model $MODEL \
-            --version nightly --threshold 0 --retries 1 --out go-llm-bench-report.json
-          # TS 侧报告（同一模型同一基准集）
-          (cd ../sdk/typescript && npx --yes tsx bench/llm-bench/main.mts \
-            --model $MODEL --threshold 0 --out ../synth/ts-llm-bench-report.json)
-          # 对照表生成（用例集一致门禁）
-          node ../scripts/dual-bench-compare.mjs \
-            --go-report go-llm-bench-report.json \
-            --ts-report ts-llm-bench-report.json \
-            --out bench/results/dual
-          echo "comparison_generated=true" >> $GITHUB_OUTPUT
-
-      - name: Upload dual-line comparison
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: dual-bench-comparison
-          path: |
-            synth/bench/results/dual/dual-bench-comparison.json
-            synth/bench/results/dual/dual-bench-comparison.md
-          if-no-files-found: ignore
-
-      - name: Summary
-        if: always()
-        run: |
-          echo "## 双线真实 LLM 基准对照表" >> $GITHUB_STEP_SUMMARY
-          if [ -f synth/bench/results/dual/dual-bench-comparison.md ]; then
-            cat synth/bench/results/dual/dual-bench-comparison.md >> $GITHUB_STEP_SUMMARY
-          else
-            echo "未生成对照表（无 API Key 或跳过）" >> $GITHUB_STEP_SUMMARY
           fi
 
   # ===== V7 S0 真实轨评测（冻结题面留出子集，R3/R4 口径） =====
