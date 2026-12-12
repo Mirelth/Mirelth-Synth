@@ -1,11 +1,11 @@
-// cross_language_test.go — Go 侧跨语言行为一致性测试
+// contract_spec_test.go — Go 侧契约一致性测试
 //
-// 读取 sdk/typescript/tests/shared/cross-language-spec.json 中定义的测试规范，
-// 验证 Go 端行为与 TS 端一致。
+// 读取仓库共享 testdata/contract-spec.json 中定义的契约夹具（错误码 / 事件帧 /
+// JSON Schema 契约），验证 Go 端行为符合契约。
 //
 // 运行方式：
 //
-//	go test -run TestCrossLanguage ./pkg/
+//	go test -run TestContract ./pkg/
 package synth
 
 import (
@@ -17,50 +17,47 @@ import (
 	"testing"
 )
 
-// ===== 规范文件加载 =====
+// ===== 契约夹具加载 =====
 
-// crossLanguageSpec 跨语言测试规范顶层结构
-type crossLanguageSpec struct {
+// contractSpec 契约夹具顶层结构
+type contractSpec struct {
 	Version     string          `json:"version"`
 	Description string          `json:"description"`
-	TestSuites  []testSuiteSpec `json:"testSuites"`
+	TestSuites  []contractSuite `json:"testSuites"`
 }
 
-type testSuiteSpec struct {
+type contractSuite struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
-	Cases       []testCaseSpec `json:"cases"`
+	Cases       []contractCase `json:"cases"`
 }
 
-type testCaseSpec struct {
+type contractCase struct {
 	ID          string          `json:"id"`
 	Description string          `json:"description"`
 	Input       json.RawMessage `json:"input"`
 	Expected    json.RawMessage `json:"expected"`
 }
 
-// loadSpec 加载跨语言测试规范文件
-func loadSpec(t *testing.T) *crossLanguageSpec {
+// loadContractSpec 加载仓库共享 testdata 下的契约夹具
+func loadContractSpec(t *testing.T) *contractSpec {
 	t.Helper()
 
-	// 从当前文件位置向上查找 sdk/typescript/tests/shared/cross-language-spec.json
+	// 契约夹具为跨包单一事实源，位于仓库共享 testdata/contract-spec.json
 	_, filename, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("无法获取当前文件路径")
 	}
-
-	// pkg/ -> github.com/Mirelth/Mirelth-Synth/ -> 仓库根 -> sdk/typescript/tests/shared/
-	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filename)))
-	specPath := filepath.Join(repoRoot, "sdk", "typescript", "tests", "shared", "cross-language-spec.json")
+	specPath := filepath.Join(filepath.Dir(filename), "..", "testdata", "contract-spec.json")
 
 	data, err := os.ReadFile(specPath)
 	if err != nil {
-		t.Fatalf("读取跨语言规范文件失败: %v (路径: %s)", err, specPath)
+		t.Fatalf("读取契约夹具失败: %v (路径: %s)", err, specPath)
 	}
 
-	var spec crossLanguageSpec
+	var spec contractSpec
 	if err := json.Unmarshal(data, &spec); err != nil {
-		t.Fatalf("解析跨语言规范文件失败: %v", err)
+		t.Fatalf("解析契约夹具失败: %v", err)
 	}
 
 	return &spec
@@ -68,12 +65,12 @@ func loadSpec(t *testing.T) *crossLanguageSpec {
 
 // ===== 错误码映射测试 =====
 
-// TestCrossLanguage_ErrorCodeMapping 验证 Go 错误码与规范一致
-func TestCrossLanguage_ErrorCodeMapping(t *testing.T) {
-	spec := loadSpec(t)
+// TestContractErrorCodeMapping 验证 Go 错误码与规范一致
+func TestContractErrorCodeMapping(t *testing.T) {
+	spec := loadContractSpec(t)
 
 	// 找到 error_code_mapping 套件
-	var suite *testSuiteSpec
+	var suite *contractSuite
 	for i := range spec.TestSuites {
 		if spec.TestSuites[i].Name == "error_code_mapping" {
 			suite = &spec.TestSuites[i]
@@ -81,7 +78,7 @@ func TestCrossLanguage_ErrorCodeMapping(t *testing.T) {
 		}
 	}
 	if suite == nil {
-		t.Fatal("规范中未找到 error_code_mapping 套件")
+		t.Fatal("契约夹具中未找到 error_code_mapping 套件")
 	}
 
 	// 定义 Go 端所有错误码（按模块分组）
@@ -166,11 +163,11 @@ func cosineSimilarity(a, b []float64) float64 {
 	return dot / (math.Sqrt(normA) * math.Sqrt(normB))
 }
 
-// TestCrossLanguage_VectorOperations 验证向量操作与规范一致
-func TestCrossLanguage_VectorOperations(t *testing.T) {
-	spec := loadSpec(t)
+// TestContractVectorOperations 验证向量操作与规范一致
+func TestContractVectorOperations(t *testing.T) {
+	spec := loadContractSpec(t)
 
-	var suite *testSuiteSpec
+	var suite *contractSuite
 	for i := range spec.TestSuites {
 		if spec.TestSuites[i].Name == "vector_operations" {
 			suite = &spec.TestSuites[i]
@@ -178,7 +175,7 @@ func TestCrossLanguage_VectorOperations(t *testing.T) {
 		}
 	}
 	if suite == nil {
-		t.Fatal("规范中未找到 vector_operations 套件")
+		t.Fatal("契约夹具中未找到 vector_operations 套件")
 	}
 
 	for _, tc := range suite.Cases {
@@ -210,11 +207,11 @@ func TestCrossLanguage_VectorOperations(t *testing.T) {
 
 // ===== 错误处理测试 =====
 
-// TestCrossLanguage_ErrorHandling 验证错误处理行为与规范一致
-func TestCrossLanguage_ErrorHandling(t *testing.T) {
-	spec := loadSpec(t)
+// TestContractErrorHandling 验证错误处理行为与规范一致
+func TestContractErrorHandling(t *testing.T) {
+	spec := loadContractSpec(t)
 
-	var suite *testSuiteSpec
+	var suite *contractSuite
 	for i := range spec.TestSuites {
 		if spec.TestSuites[i].Name == "error_handling" {
 			suite = &spec.TestSuites[i]
@@ -222,7 +219,7 @@ func TestCrossLanguage_ErrorHandling(t *testing.T) {
 		}
 	}
 	if suite == nil {
-		t.Fatal("规范中未找到 error_handling 套件")
+		t.Fatal("契约夹具中未找到 error_handling 套件")
 	}
 
 	for _, tc := range suite.Cases {
@@ -263,8 +260,8 @@ func TestCrossLanguage_ErrorHandling(t *testing.T) {
 
 // ===== GetErrorCode 单元测试 =====
 
-// TestCrossLanguage_GetErrorCode 验证 GetErrorCode 函数行为
-func TestCrossLanguage_GetErrorCode(t *testing.T) {
+// TestContractGetErrorCode 验证 GetErrorCode 函数行为
+func TestContractGetErrorCode(t *testing.T) {
 	tests := []struct {
 		name     string
 		err      error

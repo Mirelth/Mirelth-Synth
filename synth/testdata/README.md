@@ -13,4 +13,6 @@
 4. **禁止**在 testdata 中放密钥/凭据（仓库会公开）。
 
 ## 结构
+- `contract-spec.json` — 跨语言契约夹具（错误码 / 事件帧 / JSON Schema 契约）单一事实源，
+  由 `pkg` 与 `internal/memory` 的契约测试共享读取
 - `memory/` — memory 包 RAG/Episode 夹具

@@ -9,7 +9,7 @@
 //
 // 用法：
 //
-//	go run ./scripts/api-extract/ -output ../sdk/typescript/api-contract.json
+//	go run ./scripts/api-extract/ -output ./scripts/api-extract/testdata/api-contract.json
 //	go run ./scripts/api-extract/ -no-timestamp   # 确定性输出（契约基线对比）
 package main
 
