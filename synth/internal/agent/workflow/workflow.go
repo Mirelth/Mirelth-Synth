@@ -3,6 +3,13 @@
 // 工作流支持五种类型：线性、条件分支、循环、并行分叉合并、状态机。
 // 本包从 internal/agent 父包提取，通过 core 子包引用 Agent 接口，
 // 父包通过类型别名保持向后兼容。
+//
+// 执行内核：Execute 把五种模式统一编译为一张 stategraph.Graph 后单次执行
+// （见 workflow_graph.go），节点执行记录、事件、指标与结果字段语义与原先
+// 五条独立执行路径一致。由于状态图的状态（节点间流转的 map[string]any）
+// 需要 JSON 往返以隔离并发分支，初始输入与节点输出必须可 JSON 序列化：
+// 不可序列化时 Execute 返回包装 ErrStateNotSerializable 的明确错误，不会
+// 静默降级或 panic。JSON 往返会把数字等值规范化为 JSON 原生类型。
 package workflow
 
 import (
