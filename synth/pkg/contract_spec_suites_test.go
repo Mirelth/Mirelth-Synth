@@ -1,15 +1,16 @@
-// cross_language_suites_test.go — Go 侧跨语言行为一致性测试（补齐 11 套件，v3.5-3）
+// contract_spec_suites_test.go — Go 侧契约一致性测试（15 套件）
 //
-// 与 sdk/typescript/tests/shared/cross-language.test.ts 对应，读取同一份
-// cross-language-spec.json，覆盖 tool_execution / json_serialization / llm_provider /
-// health_check / chaos_config / orchestration / governance_quota / security_acl /
-// guardrail_rules / persist_checkpoint / agent_config 共 11 个套件。
+// 读取仓库共享 testdata/contract-spec.json 中的契约夹具，覆盖 tool_execution /
+// json_serialization / llm_provider / health_check / chaos_config /
+// orchestration / governance_quota / security_acl / guardrail_rules /
+// persist_checkpoint / agent_config / autonomy_goal / skills_lifecycle /
+// a2a_interop / realtime_session 共 15 个套件。
 //
 // 使用外部测试包 synth_test，避免 pkg ↔ internal/agent 的 import 环。
 //
 // 运行方式：
 //
-//	go test -run TestCrossLang ./pkg/
+//	go test -run TestContract ./pkg/
 package synth_test
 
 import (
@@ -45,7 +46,7 @@ import (
 	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
-// ===== 规范加载 =====
+// ===== 契约夹具加载 =====
 
 type xlSpec struct {
 	Version     string    `json:"version"`
@@ -72,15 +73,14 @@ func loadXlSpec(t *testing.T) *xlSpec {
 	if !ok {
 		t.Fatal("无法获取当前文件路径")
 	}
-	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filename)))
-	specPath := filepath.Join(repoRoot, "sdk", "typescript", "tests", "shared", "cross-language-spec.json")
+	specPath := filepath.Join(filepath.Dir(filename), "..", "testdata", "contract-spec.json")
 	data, err := os.ReadFile(specPath)
 	if err != nil {
-		t.Fatalf("读取跨语言规范失败: %v", err)
+		t.Fatalf("读取契约夹具失败: %v (路径: %s)", err, specPath)
 	}
 	var spec xlSpec
 	if err := json.Unmarshal(data, &spec); err != nil {
-		t.Fatalf("解析跨语言规范失败: %v", err)
+		t.Fatalf("解析契约夹具失败: %v", err)
 	}
 	return &spec
 }
@@ -181,10 +181,10 @@ func (echoTool) Execute(_ context.Context, args json.RawMessage) (*tools.Result,
 
 // ===== tool_execution（2 用例） =====
 
-func TestCrossLang_ToolExecution(t *testing.T) {
+func TestContractToolExecution(t *testing.T) {
 	suite := loadXlSpec(t).suite("tool_execution")
 	if suite == nil {
-		t.Fatal("规范中未找到 tool_execution 套件")
+		t.Fatal("契约夹具中未找到 tool_execution 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -218,10 +218,10 @@ func TestCrossLang_ToolExecution(t *testing.T) {
 
 // ===== json_serialization（1 用例） =====
 
-func TestCrossLang_JsonSerialization(t *testing.T) {
+func TestContractJsonSerialization(t *testing.T) {
 	suite := loadXlSpec(t).suite("json_serialization")
 	if suite == nil {
-		t.Fatal("规范中未找到 json_serialization 套件")
+		t.Fatal("契约夹具中未找到 json_serialization 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -256,10 +256,10 @@ func TestCrossLang_JsonSerialization(t *testing.T) {
 
 // ===== llm_provider（3 用例） =====
 
-func TestCrossLang_LLMProvider(t *testing.T) {
+func TestContractLLMProvider(t *testing.T) {
 	suite := loadXlSpec(t).suite("llm_provider")
 	if suite == nil {
-		t.Fatal("规范中未找到 llm_provider 套件")
+		t.Fatal("契约夹具中未找到 llm_provider 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -307,10 +307,10 @@ func TestCrossLang_LLMProvider(t *testing.T) {
 
 // ===== health_check（2 用例） =====
 
-func TestCrossLang_HealthCheck(t *testing.T) {
+func TestContractHealthCheck(t *testing.T) {
 	suite := loadXlSpec(t).suite("health_check")
 	if suite == nil {
-		t.Fatal("规范中未找到 health_check 套件")
+		t.Fatal("契约夹具中未找到 health_check 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -347,10 +347,10 @@ func TestCrossLang_HealthCheck(t *testing.T) {
 
 // ===== chaos_config（3 用例） =====
 
-func TestCrossLang_ChaosConfig(t *testing.T) {
+func TestContractChaosConfig(t *testing.T) {
 	suite := loadXlSpec(t).suite("chaos_config")
 	if suite == nil {
-		t.Fatal("规范中未找到 chaos_config 套件")
+		t.Fatal("契约夹具中未找到 chaos_config 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -414,10 +414,10 @@ func TestCrossLang_ChaosConfig(t *testing.T) {
 
 // ===== orchestration（3 用例） =====
 
-func TestCrossLang_Orchestration(t *testing.T) {
+func TestContractOrchestration(t *testing.T) {
 	suite := loadXlSpec(t).suite("orchestration")
 	if suite == nil {
-		t.Fatal("规范中未找到 orchestration 套件")
+		t.Fatal("契约夹具中未找到 orchestration 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -502,10 +502,10 @@ func TestCrossLang_Orchestration(t *testing.T) {
 
 // ===== governance_quota（3 用例） =====
 
-func TestCrossLang_GovernanceQuota(t *testing.T) {
+func TestContractGovernanceQuota(t *testing.T) {
 	suite := loadXlSpec(t).suite("governance_quota")
 	if suite == nil {
-		t.Fatal("规范中未找到 governance_quota 套件")
+		t.Fatal("契约夹具中未找到 governance_quota 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -590,10 +590,10 @@ func TestCrossLang_GovernanceQuota(t *testing.T) {
 
 // ===== security_acl（3 用例） =====
 
-func TestCrossLang_SecurityACL(t *testing.T) {
+func TestContractSecurityACL(t *testing.T) {
 	suite := loadXlSpec(t).suite("security_acl")
 	if suite == nil {
-		t.Fatal("规范中未找到 security_acl 套件")
+		t.Fatal("契约夹具中未找到 security_acl 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -648,10 +648,10 @@ func TestCrossLang_SecurityACL(t *testing.T) {
 
 // ===== guardrail_rules（3 用例） =====
 
-func TestCrossLang_GuardrailRules(t *testing.T) {
+func TestContractGuardrailRules(t *testing.T) {
 	suite := loadXlSpec(t).suite("guardrail_rules")
 	if suite == nil {
-		t.Fatal("规范中未找到 guardrail_rules 套件")
+		t.Fatal("契约夹具中未找到 guardrail_rules 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -699,10 +699,10 @@ func TestCrossLang_GuardrailRules(t *testing.T) {
 
 // ===== persist_checkpoint（3 用例） =====
 
-func TestCrossLang_PersistCheckpoint(t *testing.T) {
+func TestContractPersistCheckpoint(t *testing.T) {
 	suite := loadXlSpec(t).suite("persist_checkpoint")
 	if suite == nil {
-		t.Fatal("规范中未找到 persist_checkpoint 套件")
+		t.Fatal("契约夹具中未找到 persist_checkpoint 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -805,10 +805,10 @@ func TestCrossLang_PersistCheckpoint(t *testing.T) {
 
 // ===== agent_config（2 用例） =====
 
-func TestCrossLang_AgentConfig(t *testing.T) {
+func TestContractAgentConfig(t *testing.T) {
 	suite := loadXlSpec(t).suite("agent_config")
 	if suite == nil {
-		t.Fatal("规范中未找到 agent_config 套件")
+		t.Fatal("契约夹具中未找到 agent_config 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -875,10 +875,10 @@ func parseGoalStateString(t *testing.T, s string) autonomy.GoalState {
 	return autonomy.GoalCreated
 }
 
-func TestCrossLang_AutonomyGoal(t *testing.T) {
+func TestContractAutonomyGoal(t *testing.T) {
 	suite := loadXlSpec(t).suite("autonomy_goal")
 	if suite == nil {
-		t.Fatal("规范中未找到 autonomy_goal 套件")
+		t.Fatal("契约夹具中未找到 autonomy_goal 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -1004,10 +1004,10 @@ func parseSkillVersion(t *testing.T, s string) skills.Version {
 	return v
 }
 
-func TestCrossLang_SkillsLifecycle(t *testing.T) {
+func TestContractSkillsLifecycle(t *testing.T) {
 	suite := loadXlSpec(t).suite("skills_lifecycle")
 	if suite == nil {
-		t.Fatal("规范中未找到 skills_lifecycle 套件")
+		t.Fatal("契约夹具中未找到 skills_lifecycle 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -1083,10 +1083,10 @@ func TestCrossLang_SkillsLifecycle(t *testing.T) {
 	}
 }
 
-func TestCrossLang_A2AInterop(t *testing.T) {
+func TestContractA2AInterop(t *testing.T) {
 	suite := loadXlSpec(t).suite("a2a_interop")
 	if suite == nil {
-		t.Fatal("规范中未找到 a2a_interop 套件")
+		t.Fatal("契约夹具中未找到 a2a_interop 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {
@@ -1187,10 +1187,10 @@ func parseSessionState(t *testing.T, s string) realtime.SessionState {
 	return realtime.SessionIdle
 }
 
-func TestCrossLang_RealtimeSession(t *testing.T) {
+func TestContractRealtimeSession(t *testing.T) {
 	suite := loadXlSpec(t).suite("realtime_session")
 	if suite == nil {
-		t.Fatal("规范中未找到 realtime_session 套件")
+		t.Fatal("契约夹具中未找到 realtime_session 套件")
 	}
 	for _, tc := range suite.Cases {
 		t.Run(tc.ID, func(t *testing.T) {

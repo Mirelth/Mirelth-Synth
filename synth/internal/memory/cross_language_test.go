@@ -1,7 +1,7 @@
 // cross_language_test.go — Go 侧跨语言行为一致性测试
 //
-// 读取 sdk/typescript/tests/shared/cross-language-spec.json 中的测试规范，
-// 验证 Go 端行为与 TS 端一致。覆盖全部 11 个测试套件、33 个用例。
+// 读取仓库共享契约夹具 synth/testdata/contract-spec.json，
+// 验证 Go 端行为与跨语言契约一致。覆盖全部 11 个测试套件、33 个用例。
 //
 // 运行方式：
 //
@@ -53,9 +53,8 @@ func loadCrossLanguageSpec(t *testing.T) *crossLanguageSpec {
 		t.Fatal("无法获取当前文件路径")
 	}
 
-	// internal/memory/ -> internal/ -> github.com/Mirelth/Mirelth-Synth/ -> 仓库根
-	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filename))))
-	specPath := filepath.Join(repoRoot, "sdk", "typescript", "tests", "shared", "cross-language-spec.json")
+	// internal/memory/ -> internal/ -> synth/ -> testdata/contract-spec.json
+	specPath := filepath.Join(filepath.Dir(filename), "..", "..", "testdata", "contract-spec.json")
 
 	data, err := os.ReadFile(specPath)
 	if err != nil {

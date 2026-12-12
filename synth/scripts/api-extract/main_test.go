@@ -10,23 +10,23 @@ import (
 // ===== v4.0-2 契约基线锁定：本地漂移门 =====
 //
 // 验收标准：漂移即失败。
-// 该测试重新提取 pkg/ 公共 API，与提交的 sdk/typescript/api-contract.json 对比，
-// 不一致即失败（提示运行 make api-extract 或 go run ./scripts/api-extract/）。
+// 该测试重新提取 pkg/ 公共 API，与仓库内提交的基线
+// scripts/api-extract/testdata/api-contract.json 对比，不一致即失败
+// （提示运行 make api-extract 或 go run ./scripts/api-extract/）。
 //
 // CI 侧已有 bash 版漂移门（ci.yml contract-baseline job），此测试提供
 // Windows 可运行的本地等价门，开发者提交前即可捕获契约漂移。
 
 // TestAPIContractNoDrift 校验提交的契约基线与实际公共 API 一致。
 func TestAPIContractNoDrift(t *testing.T) {
-	// 从包目录出发定位仓库根
+	// 从包目录出发定位本包夹具与 synth 目录
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("Getwd 失败: %v", err)
 	}
 	// cwd = <repo>/synth/scripts/api-extract
-	repoRoot := filepath.Join(cwd, "..", "..", "..")
-	apDir := filepath.Join(repoRoot, "synth")
-	baselineFile := filepath.Join(repoRoot, "sdk", "typescript", "api-contract.json")
+	baselineFile := filepath.Join(cwd, "testdata", "api-contract.json")
+	apDir := filepath.Join(cwd, "..", "..")
 
 	// 切到 synth 目录，使提取出的 File 路径与基线一致（相对 pkg/...）
 	if err := os.Chdir(apDir); err != nil {
