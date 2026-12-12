@@ -2911,6 +2911,84 @@
       ]
     },
     {
+      "name": "telemetry",
+      "file": "pkg/core/telemetry.go",
+      "types": [
+        {
+          "name": "TelemetryProvider",
+          "kind": "alias",
+          "doc": "TelemetryProvider 遥测 Provider（traces + metrics），与 synth/pkg 同源。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "TelemetryFromEnv",
+          "returns": [
+            "*TelemetryProvider",
+            "bool",
+            "error"
+          ],
+          "doc": "TelemetryFromEnv 从环境变量构造 TelemetryProvider；未配置时返回 (nil, false, nil)。"
+        }
+      ],
+      "variables": [
+        {
+          "name": "WithTelemetry",
+          "doc": "WithTelemetry 将 TelemetryProvider 的 Tracer 与 Metrics 注入 Agent。"
+        }
+      ]
+    },
+    {
+      "name": "typed_dx",
+      "file": "pkg/core/typed_dx.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "RunContext",
+          "kind": "alias",
+          "doc": "RunContext 是带强类型依赖的 Agent 运行上下文，嵌入 context.Context 并承载 Deps。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewTypedTool",
+          "params": [
+            "name string",
+            "desc string",
+            "fn func(...)"
+          ],
+          "returns": [
+            "Tool"
+          ],
+          "doc": "NewTypedTool 由强类型函数构造 Tool，自动从 In 的 struct tag 生成 JSON Schema，"
+        },
+        {
+          "name": "RunTyped",
+          "params": [
+            "ctx context.Context",
+            "agent Agent",
+            "input Message"
+          ],
+          "returns": [
+            "T",
+            "error"
+          ],
+          "doc": "RunTyped 运行 Agent 并把最终文本解码为强类型 T，校验失败带错误信息自动重试（有上限）。"
+        },
+        {
+          "name": "NewRunContext",
+          "params": [
+            "ctx context.Context",
+            "deps Deps"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewRunContext 构造 RunContext；ctx 为 nil 时回退到 context.Background()。"
+        }
+      ]
+    },
+    {
       "name": "debate",
       "file": "pkg/debate.go",
       "stability": "Experimental",
@@ -3673,6 +3751,110 @@
         {
           "name": "NewHookManager",
           "doc": "NewHookManager 创建钩子管理器实例"
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "file": "pkg/internal/telemetryenv/telemetry.go",
+      "functions": [
+        {
+          "name": "With",
+          "params": [
+            "tp *obsotel.TelemetryProvider"
+          ],
+          "returns": [
+            "agent.Option"
+          ],
+          "doc": "With 将 TelemetryProvider 的 Tracer 与 Metrics 一次性注入 Agent。"
+        },
+        {
+          "name": "FromEnv",
+          "params": [
+            "serviceVersion string"
+          ],
+          "returns": [
+            "*obsotel.TelemetryProvider",
+            "bool",
+            "error"
+          ],
+          "doc": "FromEnv 从环境变量构造 TelemetryProvider；未配置时返回 (nil, false, nil)。"
+        },
+        {
+          "name": "ParseOTLPHeaders",
+          "params": [
+            "raw string"
+          ],
+          "returns": [
+            "map[string]string"
+          ],
+          "doc": "ParseOTLPHeaders 解析 \"key=value,key2=value2\" 形式的 OTLP 请求头。"
+        }
+      ],
+      "constants": [
+        {
+          "name": "DefaultServiceVersion",
+          "value": "\"8.0.0\"",
+          "doc": "DefaultServiceVersion 是轻量入口（pkg/core）使用的服务版本占位。"
+        }
+      ]
+    },
+    {
+      "name": "typed",
+      "file": "pkg/internal/typeddx/typed.go",
+      "types": [
+        {
+          "name": "RunContext",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "context.Context",
+              "type": "context.Context"
+            },
+            {
+              "name": "Deps",
+              "type": "Deps"
+            }
+          ],
+          "doc": "RunContext 是带强类型依赖的 Agent 运行上下文。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewTypedTool",
+          "params": [
+            "name string",
+            "desc string",
+            "fn func(...)"
+          ],
+          "returns": [
+            "tools.Tool"
+          ],
+          "doc": "NewTypedTool 由强类型函数构造 tools.Tool："
+        },
+        {
+          "name": "RunTyped",
+          "params": [
+            "ctx context.Context",
+            "ag agent.Agent",
+            "input agent.Message"
+          ],
+          "returns": [
+            "T",
+            "error"
+          ],
+          "doc": "RunTyped 运行 Agent 并把最终文本解码为强类型 T。"
+        },
+        {
+          "name": "NewRunContext",
+          "params": [
+            "ctx context.Context",
+            "deps Deps"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewRunContext 构造 RunContext；ctx 为 nil 时回退到 context.Background()。"
         }
       ]
     },
@@ -6162,6 +6344,56 @@
         {
           "name": "ValidateScopes",
           "doc": "ValidateScopes 验证 Agent 的文件作用域是否存在重叠冲突"
+        }
+      ]
+    },
+    {
+      "name": "typed_dx",
+      "file": "pkg/typed_dx.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "RunContext",
+          "kind": "alias",
+          "doc": "RunContext 是带强类型依赖的 Agent 运行上下文。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewTypedTool",
+          "params": [
+            "name string",
+            "desc string",
+            "fn func(...)"
+          ],
+          "returns": [
+            "Tool"
+          ],
+          "doc": "NewTypedTool 由强类型函数构造 Tool，消除手写 JSON Schema 与 map[string]any 样板代码。"
+        },
+        {
+          "name": "RunTyped",
+          "params": [
+            "ctx context.Context",
+            "agent Agent",
+            "input Message"
+          ],
+          "returns": [
+            "T",
+            "error"
+          ],
+          "doc": "RunTyped 运行 Agent 并把最终文本解码为强类型 T。"
+        },
+        {
+          "name": "NewRunContext",
+          "params": [
+            "ctx context.Context",
+            "deps Deps"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewRunContext 构造 RunContext；ctx 为 nil 时回退到 context.Background()。"
         }
       ]
     },
