@@ -1,8 +1,8 @@
-// remote.go — 模板目录远程协议（v7.4 接线）
+// remote.go — 模板目录远程协议（v7.4 接线，v8.0 Batch 6 并入本包）
 //
-// 复用 internal/marketplace 的 cosign 验签（ECDSA P-256 over SHA-256），
-// 使模板注册表可以从 HTTPS 端点导入目录；未提供签名/公钥时按纯传输导入，
-// 提供任一则强制验签，失败一律拒绝且不产生部分写入。
+// 复用同包的 cosign 验签（ECDSA P-256 over SHA-256），使模板注册表可以从
+// HTTPS 端点导入目录；未提供签名/公钥时按纯传输导入，提供任一则强制验签，
+// 失败一律拒绝且不产生部分写入。
 package marketplace
 
 import (
@@ -12,8 +12,6 @@ import (
 	"io"
 	"net/http"
 	"time"
-
-	remotemarket "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
 )
 
 // maxCatalogBytes 目录响应体上限，防止超大响应耗尽内存。
@@ -56,7 +54,7 @@ func (r *TemplateRegistry) FetchCatalog(ctx context.Context, url, signatureB64, 
 
 	// 验签：以响应体原始字节为签名载荷
 	if signatureB64 != "" || publicKeyPEM != "" {
-		if err := remotemarket.VerifyCosignSignature(body, signatureB64, publicKeyPEM); err != nil {
+		if err := VerifyCosignSignature(body, signatureB64, publicKeyPEM); err != nil {
 			return 0, fmt.Errorf("marketplace: catalog signature verify: %w", err)
 		}
 	}
