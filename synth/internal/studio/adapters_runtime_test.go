@@ -262,6 +262,43 @@ func TestMaskArgsAuthSchemes(t *testing.T) {
 	}
 }
 
+// TestMaskArgsAuthSchemeBoundaries 认证正则的边界：短令牌必须脱敏，
+// 普通英文短语/技术描述不得被误判为凭据。
+func TestMaskArgsAuthSchemeBoundaries(t *testing.T) {
+	cases := []struct {
+		name   string
+		raw    string
+		secret string
+		mask   bool
+	}{
+		{"短 Bearer", "Authorization: Bearer abc123", "abc123", true},
+		{"裸 Bearer 无下限", "Bearer abc", "abc", true},
+		{"短 Basic（user:pass）", "Authorization: Basic dTpw", "dTpw", true},
+		{"Basic 长凭据", "Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz", true},
+		{"普通文本 basic", "basic authentication is enabled", "", false},
+		{"普通文本 digest", "the digest algorithm = sha256 and file path /tmp/x", "", false},
+	}
+	for _, tc := range cases {
+		masked, changed := maskArgs(tc.raw, 512)
+		if changed != tc.mask {
+			t.Errorf("%s: changed = %v, want %v (%q -> %q)", tc.name, changed, tc.mask, tc.raw, masked)
+			continue
+		}
+		if !tc.mask {
+			if masked != tc.raw {
+				t.Errorf("%s: 普通文本被改写: %q -> %q", tc.name, tc.raw, masked)
+			}
+			continue
+		}
+		if strings.Contains(masked, tc.secret) {
+			t.Errorf("%s: 凭据泄露: %q -> %q", tc.name, tc.raw, masked)
+		}
+		if !strings.Contains(masked, "***") {
+			t.Errorf("%s: 缺少 ***: %q", tc.name, masked)
+		}
+	}
+}
+
 // TestLifecycleSignatureService 验签面板数据源：已注册候选的签名状态与
 // 公钥指纹（SHA-256 前 4 字节 hex，与 wasm.KeyFingerprint 同口径）。
 func TestLifecycleSignatureService(t *testing.T) {

@@ -728,11 +728,17 @@ func maskValue(v any) (any, bool) {
 }
 
 var (
-	// 认证方案 + 凭据（Bearer/Basic/Negotiate/NTLM）：整体替换为 ***，
-	// 凭据本体不得输出（Basic 的 base64 用户名口令同理）。
-	authSchemePattern = regexp.MustCompile(`(?i)\b(?:bearer|basic|negotiate|ntlm)\s+[A-Za-z0-9._~+/=-]{8,}`)
-	// Digest 凭据为逗号分隔的多个参数，按整段（同一行/同一字符串值）脱敏。
-	digestCredentialPattern = regexp.MustCompile(`(?i)\bdigest\s+[^\r\n]*=[^\r\n]*`)
+	// 凭据上下文：Authorization / Proxy-Authorization 后接方案与令牌。
+	// Basic/Negotiate/NTLM 只在上下文内匹配，避免把普通英文短语误判为凭据。
+	authContextPattern = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization\s*[:=]\s*)(?:bearer|basic|negotiate|ntlm)\s+[A-Za-z0-9._~+/=-]+`)
+	// Digest 凭据为逗号分隔的参数形态，同样锚定到 Authorization 上下文，
+	// 避免把「digest algorithm = sha256 ...」这类普通文本吞掉。
+	digestContextPattern = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization\s*[:=]\s*)digest\s+[\w-]+\s*=\s*[^,\n]+(?:\s*,\s*[\w-]+\s*=\s*[^,\n]+)*`)
+	// 裸 Bearer：不设长度下限（Bearer abc 也必须整体脱敏）。
+	bareBearerPattern = regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+`)
+	// 裸 Basic：仅当令牌可解析为 base64(user:pass) 时按凭据脱敏，
+	// 从而保留「Basic dTpw」覆盖而不误伤「basic authentication is enabled」。
+	bareBasicPattern = regexp.MustCompile(`(?i)\bbasic\s+([A-Za-z0-9+/=]+)`)
 	// 敏感键值对（token=xxx / api_key: "xxx"）；键名含敏感词即命中。
 	secretKVPattern = regexp.MustCompile(`(?i)\b([A-Za-z0-9_.-]*(?:token|key|secret|password|passwd|authorization|credential)[A-Za-z0-9_.-]*)\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&]+)`)
 	// 常见密钥前缀的裸令牌（sk-… / ghp_… / AKIA… / xox?-…）。
@@ -743,15 +749,22 @@ var (
 func maskSensitiveString(s string) (string, bool) {
 	out := s
 	changed := false
-	// 先处理认证方案，避免 secretKVPattern 只吃掉「Authorization: Basic」
-	// 而把真正凭据留在后面。
-	if digestCredentialPattern.MatchString(out) {
-		out = digestCredentialPattern.ReplaceAllString(out, "***")
+	// 先处理认证上下文（保留 Authorization 键名，值与凭据整体替换），
+	// 避免 secretKVPattern 只吃掉「Authorization: Basic」而把凭据留在后面。
+	if digestContextPattern.MatchString(out) {
+		out = digestContextPattern.ReplaceAllString(out, "$1***")
 		changed = true
 	}
-	if authSchemePattern.MatchString(out) {
-		out = authSchemePattern.ReplaceAllString(out, "***")
+	if authContextPattern.MatchString(out) {
+		out = authContextPattern.ReplaceAllString(out, "$1***")
 		changed = true
+	}
+	if bareBearerPattern.MatchString(out) {
+		out = bareBearerPattern.ReplaceAllString(out, "***")
+		changed = true
+	}
+	if masked, ok := maskBareBasic(out); ok {
+		out, changed = masked, true
 	}
 	if secretKVPattern.MatchString(out) {
 		out = secretKVPattern.ReplaceAllString(out, "$1=***")
@@ -762,6 +775,31 @@ func maskSensitiveString(s string) (string, bool) {
 		changed = true
 	}
 	return out, changed
+}
+
+// maskBareBasic 仅替换可验证为 base64(user:pass) 的裸 Basic 凭据。
+func maskBareBasic(s string) (string, bool) {
+	changed := false
+	out := bareBasicPattern.ReplaceAllStringFunc(s, func(m string) string {
+		sub := bareBasicPattern.FindStringSubmatch(m)
+		if len(sub) < 2 || !isBasicCredential(sub[1]) {
+			return m
+		}
+		changed = true
+		return "***"
+	})
+	return out, changed
+}
+
+// isBasicCredential Basic 令牌必须是 base64 且解码后含 user:pass 冒号。
+func isBasicCredential(token string) bool {
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+		raw, err := enc.DecodeString(token)
+		if err == nil && strings.Contains(string(raw), ":") {
+			return true
+		}
+	}
+	return false
 }
 
 func isSensitiveArgKey(key string) bool {
