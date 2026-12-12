@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cluster"
-	agentmarket "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/marketplace"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/chaos"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
 )
 
 // TestClusterAdapterStatus 真实集群管理器 → Cluster 面板状态映射。
@@ -32,8 +32,8 @@ func TestClusterAdapterStatus(t *testing.T) {
 
 // TestMarketplaceAdapterSearchAndDeployLifecycle 真实模板注册表 + 部署生命周期。
 func TestMarketplaceAdapterSearchAndDeployLifecycle(t *testing.T) {
-	reg := agentmarket.NewTemplateRegistry()
-	tmpl := &agentmarket.AgentTemplate{
+	reg := marketplace.NewTemplateRegistry()
+	tmpl := &marketplace.AgentTemplate{
 		ID: "t1", Name: "T1", Version: "1.0.0", Author: "a",
 		SystemPrompt: "p", Category: "coding",
 	}

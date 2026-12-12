@@ -15,6 +15,7 @@
 | `agent/transport/` | 跨进程传输核心接口与 HTTP 实现（轻量，零 gRPC 传递依赖） |
 | `agent/transport/grpctransport/` | 跨进程 gRPC 传输子包（仅显式引入 gRPC 时拉入 protobuf/grpc） |
 | `agent/planning/` | 任务规划器 |
+| `agent/realtime/live/` | 常驻运行时（自唤醒 / 闲时自调度 / 崩溃自愈 / soak 压缩口径） |
 | `agent/reflection/` | Agent 自反思能力 |
 | `agent/tool_learning/` | 工具学习/自动发现 |
 | `agent/worldmodel/` | 世界模型（状态图/预演/回溯/state-checkpoint；自 v6.1 起 opt-in，**默认仍关闭**："v7.0 翻默认"未执行） |
@@ -23,7 +24,8 @@
 | `concurrency/` | 文件锁等并发原语 |
 | `config/` | 配置热加载 |
 | `debugger/` | 调试器 / Inspector / 可视化编辑器 |
-| `eval/` | 评估框架 |
+| `eval/` | 评估框架（用例集 / 注册表 / 基准 / 统计） |
+| `eval/agentkit/` | Agent 行为评估执行面（匹配 / 包含 / 工具使用 / 组合 / LLM 判定评估器与套件执行器） |
 | `events/` | 内部事件总线 |
 | `governance/` | 治理策略（配额/租户/策略引擎） |
 | `guardrail/` | 输入/输出护栏（注入检测、PII、主题过滤） |
@@ -31,7 +33,7 @@
 | `jsonutil/` | JSON 工具（对象池等） |
 | `llm/` | LLM 抽象层与多家 Provider 实现 |
 | `logger/` | 日志抽象 |
-| `marketplace/` | 插件远程协议 + cosign 验签 |
+| `marketplace/` | Agent 模板市场（模板注册表 / 远程目录 / 部署 / 分布式部署）+ 插件远程协议与 cosign 验签 |
 | `memory/` | 记忆存储（SQLite / InMemory / RAG / HNSW Vector，零 pgx 传递依赖） |
 | `memory/pgvectorstore/` | PostgreSQL/pgvector 向量存储隔离扩展子包（包装根 `pgvector/` 模块） |
 | `metrics/` | Prometheus 指标收集 |
@@ -47,6 +49,12 @@
 | `tools/` | 工具系统（注册表、执行器、`mcp.go` 生产 MCP 客户端/注册表、内置工具） |
 | `tools/mcp/` | 独立 MCP Server / 低层协议子包（服务端工具暴露，与父包客户端职责分离） |
 | `tools/builtin/` | filesystem / shell / web / api / database / code_execution |
+
+> **已废弃兼容入口（Removed in v9.0）**：`agent/eval/`、`agent/marketplace/`、`agent/live/`
+> 自 v8.0 Batch 6 起仅保留类型别名与构造器转发，实现单一事实源分别为
+> `eval/agentkit/`（Agent 行为评估执行面）、`marketplace/`（模板市场与插件远程协议）、
+> `agent/realtime/live/`（常驻运行时）。仓库内调用方一律直接引用 canonical 包，
+> 仅 `agent/eval/adapters.go` 的 `core.Agent` 适配胶水随兼容包保留以便外部代码平滑迁移。
 
 > **公共 API 模块化分层（`synth/pkg` vs `synth/pkg/*`）**：
 > - `synth/pkg/` 为完整汇总公共入口（含全部可选能力，与 `api_surface.golden` 对齐）；

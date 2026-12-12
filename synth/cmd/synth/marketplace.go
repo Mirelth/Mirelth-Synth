@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	agentmarket "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/marketplace"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
 )
 
@@ -509,10 +508,10 @@ func marketplaceRegistryPath() string {
 }
 
 // newMarketplaceRegistry 构造注入 JSON 文件持久化的模板注册表。
-// 该注册表在进程重启后自动恢复，是 agent/marketplace 持久化能力的生产构造点。
-func newMarketplaceRegistry() *agentmarket.TemplateRegistry {
-	return agentmarket.NewTemplateRegistry(
-		agentmarket.WithStore(agentmarket.NewJSONFileStore(marketplaceRegistryPath())),
+// 该注册表在进程重启后自动恢复，是 marketplace 持久化能力的生产构造点。
+func newMarketplaceRegistry() *marketplace.TemplateRegistry {
+	return marketplace.NewTemplateRegistry(
+		marketplace.WithStore(marketplace.NewJSONFileStore(marketplaceRegistryPath())),
 	)
 }
 

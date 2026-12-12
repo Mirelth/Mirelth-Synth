@@ -5,7 +5,7 @@
 //
 // 代谢形态披露：echo-synthetic（无 LLM）——本门测的是常驻运行时工程
 // （自唤醒/预算/守护自愈/审计链/资源斜率），不测模型质量；代谢为合成执行面。
-// 机制在 internal/agent/live/soak.go；本文件只做真实时钟装配与报告落盘。
+// 机制在 internal/agent/realtime/live/soak.go；本文件只做真实时钟装配与报告落盘。
 package main
 
 import (
@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/live"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/realtime/live"
 )
 
 func main() {

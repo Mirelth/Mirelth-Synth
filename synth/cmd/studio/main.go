@@ -38,10 +38,10 @@ import (
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/autonomy"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cluster"
-	agentmarket "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/marketplace"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/realtime"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/chaos"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/studio"
@@ -122,8 +122,8 @@ func buildStudioHandler(demo bool, checkpoints studio.CheckpointService) *studio
 	}
 
 	regPath := filepath.Join(studioDataDir, "templates.json")
-	templateRegistry := agentmarket.NewTemplateRegistry(
-		agentmarket.WithStore(agentmarket.NewJSONFileStore(regPath)),
+	templateRegistry := marketplace.NewTemplateRegistry(
+		marketplace.WithStore(marketplace.NewJSONFileStore(regPath)),
 	)
 	autonomyRT := autonomy.NewAutonomyRuntime(autonomy.RuntimeConfig{
 		StepExecutor: studioStepExecutor{},
