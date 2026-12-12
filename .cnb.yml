@@ -1,18 +1,19 @@
 # CNB 云原生构建流水线
 #
-# 等价于 .github/workflows/ci.yml 的核心检查项（Linux + Go 1.26.10 + Node 24）：
+# 等价于 .github/workflows/ci.yml 的核心检查项（Linux + Go 1.26.10，纯 Go 工具链）：
 #   1. gofmt / go vet（主模块 + 4 个子模块）
 #   2. 全量单元测试（主模块 + gateway/pgvector/wasm/operator）
 #   3. 核心包 race 检测
 #   4. 覆盖率门槛（agent ≥80% / llm、pkg ≥65%）
 #   5. Windows / darwin 交叉编译
-#   6. 版本、deprecation、文档死链、双线矩阵门
-#   7. TS SDK：npm ci / typecheck / vitest / eslint
+#   6. 品牌残留、deprecation、文档死链与版本一致性门（synth/cmd/synth-check）
 #
 # 说明：
 #   - 仅 main 分支的 push 与 PR 触发，避免每个 feature 分支都跑全量；
 #   - api_trigger 供 `cnb build start-build --event api_trigger` 手动验证；
-#   - Go 模块与 build cache 使用节点缓存，首次构建后显著加速。
+#   - Go 模块与 build cache 使用节点缓存，首次构建后显著加速；
+#   - sdk/{typescript,python,rust} 与 extensions/* 已随 Batch2 删除，
+#     原 ts-ci（node:24）与 node:24 版本门阶段一并移除，流水线不再需要 Node runtime。
 
 main:
   push:
@@ -89,46 +90,21 @@ main:
             set -eu
             CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
             CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./...
-        - name: 版本与文档门
-          image: node:24
+        # 文档死链与版本一致性由纯 Go 的 synth/cmd/synth-check 承接
+        # （替代原 scripts/version-check.sh 与 4 个 .mjs 门，均已删除）。
+        # 退出码 0 通过 / 1 失败 / 2 参数错误。
+        - name: 文档死链与版本一致性门（synth-check）
           script: |
             set -eu
-            if ! command -v git >/dev/null 2>&1; then
-              apt-get update -qq && apt-get install -y -qq git
-            fi
-            bash scripts/version-check.sh
+            cd synth
+            CGO_ENABLED=0 go run ./cmd/synth-check
+        - name: Deprecation 标注检查
+          script: |
+            set -eu
             bash scripts/deprecation-check.sh
-            node scripts/version-sync-check.mjs
-            node scripts/doc-version-consistency.mjs
-            node scripts/check-docs-links.mjs
-            node scripts/dual-line-matrix-check.mjs
-
-    - &ts-ci
-      name: ts-ci
-      docker:
-        image: node:24
-        volumes:
-          - /root/.npm:copy-on-write
-      stages:
-        - name: 安装依赖
-          script: |
-            set -eu
-            if ! command -v git >/dev/null 2>&1; then
-              apt-get update -qq && apt-get install -y -qq git
-            fi
-            cd sdk/typescript
-            npm ci --no-audit --no-fund
-        - name: 类型检查
-          script: cd sdk/typescript && npm run typecheck
-        - name: 单元测试
-          script: cd sdk/typescript && npm test
-        - name: Lint
-          script: cd sdk/typescript && npm run lint
 
   pull_request:
     - *go-ci
-    - *ts-ci
 
   api_trigger:
     - *go-ci
-    - *ts-ci
