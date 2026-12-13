@@ -700,6 +700,7 @@ type SimpleTaskExecutor = a2a.SimpleTaskExecutor
 type Specialist = multi_agent.Specialist
 type StateGraphCheckpoint = stategraph.CheckpointInfo
 type StateGraphDecision = stategraph.Decision
+type StateGraphFanOutRouter[S any] = stategraph.FanOutRouter[S]
 type StateGraphInterrupt = stategraph.Interrupt
 type StateGraphMergeFunc[S any] = stategraph.MergeFunc[S]
 type StateGraphNodeFunc[S any] = stategraph.NodeFunc[S]

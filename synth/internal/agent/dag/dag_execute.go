@@ -1,200 +1,33 @@
 package dag
 
-// 本文件从 dag.go 拆分而来，包含 DAG 工作流的执行逻辑（Run + 重试）。
+// 本文件从 dag.go 拆分而来，包含 DAG 工作流的执行入口（Run）与重试策略。
+//
+// 执行内核：Run 把当前定义编译为 stategraph.Graph[dagState] 后执行
+// （编译细节见 dag_graph.go）。原「ready 集合 + 每节点 goroutine + 手工入边
+// 评估」的拓扑循环已删除；调度、并发、终止与循环保护统一交给状态图内核。
 
 import (
 	"context"
-	"maps"
-	"sync"
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/core"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/hooks"
 )
 
+// Run 执行 DAG 工作流。
+//
+// 语义与旧拓扑循环保持一致：
+//   - 同一轮就绪的节点并发执行，全部完成后才推进下一轮；
+//   - 有入边的节点在全部入边判定后执行：无任何活跃入边时记为 Skipped；
+//   - 条件边在源节点完成后评估一次，源节点被跳过或失败时该边不活跃；
+//   - 节点执行失败只记入 DAGResult.Failed，不中断无关分支。
 func (d *DAGWorkflow) Run(ctx context.Context, input string) (*DAGResult, error) {
 	if err := d.Validate(); err != nil {
 		return nil, err
 	}
-
-	d.mu.RLock()
-	nodes := make(map[string]*DAGNode, len(d.nodes))
-	maps.Copy(nodes, d.nodes)
-	edges := make([]DAGEdge, len(d.edges))
-	copy(edges, d.edges)
-	h := d.hooks
-	d.mu.RUnlock()
-
-	start := time.Now()
-
-	outgoing := make(map[string][]int)
-	incoming := make(map[string][]int)
-	for id := range nodes {
-		outgoing[id] = nil
-		incoming[id] = nil
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	for i, edge := range edges {
-		outgoing[edge.From] = append(outgoing[edge.From], i)
-		incoming[edge.To] = append(incoming[edge.To], i)
-	}
-
-	remainingDeps := make(map[string]int)
-	for id := range nodes {
-		remainingDeps[id] = len(incoming[id])
-	}
-
-	result := &DAGResult{
-		NodeResults: make(map[string]*DAGNodeResult),
-		Order:       make([]string, 0, len(nodes)),
-		TotalNodes:  len(nodes),
-	}
-
-	var stateMu sync.Mutex
-
-	for len(result.NodeResults) < len(nodes) {
-		var ready []string
-		for id := range nodes {
-			if _, done := result.NodeResults[id]; done {
-				continue
-			}
-			if remainingDeps[id] == 0 {
-				ready = append(ready, id)
-			}
-		}
-
-		if len(ready) == 0 {
-			break
-		}
-
-		for _, nodeID := range ready {
-			result.NodeResults[nodeID] = &DAGNodeResult{NodeID: nodeID}
-		}
-
-		var wg sync.WaitGroup
-		for _, nodeID := range ready {
-			wg.Add(1)
-			go func(nid string) {
-				defer wg.Done()
-				node := nodes[nid]
-				nr := result.NodeResults[nid]
-
-				// 统一在 defer 中完成 Order 追加与 remainingDeps 递减，
-				// 确保无论执行成功/失败/跳过/panic 都能正确传播
-				defer func() {
-					stateMu.Lock()
-					result.Order = append(result.Order, nid)
-					for _, edgeIdx := range outgoing[nid] {
-						dst := edges[edgeIdx].To
-						if remainingDeps[dst] > 0 {
-							remainingDeps[dst]--
-						}
-					}
-					stateMu.Unlock()
-				}()
-
-				// 评估条件边：仅统计"活跃"的入边
-				// perf-v5 Task 17：先锁内读取 srcResult 快照，锁外评估 edge.Condition 用户回调
-				stateMu.Lock()
-				type edgeSnapshot struct {
-					edge      *DAGEdge
-					srcResult *DAGNodeResult
-				}
-				snapshots := make([]edgeSnapshot, 0, len(incoming[nid]))
-				for _, edgeIdx := range incoming[nid] {
-					edge := &edges[edgeIdx]
-					var src *DAGNodeResult
-					if edge.Condition != nil {
-						src = result.NodeResults[edge.From]
-					}
-					snapshots = append(snapshots, edgeSnapshot{edge: edge, srcResult: src})
-				}
-				hasIncoming := len(incoming[nid]) > 0
-				stateMu.Unlock()
-
-				// 锁外评估用户回调
-				activeCount := 0
-				for _, snap := range snapshots {
-					if snap.edge.Condition == nil {
-						activeCount++
-					} else if snap.srcResult != nil && !snap.srcResult.Skipped && snap.srcResult.Error == nil && snap.edge.Condition(ctx, snap.srcResult) {
-						activeCount++
-					}
-				}
-
-				// 所有活跃条件均为 false → 跳过此节点
-				if hasIncoming && activeCount == 0 {
-					nr.Skipped = true
-					nr.Timestamp = time.Now()
-					stateMu.Lock()
-					result.Skipped++
-					stateMu.Unlock()
-					return
-				}
-
-				nodeInput := input
-				if node.Input != "" {
-					nodeInput = node.Input
-				}
-
-				if h != nil {
-					_ = h.Fire(ctx, &hooks.HookContext{
-						Point:    hooks.HookBeforeDAGNode,
-						AgentID:  nid,
-						Metadata: map[string]any{"node_id": nid},
-					})
-				}
-
-				nodeStart := time.Now()
-				resp, retries, execErr := d.executeWithRetry(ctx, node, nodeInput)
-
-				if h != nil {
-					_ = h.Fire(ctx, &hooks.HookContext{
-						Point:    hooks.HookAfterDAGNode,
-						AgentID:  nid,
-						Error:    execErr,
-						Metadata: map[string]any{"node_id": nid},
-					})
-				}
-
-				nr.Retries = retries
-				nr.Timestamp = time.Now()
-				nr.Duration = time.Since(nodeStart)
-
-				if execErr != nil {
-					nr.Error = execErr
-					stateMu.Lock()
-					result.Failed++
-					stateMu.Unlock()
-					d.metrics.record(nid, nr.Duration, false, retries)
-				} else {
-					nr.Output = resp.Content
-					stateMu.Lock()
-					result.Succeeded++
-					stateMu.Unlock()
-					d.metrics.record(nid, nr.Duration, true, retries)
-				}
-			}(nodeID)
-		}
-		wg.Wait()
-	}
-
-	for id := range nodes {
-		if _, done := result.NodeResults[id]; !done {
-			result.NodeResults[id] = &DAGNodeResult{
-				NodeID:    id,
-				Skipped:   true,
-				Timestamp: time.Now(),
-			}
-			result.Skipped++
-		}
-	}
-
-	result.Duration = time.Since(start)
-	// perf-v4 Task 3：TotalExecutions / TotalDuration 改为无锁原子累加
-	d.metrics.TotalExecutions.Add(1)
-	d.metrics.TotalDuration.Add(int64(result.Duration))
-
-	return result, nil
+	return d.runOnGraph(ctx, input)
 }
 
 // executeWithRetry 带重试的节点执行
@@ -230,5 +63,3 @@ func (d *DAGWorkflow) executeWithRetry(ctx context.Context, node *DAGNode, input
 
 	return resp, policy.MaxRetries, lastErr
 }
-
-// Metrics 返回执行指标
