@@ -20,6 +20,10 @@ type StateGraphNodeFunc[S any] = stategraph.NodeFunc[S]
 // StateGraphRouter 是条件边路由器：返回目标节点名，空串表示终止。
 type StateGraphRouter[S any] = stategraph.Router[S]
 
+// StateGraphFanOutRouter 是条件扇出路由器：返回目标节点名集合，多个目标可
+// 同时命中（并发执行，需要合并函数），空切片或 nil 表示终止。
+type StateGraphFanOutRouter[S any] = stategraph.FanOutRouter[S]
+
 // StateGraphMergeFunc 合并同一超步内并发分支的结果（branches 按节点名排序）。
 type StateGraphMergeFunc[S any] = stategraph.MergeFunc[S]
 

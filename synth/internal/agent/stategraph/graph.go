@@ -2,6 +2,7 @@
 //
 // 能力边界：
 //   - 静态边、条件边（func(S) string，返回值必须已在声明目标集合内，空串表示终止）、
+//     条件扇出边（func(S) []string，多个目标可同时命中，空切片表示终止）、
 //     循环边（由 max-steps 保护）；
 //   - 并发扇出：一个节点声明多条出边时，同层分支并发执行；合并按节点名固定
 //     排序后进行，保证结果与 map 迭代顺序无关；
@@ -94,6 +95,11 @@ type NodeFunc[S any] func(ctx context.Context, state S) (S, error)
 // 返回空串表示该条件边不产生后继（可用于提前终止）。
 type Router[S any] func(state S) string
 
+// FanOutRouter 是条件扇出路由器：入参是该节点执行后的状态，返回目标节点名
+// 集合。集合中的每个目标都会进入下一超步（同时命中时并发执行，因此需要合并
+// 函数）；空切片或 nil 表示不产生后继，空字符串元素被忽略。
+type FanOutRouter[S any] func(state S) []string
+
 // MergeFunc 把同一超步内并发分支的结果合并回状态。
 // branches 按节点名字典序固定排序；base 是超步开始前的状态。
 type MergeFunc[S any] func(base S, branches []NodeResult[S]) (S, error)
@@ -116,10 +122,24 @@ const (
 	RunStatusCompleted RunStatus = "completed"
 )
 
-// conditionalEdge 是节点上的条件边声明。
+// conditionalEdge 是节点上的条件边声明。router 与 fanRouter 至多一个非 nil：
+// 前者为单目标条件边，后者为条件扇出边。
 type conditionalEdge[S any] struct {
-	router  Router[S]
-	targets []string
+	router    Router[S]
+	fanRouter FanOutRouter[S]
+	targets   []string
+}
+
+// next 计算条件边的后继节点集合（未做声明集合校验）。
+func (c *conditionalEdge[S]) next(state S) []string {
+	if c.fanRouter != nil {
+		return c.fanRouter(state)
+	}
+	to := c.router(state)
+	if to == "" {
+		return nil
+	}
+	return []string{to}
 }
 
 // Graph 是有环状态图定义与执行入口。构建方法返回自身以支持链式声明；
@@ -185,6 +205,15 @@ func (g *Graph[S]) AddEdge(from, to string) *Graph[S] {
 // 同一节点多次声明时保留最后一次（文档化覆盖语义）。
 func (g *Graph[S]) AddConditionalEdge(from string, router Router[S], targets ...string) *Graph[S] {
 	g.conds[from] = &conditionalEdge[S]{router: router, targets: append([]string{}, targets...)}
+	return g
+}
+
+// AddConditionalFanOutEdge 声明条件扇出边：router 返回的每个目标都会进入下一
+// 超步，多个目标同时命中时并发执行（需要 WithMerge）。targets 是允许的返回值
+// 集合（用于编译期校验），空切片不代表合法返回值——空切片/nil 表示终止。
+// 同一节点多次声明（含与 AddConditionalEdge 混用）时保留最后一次。
+func (g *Graph[S]) AddConditionalFanOutEdge(from string, router FanOutRouter[S], targets ...string) *Graph[S] {
+	g.conds[from] = &conditionalEdge[S]{fanRouter: router, targets: append([]string{}, targets...)}
 	return g
 }
 
@@ -268,7 +297,7 @@ func (g *Graph[S]) Validate() error {
 		if _, ok := g.nodes[from]; !ok {
 			return fmt.Errorf("%w: conditional edge source %q", ErrNodeNotFound, from)
 		}
-		if cond.router == nil {
+		if cond.router == nil && cond.fanRouter == nil {
 			return fmt.Errorf("%w: node %q", ErrRouterNil, from)
 		}
 		if len(cond.targets) == 0 {
@@ -304,21 +333,24 @@ func (g *Graph[S]) nextFrontier(results []NodeResult[S]) ([]string, error) {
 			set[to] = struct{}{}
 		}
 		if cond := g.conds[r.Node]; cond != nil {
-			to := cond.router(r.State)
-			if to == "" {
-				continue
-			}
-			declared := false
-			for _, candidate := range cond.targets {
-				if candidate == to {
-					declared = true
-					break
+			next := cond.next(r.State)
+			for _, to := range next {
+				// 空字符串在扇出返回集合中表示「该元素不产生后继」。
+				if to == "" {
+					continue
 				}
+				declared := false
+				for _, candidate := range cond.targets {
+					if candidate == to {
+						declared = true
+						break
+					}
+				}
+				if !declared {
+					return nil, fmt.Errorf("%w: node %q returned %q (declared %v)", ErrRouterTargetUnknown, r.Node, to, cond.targets)
+				}
+				set[to] = struct{}{}
 			}
-			if !declared {
-				return nil, fmt.Errorf("%w: node %q returned %q (declared %v)", ErrRouterTargetUnknown, r.Node, to, cond.targets)
-			}
-			set[to] = struct{}{}
 		}
 	}
 	return sortedKeys(set), nil
