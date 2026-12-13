@@ -6,7 +6,8 @@
 > 原因：Eino、ADK-Go、Genkit Go 都不在 [AGENTS.md §2.1](../../../AGENTS.md) 的依赖白名单内，
 > 接入须按 §2.2 走维护者审批。本目录的源码**不得** import 这些框架——否则默认构建
 > 会因缺依赖失败，等于绕过白名单。`TestNoCompetitorFrameworkImports` 会在 CI 中
-> 扫描本包 `.go` 文件并断言这一点。
+> 扫描本包 `.go` 文件并断言这一点；它用 `go/build.MatchFile` 按当前构建约束过滤，
+> 因此按本文加 `//go:build bench_eino` 等文件后，默认构建测试仍保持绿色。
 
 ## 为什么只落地框架与 Synth 臂
 

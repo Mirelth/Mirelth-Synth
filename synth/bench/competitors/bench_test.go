@@ -28,17 +28,17 @@ func BenchmarkSynth_ConcurrentSessions(b *testing.B) {
 	ctx := context.Background()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		wall, sessions, turns, err := concurrentSessions(ctx, scenario)
+		wall, stats, err := concurrentSessions(ctx, scenario)
 		if err != nil {
 			b.Fatal(err)
 		}
-		if sessions != scenario.ConcurrentSessions || turns != sessions*scenario.TurnsPerSession {
-			b.Fatalf("会话/轮数不符: sessions=%d turns=%d", sessions, turns)
+		if stats.Sessions != scenario.ConcurrentSessions || stats.Turns != stats.Sessions*scenario.TurnsPerSession {
+			b.Fatalf("会话/轮数不符: sessions=%d turns=%d", stats.Sessions, stats.Turns)
 		}
 		if wall <= 0 {
 			b.Fatal("墙钟耗时非正")
 		}
-		b.ReportMetric(float64(sessions)/wall.Seconds(), "sessions/s")
+		b.ReportMetric(float64(stats.Sessions)/wall.Seconds(), "sessions/s")
 	}
 }
 

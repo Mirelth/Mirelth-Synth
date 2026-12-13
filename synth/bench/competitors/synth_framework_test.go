@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // referenceResultPath 是落盘参考结果的固定路径（相对本包目录）。
@@ -34,6 +35,25 @@ func TestSynthArmSmoke(t *testing.T) {
 	}
 	if len(first.Notes) == 0 {
 		t.Fatal("结果缺少口径说明 notes")
+	}
+	if want := sessionsPerSecond(time.Duration(first.Metrics.WallTimeUS)*time.Microsecond, first.Metrics.Sessions); first.Metrics.SessionsPerSecond != want {
+		t.Fatalf("sessions_per_second=%v 无法由 wall_time_us=%d 复算（期望 %v）",
+			first.Metrics.SessionsPerSecond, first.Metrics.WallTimeUS, want)
+	}
+
+	// 观测值对账：CallTools 次数 = 会话数 × 轮数，工具调用次数 = 会话数 × (轮数-1)。
+	_, stats, err := concurrentSessions(context.Background(), scenario)
+	if err != nil {
+		t.Fatalf("观测统计运行失败: %v", err)
+	}
+	if stats.Sessions != 8 {
+		t.Fatalf("观测 sessions=%d，期望 8", stats.Sessions)
+	}
+	if wantCalls := 8 * 2; stats.Turns != wantCalls {
+		t.Fatalf("CallTools 观测 %d 次，期望 %d（8 会话 × 2 轮）", stats.Turns, wantCalls)
+	}
+	if wantToolRounds := 8 * 1; stats.ToolCallRounds != wantToolRounds {
+		t.Fatalf("工具调用观测 %d 次，期望 %d（8 会话 × 1 轮）", stats.ToolCallRounds, wantToolRounds)
 	}
 
 	second, err := Run(context.Background(), arm, scenario)

@@ -39,6 +39,8 @@ MockLLM 驱动）与统一 `Framework` 接口，结果按固定字段顺序落�
 > 这些框架；竞品臂目前是返回 `ErrNotApproved` 的占位实现。接入须维护者按 §2.2 批准，
 > 具体步骤、构建标签与需新增的 `require` 见 [`competitors/ADAPTERS.md`](competitors/ADAPTERS.md)。
 > 本机无 `proxy.golang.org` 访问，因此竞品臂无法在此环境实跑。
+> `TestNoCompetitorFrameworkImports` 按当前构建约束过滤源文件：带 `bench_eino` 等标签
+> 的批准后文件不参与默认构建校验，不会与新接入冲突。
 
 ### 复现命令
 
@@ -69,8 +71,13 @@ SYNTH_BENCH_WRITE_RESULTS=1 go test -run TestGenerateReferenceResult ./bench/com
 | `react_overhead_us_per_turn` | ReAct 每轮调度开销 | 50 次运行的聚合耗时 ÷ 总轮数；MockLLM 零延迟、工具零操作，含消息编排与 `Agent` 构建摊销 |
 | `wasm_instantiate_us` | WASM 实例化延迟 | 已编译最小模块的「匿名实例化 + 常量函数调用 + 关闭」均值（100 次采样），不含首次编译 |
 | `binary_bytes` | 二进制体积 | 当前可执行文件大小；`go test` 下是测试二进制，发布版 CLI 需单独构建后测量 |
-| `wall_time_us` / `sessions` / `turns_executed` | 场景规模与墙钟 | 用于派生比值与自洽校验 |
-| `sessions_per_second` | 会话吞吐 | `sessions / wall_time`，两位小数 |
+| `wall_time_us` / `sessions` / `turns_executed` | 场景规模与墙钟 | `turns_executed` 取 MockLLM 的 `CallTools` 观测计数（= `sessions × turns_per_session`），对账失败即报错 |
+| `sessions_per_second` | 会话吞吐 | 由落盘的整数 `wall_time_us` 派生：`sessions / (wall_time_us / 1e6)`，四舍五入到两位小数 |
+
+> 口径细节：耗时类字段（`cold_start_us` / `react_overhead_us_per_turn` / `wall_time_us`）
+> 统一取整数微秒，**不足 1µs 记 1µs 地板值**，避免把真实开销抹成 0；因此 1µs 表示「≤1µs」。
+> `sessions_per_second` 可由 JSON 中的 `sessions` 与 `wall_time_us` 直接复算（两位小数）。
+> 冒烟测试会断言观测计数与场景推导值一致，并复算该比值。
 
 ### 机器无关的相对口径
 

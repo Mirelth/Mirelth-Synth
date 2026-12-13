@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"os"
@@ -136,8 +137,13 @@ func TestAdapterSpecs(t *testing.T) {
 }
 
 // TestNoCompetitorFrameworkImports 守住「不得为了跑分偷偷引入依赖」：
-// 本包所有 .go 源码的 import 声明都不得出现竞品框架的路径。
-// 只解析 import 声明，避免把常量/文档里的路径字样误判为依赖。
+// 当前构建（默认无 tag）会编译的全部 .go 源文件，其 import 声明都不得
+// 出现竞品框架路径。
+//
+// 用 go/build.MatchFile 按当前构建约束过滤：按 ADAPTERS.md 新增的
+// `//go:build bench_eino` 等文件在默认构建下不参与编译，因此不会被误判，
+// 保证「批准后加文件」与「默认构建仍绿」不冲突。只解析 import 声明，
+// 避免把常量/文档里的路径字样误判为依赖。
 func TestNoCompetitorFrameworkImports(t *testing.T) {
 	forbidden := []string{
 		"cloudwego/eino",
@@ -148,10 +154,19 @@ func TestNoCompetitorFrameworkImports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checked := 0
 	for _, entry := range entries {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".go" {
 			continue
 		}
+		matches, err := build.Default.MatchFile(".", entry.Name())
+		if err != nil {
+			t.Fatalf("判断 %s 的构建约束失败: %v", entry.Name(), err)
+		}
+		if !matches {
+			continue
+		}
+		checked++
 		file, err := parser.ParseFile(token.NewFileSet(), entry.Name(), nil, parser.ImportsOnly)
 		if err != nil {
 			t.Fatalf("解析 %s 失败: %v", entry.Name(), err)
@@ -168,5 +183,8 @@ func TestNoCompetitorFrameworkImports(t *testing.T) {
 				}
 			}
 		}
+	}
+	if checked == 0 {
+		t.Fatal("未匹配到任何当前构建文件，守卫失效")
 	}
 }

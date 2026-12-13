@@ -39,7 +39,7 @@ func (s *SynthFramework) Run(ctx context.Context, scenario Scenario) (Result, er
 	if err != nil {
 		return Result{}, err
 	}
-	wall, sessions, turns, err := concurrentSessions(ctx, scenario)
+	wall, stats, err := concurrentSessions(ctx, scenario)
 	if err != nil {
 		return Result{}, err
 	}
@@ -57,6 +57,7 @@ func (s *SynthFramework) Run(ctx context.Context, scenario Scenario) (Result, er
 	}
 	rssBytes, rssSource := peakRSS()
 
+	wallUS := usFloor1(wall)
 	result := Result{
 		SchemaVersion: SchemaVersion,
 		Framework:     s.Name(),
@@ -70,10 +71,11 @@ func (s *SynthFramework) Run(ctx context.Context, scenario Scenario) (Result, er
 			WASMInstantiateUS:      usFloor1(wasmAvg),
 			WASMInstantiateSamples: wasmSamples,
 			BinaryBytes:            binBytes,
-			WallTimeUS:             usFloor1(wall),
-			Sessions:               sessions,
-			Turns:                  turns,
-			SessionsPerSecond:      sessionsPerSecond(wall, sessions),
+			WallTimeUS:             wallUS,
+			Sessions:               stats.Sessions,
+			Turns:                  stats.Turns,
+			// 由落盘的 wall_time_us 派生，保证读者可用 JSON 中的整数微秒复算。
+			SessionsPerSecond: sessionsPerSecond(time.Duration(wallUS)*time.Microsecond, stats.Sessions),
 		},
 		Notes: synthNotes(),
 	}
@@ -112,9 +114,25 @@ func coldStart(ctx context.Context) (time.Duration, error) {
 	return elapsed, nil
 }
 
+// sessionStats 是并发会话阶段的观测统计，用于把「轮数」从推导值变成
+// 可与 MockLLM 调用计数对账的观测值。
+type sessionStats struct {
+	// Sessions 是完成的会话数。
+	Sessions int
+	// Turns 是 MockLLM 的 CallTools 观测调用总数（每个会话每轮一次）。
+	Turns int
+	// ToolCallRounds 是实际发起工具调用的次数（每会话 TurnsPerSession-1 次）。
+	ToolCallRounds int
+}
+
 // concurrentSessions 运行 ConcurrentSessions 个并发会话，每会话
-// TurnsPerSession 轮，返回墙钟耗时、完成会话数与执行轮数。
-func concurrentSessions(ctx context.Context, scenario Scenario) (time.Duration, int, int, error) {
+// TurnsPerSession 轮，返回墙钟耗时与观测统计。
+//
+// 统计来自共享 MockLLM 的原子计数器：每次 CallTools 计一次调用，
+// 返回工具调用的那一次另计入 ToolCallRounds。计数与场景推导值不一致即报错，
+// 避免「结果看起来对、实际少跑/多跑轮」。
+func concurrentSessions(ctx context.Context, scenario Scenario) (time.Duration, sessionStats, error) {
+	model := newMockLLM(scenario.TurnsPerSession)
 	pool := synth.NewPool(synth.PoolConfig{
 		MaxConcurrency: scenario.ConcurrentSessions,
 		DefaultAgent: synth.ReActAgentConfig{
@@ -123,7 +141,7 @@ func concurrentSessions(ctx context.Context, scenario Scenario) (time.Duration, 
 		},
 	})
 	defer pool.Close()
-	pool.SetModel(newMockLLM(scenario.TurnsPerSession))
+	pool.SetModel(model)
 	pool.SetToolkit(newBenchToolkit())
 
 	tasks := make([]synth.TaskConfig, scenario.ConcurrentSessions)
@@ -141,18 +159,33 @@ func concurrentSessions(ctx context.Context, scenario Scenario) (time.Duration, 
 	results, err := pool.Dispatch(ctx, tasks)
 	wall := time.Since(start)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("dispatch %d 会话: %w", len(tasks), err)
+		return 0, sessionStats{}, fmt.Errorf("dispatch %d 会话: %w", len(tasks), err)
 	}
 	if len(results) != len(tasks) {
-		return 0, 0, 0, fmt.Errorf("dispatch 返回 %d 个结果，期望 %d", len(results), len(tasks))
+		return 0, sessionStats{}, fmt.Errorf("dispatch 返回 %d 个结果，期望 %d", len(results), len(tasks))
 	}
 	for _, r := range results {
 		if r == nil || r.Error != nil {
-			return 0, 0, 0, fmt.Errorf("会话失败: %v", firstError(results))
+			return 0, sessionStats{}, fmt.Errorf("会话失败: %v", firstError(results))
 		}
 	}
-	sessions := len(results)
-	return wall, sessions, sessions * scenario.TurnsPerSession, nil
+
+	stats := sessionStats{
+		Sessions:       len(results),
+		Turns:          int(model.CallToolsCount()),
+		ToolCallRounds: int(model.ToolCallRounds()),
+	}
+	expectedCalls := stats.Sessions * scenario.TurnsPerSession
+	if stats.Turns != expectedCalls {
+		return 0, sessionStats{}, fmt.Errorf("MockLLM 调用 %d 次，期望 %d（%d 会话 × %d 轮）",
+			stats.Turns, expectedCalls, stats.Sessions, scenario.TurnsPerSession)
+	}
+	expectedToolRounds := stats.Sessions * (scenario.TurnsPerSession - 1)
+	if stats.ToolCallRounds != expectedToolRounds {
+		return 0, sessionStats{}, fmt.Errorf("工具调用 %d 次，期望 %d（%d 会话 × %d 轮）",
+			stats.ToolCallRounds, expectedToolRounds, stats.Sessions, scenario.TurnsPerSession-1)
+	}
+	return wall, stats, nil
 }
 
 // reactOverheadPerTurn 测量每轮 ReAct 调度开销：用全新 Agent 跑
@@ -196,6 +229,8 @@ func synthNotes() []string {
 		"MockLLM 零延迟、零网络：本结果量的是框架开销、内存与体积，不代表真实模型推理性能。",
 		"竞品臂（eino/adk-go/genkit-go）未接入：不在 AGENTS.md §2.1 白名单内，须维护者批准（见 ADAPTERS.md）。",
 		"cold_start_us 为进程内近似（NewPool -> 首个会话完成）；进程级冷启动需外部 `time` 包装可执行文件。",
+		"turns_executed 取 MockLLM 观测到的 CallTools 调用总数（= sessions × turns_per_session），非纯推导值；不一致时运行直接报错。",
+		"耗时类字段（cold_start_us / react_overhead_us_per_turn / wall_time_us）统一取整数微秒；不足 1µs 记 1µs 地板值，避免把真实开销抹成 0。",
 		"binary_bytes 为 go test 测试二进制大小；发布版 CLI 需单独构建后测量。",
 		"wasm_instantiate_us 为已编译最小模块的匿名实例化 + 常量调用 + 关闭均值。",
 		"跨框架比较应使用同机同场景的派生比值（如 sessions_per_second、us/session）；绝对值随 CPU/OS/Go 版本漂移。",

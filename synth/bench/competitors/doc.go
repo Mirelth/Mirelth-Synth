@@ -16,4 +16,8 @@
 //     MockLLM 零延迟、工具为零操作，故不含推理与网络时间。
 //   - wasm_instantiate_us：已编译模块的「匿名实例化 + 常量函数调用 + 关闭」均值。
 //   - binary_bytes：当前可执行文件（`go test` 下即测试二进制）的大小。
+//
+// 所有计数都取观测值：turns_executed 来自 MockLLM 的 CallTools 调用计数，
+// 与 sessions × turns_per_session 对账失败时运行直接报错。耗时类字段统一取
+// 整数微秒，不足 1µs 记 1µs 地板值，避免把真实开销抹成 0。
 package competitors
