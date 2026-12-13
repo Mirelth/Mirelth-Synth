@@ -33,6 +33,20 @@ most is the **use case**, not the name.
   surface outranks internal roadmap items at the same severity.
 - **Nothing else.** No marketing use without asking you first.
 
+## Ready-to-run reference apps (zero-CGO single binary)
+
+If you are evaluating Synth for internal / air-gapped / DevSecOps workflows,
+start with one of the self-contained reference binaries (each uses only
+`synth/pkg` and the Go standard library):
+
+| Scenario | Entry | Highlights |
+|---|---|---|
+| Quickstart template | `synth init my-agent --template quickstart` | Minimal `synth/pkg/core` (285 transitive deps, zero gRPC/WASM/pgx) |
+| Enterprise secops audit | [`secops-audit`](synth/ecosystem/examples/secops-audit/README.md) | Read-only repo audit, Ed25519-pinned WASM digest plugin, `--serve-agui` |
+| Read-only K8s triage | [`k8s-triage`](synth/ecosystem/examples/k8s-triage/README.md) | Read-only cluster diagnostics with flag-injection rejection |
+| PR compliance gate | [`pr-gate`](synth/ecosystem/examples/pr-gate/README.md) | Local/CI static security & compliance gate |
+| Cross-framework benchmark | [`benchmark-report-v8.md`](docs/benchmark-report-v8.md) | Reproducible comparison vs Eino, ADK-Go, and Genkit Go |
+
 ## Issue triage SLA (self-imposed)
 
 | Channel | Target |
