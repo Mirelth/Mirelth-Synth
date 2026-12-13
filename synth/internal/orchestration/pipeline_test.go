@@ -3,7 +3,10 @@ package orchestration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -653,4 +656,512 @@ func TestPipeline_DefaultValues(t *testing.T) {
 	}
 
 	t.Logf("✓ 正确设置默认值")
+}
+
+// ---- StateGraph 收敛补充用例：三种错误策略 / 超时 / 事件顺序 / 并发 ----
+
+// addStageForTest 注册阶段，失败即终止测试。
+func addStageForTest(t *testing.T, pipeline *Pipeline, stage *Stage) {
+	t.Helper()
+	if err := pipeline.AddStage(stage); err != nil {
+		t.Fatalf("添加阶段 %q 失败: %v", stage.Name, err)
+	}
+}
+
+// drainPipelineEvents 取出当前已缓冲的全部事件（Execute 返回后事件已同步入队）。
+func drainPipelineEvents(pipeline *Pipeline) []*PipelineEvent {
+	events := make([]*PipelineEvent, 0, 8)
+	for {
+		select {
+		case ev := <-pipeline.Events():
+			events = append(events, ev)
+		default:
+			return events
+		}
+	}
+}
+
+// TestPipeline_AbortWrapsStageErrorAndStops 校验 abort 策略：错误可解出原错误、
+// 携带阶段名、终止后续阶段、状态 failed 且无最终输出。
+func TestPipeline_AbortWrapsStageErrorAndStops(t *testing.T) {
+	boom := errors.New("stage boom")
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "a",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_a", nil },
+		OnError: ErrorAbort,
+	})
+
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "b",
+		Handler: func(_ context.Context, _ string) (string, error) { return "", boom },
+		OnError: ErrorAbort,
+	})
+
+	var downstreamRan atomic.Bool
+	addStageForTest(t, pipeline, &Stage{
+		Name: "c",
+		Handler: func(_ context.Context, in string) (string, error) {
+			downstreamRan.Store(true)
+			return in, nil
+		},
+		OnError: ErrorAbort,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "start")
+
+	if err == nil {
+		t.Fatal("abort 策略应返回错误")
+	}
+	if !errors.Is(err, boom) {
+		t.Errorf("返回错误应可解出阶段错误, 得到 %v", err)
+	}
+	if !strings.Contains(err.Error(), "stage 'b' failed") {
+		t.Errorf("错误应携带阶段名, 得到 %v", err)
+	}
+	if result.Status != PipelineStatusFailed {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusFailed, result.Status)
+	}
+	if len(result.StageResults) != 2 {
+		t.Fatalf("期望 2 个阶段结果, 得到 %d", len(result.StageResults))
+	}
+	if sr := result.StageResults[1]; sr.Status != StepFailed || sr.Error == nil {
+		t.Errorf("第二阶段应为 failed 且带错误, 得到 %+v", sr)
+	}
+	if result.FinalOutput != "" {
+		t.Errorf("中止时不应有最终输出, 得到 %q", result.FinalOutput)
+	}
+	if downstreamRan.Load() {
+		t.Error("abort 后第四阶段不应执行")
+	}
+
+	var failed *PipelineEvent
+	for _, ev := range drainPipelineEvents(pipeline) {
+		if ev.Type == "stage_failed" {
+			failed = ev
+		}
+	}
+	if failed == nil || failed.StageName != "b" {
+		t.Fatalf("应发射 stage_failed(b) 事件, 得到 %+v", failed)
+	}
+	data, ok := failed.Data.(map[string]any)
+	if !ok {
+		t.Fatalf("stage_failed 事件数据应为 map, 得到 %T", failed.Data)
+	}
+	if data["error"] != boom.Error() {
+		t.Errorf("stage_failed.error 期望 %q, 得到 %v", boom.Error(), data["error"])
+	}
+	if _, ok := data["duration"]; !ok {
+		t.Error("stage_failed 事件缺少 duration")
+	}
+	if data["retry_count"] != 0 {
+		t.Errorf("stage_failed.retry_count 期望 0, 得到 %v", data["retry_count"])
+	}
+}
+
+// TestPipeline_SkipMarksStageSkipped 校验 skip 策略：失败阶段记为 skipped 并保留
+// 错误，后续阶段沿用失败前的输入，流水线状态为 partial。
+func TestPipeline_SkipMarksStageSkipped(t *testing.T) {
+	boom := errors.New("skip boom")
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "a",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_a", nil },
+		OnError: ErrorSkip,
+	})
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "b",
+		Handler: func(_ context.Context, _ string) (string, error) { return "", boom },
+		OnError: ErrorSkip,
+	})
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "c",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_c", nil },
+		OnError: ErrorSkip,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "start")
+
+	if err == nil {
+		t.Fatal("存在跳过阶段时应返回错误")
+	}
+	if !strings.Contains(err.Error(), "stages skipped") {
+		t.Errorf("错误应说明跳过阶段, 得到 %v", err)
+	}
+	if result.Status != PipelineStatusPartial {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusPartial, result.Status)
+	}
+	if len(result.StageResults) != 3 {
+		t.Fatalf("期望 3 个阶段结果, 得到 %d", len(result.StageResults))
+	}
+
+	skipped := result.StageResults[1]
+	if skipped.Status != StepSkipped {
+		t.Errorf("第二阶段期望 %s, 得到 %s", StepSkipped, skipped.Status)
+	}
+	if !errors.Is(skipped.Error, boom) {
+		t.Errorf("跳过阶段应保留原错误, 得到 %v", skipped.Error)
+	}
+	if skipped.Output != "" {
+		t.Errorf("跳过阶段不应有输出, 得到 %q", skipped.Output)
+	}
+	if result.StageResults[2].Input != "start_a" {
+		t.Errorf("第三阶段输入应沿用失败前输入, 期望 %q, 得到 %q", "start_a", result.StageResults[2].Input)
+	}
+	if result.FinalOutput != "start_a_c" {
+		t.Errorf("最终输出期望 %q, 得到 %q", "start_a_c", result.FinalOutput)
+	}
+}
+
+// TestPipeline_RetryCountAndEvents 校验 retry 策略：重试成功后 RetryCount 与
+// stage_retrying 事件数据一致。
+func TestPipeline_RetryCountAndEvents(t *testing.T) {
+	attempts := 0
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name: "flaky",
+		Handler: func(_ context.Context, in string) (string, error) {
+			attempts++
+			if attempts < 3 {
+				return "", errors.New("临时错误")
+			}
+			return in + "_ok", nil
+		},
+		OnError:    ErrorRetry,
+		MaxRetries: 3,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "start")
+
+	if err != nil {
+		t.Fatalf("重试成功时不应返回错误: %v", err)
+	}
+	if attempts != 3 {
+		t.Errorf("期望尝试 3 次, 实际 %d 次", attempts)
+	}
+	if result.Status != PipelineStatusSuccess {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusSuccess, result.Status)
+	}
+	if result.StageResults[0].RetryCount != 2 {
+		t.Errorf("期望重试计数 2, 得到 %d", result.StageResults[0].RetryCount)
+	}
+	if result.FinalOutput != "start_ok" {
+		t.Errorf("最终输出期望 %q, 得到 %q", "start_ok", result.FinalOutput)
+	}
+
+	var retries []*PipelineEvent
+	for _, ev := range drainPipelineEvents(pipeline) {
+		if ev.Type == "stage_retrying" {
+			retries = append(retries, ev)
+		}
+	}
+	if len(retries) != 2 {
+		t.Fatalf("期望 2 个 stage_retrying 事件, 得到 %d", len(retries))
+	}
+	for i, ev := range retries {
+		if ev.StageName != "flaky" {
+			t.Errorf("stage_retrying.StageName 期望 %q, 得到 %q", "flaky", ev.StageName)
+		}
+		data, ok := ev.Data.(map[string]any)
+		if !ok {
+			t.Fatalf("stage_retrying 事件数据应为 map, 得到 %T", ev.Data)
+		}
+		if data["retry"] != i+1 {
+			t.Errorf("第 %d 次重试事件 retry 期望 %d, 得到 %v", i+1, i+1, data["retry"])
+		}
+		if data["max_retries"] != 3 {
+			t.Errorf("max_retries 期望 3, 得到 %v", data["max_retries"])
+		}
+	}
+}
+
+// TestPipeline_RetryExhaustedWrapsError 校验 retry 耗尽：按 MaxRetries 重试后
+// 中止，错误携带重试次数且可解出原错误。
+func TestPipeline_RetryExhaustedWrapsError(t *testing.T) {
+	boom := errors.New("持续失败")
+	attempts := 0
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name: "always_fail",
+		Handler: func(_ context.Context, _ string) (string, error) {
+			attempts++
+			return "", boom
+		},
+		OnError:    ErrorRetry,
+		MaxRetries: 2,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "start")
+
+	if err == nil {
+		t.Fatal("重试耗尽应返回错误")
+	}
+	if !errors.Is(err, boom) {
+		t.Errorf("返回错误应可解出阶段错误, 得到 %v", err)
+	}
+	if !strings.Contains(err.Error(), "failed after 2 retries") {
+		t.Errorf("错误应携带重试次数, 得到 %v", err)
+	}
+	if attempts != 3 {
+		t.Errorf("期望尝试 3 次（1 次初始 + 2 次重试）, 实际 %d 次", attempts)
+	}
+	if result.Status != PipelineStatusFailed {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusFailed, result.Status)
+	}
+	if result.StageResults[0].RetryCount != 2 {
+		t.Errorf("期望重试计数 2, 得到 %d", result.StageResults[0].RetryCount)
+	}
+	if result.FinalOutput != "" {
+		t.Errorf("中止时不应有最终输出, 得到 %q", result.FinalOutput)
+	}
+}
+
+// TestPipeline_GlobalTimeoutAbortsRemainingStages 校验全局超时：阻塞阶段按
+// ctx 失败，后续阶段不再执行。
+func TestPipeline_GlobalTimeoutAbortsRemainingStages(t *testing.T) {
+	pipeline := NewPipeline(100 * time.Millisecond)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "fast",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_fast", nil },
+		OnError: ErrorAbort,
+	})
+	addStageForTest(t, pipeline, &Stage{
+		Name: "blocked",
+		Handler: func(ctx context.Context, _ string) (string, error) {
+			<-ctx.Done()
+			return "", ctx.Err()
+		},
+		OnError: ErrorAbort,
+	})
+
+	var thirdRan atomic.Bool
+	addStageForTest(t, pipeline, &Stage{
+		Name: "third",
+		Handler: func(_ context.Context, in string) (string, error) {
+			thirdRan.Store(true)
+			return in, nil
+		},
+		OnError: ErrorAbort,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "start")
+
+	if err == nil {
+		t.Fatal("全局超时应返回错误")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("期望 DeadlineExceeded, 得到 %v", err)
+	}
+	if result.Status != PipelineStatusFailed {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusFailed, result.Status)
+	}
+	if len(result.StageResults) != 2 {
+		t.Errorf("期望 2 个阶段结果, 得到 %d", len(result.StageResults))
+	}
+	if thirdRan.Load() {
+		t.Error("全局超时后第三阶段不应执行")
+	}
+	if result.FinalOutput != "" {
+		t.Errorf("中止时不应有最终输出, 得到 %q", result.FinalOutput)
+	}
+}
+
+// TestPipeline_StageTimeoutRespectsSkip 校验阶段超时归入该阶段失败，并按
+// OnError 策略处理（skip 时继续后续阶段）。
+func TestPipeline_StageTimeoutRespectsSkip(t *testing.T) {
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name: "slow",
+		Handler: func(ctx context.Context, _ string) (string, error) {
+			<-ctx.Done()
+			return "", ctx.Err()
+		},
+		Timeout: 30 * time.Millisecond,
+		OnError: ErrorSkip,
+	})
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "next",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_next", nil },
+		OnError: ErrorAbort,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "start")
+
+	if err == nil {
+		t.Fatal("阶段超时且 skip 时应返回错误")
+	}
+	if result.Status != PipelineStatusPartial {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusPartial, result.Status)
+	}
+	if len(result.StageResults) != 2 {
+		t.Fatalf("期望 2 个阶段结果, 得到 %d", len(result.StageResults))
+	}
+	if result.StageResults[0].Status != StepSkipped {
+		t.Errorf("超时阶段期望 %s, 得到 %s", StepSkipped, result.StageResults[0].Status)
+	}
+	if !errors.Is(result.StageResults[0].Error, context.DeadlineExceeded) {
+		t.Errorf("超时阶段应保留 DeadlineExceeded, 得到 %v", result.StageResults[0].Error)
+	}
+	if result.StageResults[1].Input != "start" {
+		t.Errorf("后续阶段应沿用超时前输入, 期望 %q, 得到 %q", "start", result.StageResults[1].Input)
+	}
+	if result.FinalOutput != "start_next" {
+		t.Errorf("最终输出期望 %q, 得到 %q", "start_next", result.FinalOutput)
+	}
+}
+
+// TestPipeline_CancelledContextSkipsAllStages 校验执行前已取消的上下文：不产生
+// 阶段结果，状态 failed，仅发射 pipeline_started/pipeline_completed。
+func TestPipeline_CancelledContextSkipsAllStages(t *testing.T) {
+	pipeline := NewPipeline(5 * time.Second)
+
+	var ran atomic.Bool
+	addStageForTest(t, pipeline, &Stage{
+		Name: "a",
+		Handler: func(_ context.Context, in string) (string, error) {
+			ran.Store(true)
+			return in, nil
+		},
+		OnError: ErrorAbort,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	result, err := pipeline.Execute(ctx, "start")
+
+	if err == nil {
+		t.Fatal("已取消的上下文应返回错误")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("期望 context.Canceled, 得到 %v", err)
+	}
+	if result.Status != PipelineStatusFailed {
+		t.Errorf("期望状态 %s, 得到 %s", PipelineStatusFailed, result.Status)
+	}
+	if len(result.StageResults) != 0 {
+		t.Errorf("阶段边界取消不应产生阶段结果, 得到 %d", len(result.StageResults))
+	}
+	if ran.Load() {
+		t.Error("已取消的上下文不应执行阶段")
+	}
+	if result.FinalOutput != "" {
+		t.Errorf("取消时不应有最终输出, 得到 %q", result.FinalOutput)
+	}
+
+	events := drainPipelineEvents(pipeline)
+	if len(events) != 2 || events[0].Type != "pipeline_started" || events[1].Type != "pipeline_completed" {
+		t.Fatalf("期望仅 pipeline_started/pipeline_completed, 得到 %d 个事件", len(events))
+	}
+}
+
+// TestPipeline_EventOrder 校验事件类型顺序与 Data 字段语义。
+func TestPipeline_EventOrder(t *testing.T) {
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "a",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_a", nil },
+		OnError: ErrorAbort,
+	})
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "b",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "_b", nil },
+		OnError: ErrorAbort,
+	})
+
+	result, err := pipeline.Execute(context.Background(), "in")
+	if err != nil {
+		t.Fatalf("执行流水线失败: %v", err)
+	}
+
+	want := []struct {
+		typ   string
+		stage string
+	}{
+		{"pipeline_started", ""},
+		{"stage_started", "a"},
+		{"stage_completed", "a"},
+		{"stage_started", "b"},
+		{"stage_completed", "b"},
+		{"pipeline_completed", ""},
+	}
+	events := drainPipelineEvents(pipeline)
+	if len(events) != len(want) {
+		t.Fatalf("期望 %d 个事件, 得到 %d", len(want), len(events))
+	}
+	for i, w := range want {
+		if events[i].Type != w.typ || events[i].StageName != w.stage {
+			t.Errorf("第 %d 个事件期望 (%s,%s), 得到 (%s,%s)",
+				i, w.typ, w.stage, events[i].Type, events[i].StageName)
+		}
+	}
+
+	started, ok := events[0].Data.(map[string]any)
+	if !ok || started["stages"] != 2 || started["input"] != "in" {
+		t.Errorf("pipeline_started 数据不符: %v", events[0].Data)
+	}
+	stageStarted, ok := events[1].Data.(map[string]any)
+	if !ok || stageStarted["input_length"] != len("in") {
+		t.Errorf("stage_started 数据不符: %v", events[1].Data)
+	}
+	completed, ok := events[2].Data.(map[string]any)
+	if !ok || completed["output_length"] != len("in_a") {
+		t.Errorf("stage_completed 数据不符: %v", events[2].Data)
+	}
+	done, ok := events[5].Data.(map[string]any)
+	if !ok || done["status"] != PipelineStatusSuccess || done["error"] != nil {
+		t.Errorf("pipeline_completed 数据不符: %v", events[5].Data)
+	}
+	if result.FinalOutput != "in_a_b" {
+		t.Errorf("最终输出期望 %q, 得到 %q", "in_a_b", result.FinalOutput)
+	}
+}
+
+// TestPipeline_ConcurrentExecute 校验同一 Pipeline 并发执行互不干扰。
+func TestPipeline_ConcurrentExecute(t *testing.T) {
+	pipeline := NewPipeline(5 * time.Second)
+
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "upper",
+		Handler: func(_ context.Context, in string) (string, error) { return strings.ToUpper(in), nil },
+		OnError: ErrorAbort,
+	})
+	addStageForTest(t, pipeline, &Stage{
+		Name:    "suffix",
+		Handler: func(_ context.Context, in string) (string, error) { return in + "!", nil },
+		OnError: ErrorAbort,
+	})
+
+	const n = 4
+	errs := make(chan error, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			in := fmt.Sprintf("task-%d", i)
+			result, err := pipeline.Execute(context.Background(), in)
+			if err != nil {
+				errs <- err
+				return
+			}
+			want := strings.ToUpper(in) + "!"
+			if result.FinalOutput != want {
+				errs <- fmt.Errorf("输入 %q 的最终输出期望 %q, 得到 %q", in, want, result.FinalOutput)
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		t.Error(err)
+	}
 }
