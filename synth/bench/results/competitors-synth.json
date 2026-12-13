@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "framework": "synth",
+  "scenario": {
+    "concurrent_sessions": 100,
+    "turns_per_session": 4,
+    "prompt": "benchmark-session"
+  },
+  "metrics": {
+    "cold_start_us": 10513,
+    "cold_start_scope": "in-process: NewPool -\u003e 首个会话完成（1 轮，无预热）；不含 OS exec/动态链接，进程级冷启动需在外部用 time 包裹可执行文件",
+    "peak_rss_bytes": 20007160,
+    "rss_source": "runtime.MemStats.Sys（windows 非 linux 近似，非操作系统 RSS）",
+    "react_overhead_us_per_turn": 13,
+    "wasm_instantiate_us": 21,
+    "wasm_instantiate_samples": 100,
+    "binary_bytes": 22799360,
+    "wall_time_us": 4805,
+    "sessions": 100,
+    "turns_executed": 400,
+    "sessions_per_second": 20807.76
+  },
+  "notes": [
+    "MockLLM 零延迟、零网络：本结果量的是框架开销、内存与体积，不代表真实模型推理性能。",
+    "竞品臂（eino/adk-go/genkit-go）未接入：不在 AGENTS.md §2.1 白名单内，须维护者批准（见 ADAPTERS.md）。",
+    "cold_start_us 为进程内近似（NewPool -\u003e 首个会话完成）；进程级冷启动需外部 `time` 包装可执行文件。",
+    "binary_bytes 为 go test 测试二进制大小；发布版 CLI 需单独构建后测量。",
+    "wasm_instantiate_us 为已编译最小模块的匿名实例化 + 常量调用 + 关闭均值。",
+    "跨框架比较应使用同机同场景的派生比值（如 sessions_per_second、us/session）；绝对值随 CPU/OS/Go 版本漂移。"
+  ]
+}
