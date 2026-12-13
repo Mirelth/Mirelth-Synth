@@ -6115,6 +6115,11 @@
           "doc": "StateGraphRouter 是条件边路由器：返回目标节点名，空串表示终止。"
         },
         {
+          "name": "StateGraphFanOutRouter",
+          "kind": "alias",
+          "doc": "StateGraphFanOutRouter 是条件扇出路由器：返回目标节点名集合，多个目标可"
+        },
+        {
           "name": "StateGraphMergeFunc",
           "kind": "alias",
           "doc": "StateGraphMergeFunc 合并同一超步内并发分支的结果（branches 按节点名排序）。"
