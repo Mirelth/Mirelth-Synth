@@ -26,12 +26,12 @@ var minimalWASM = []byte{
 	0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0b, // code: i32.const 42, end
 }
 
-// peakRSS 返回当前进程峰值 RSS 及其来源说明。
+// PeakRSS 返回当前进程峰值 RSS 及其来源说明。
 //
 // Linux 读取 /proc/self/status 的 VmHWM（内核记录的进程峰值，含此前
 // 同进程的全部开销，建议单独 `-run` 运行本包以获得干净口径）；
 // 其他平台回退 runtime.MemStats.Sys，属于近似值，来源字符串会如实标注。
-func peakRSS() (int64, string) {
+func PeakRSS() (int64, string) {
 	if runtime.GOOS == "linux" {
 		if b, err := os.ReadFile("/proc/self/status"); err == nil {
 			if kb, ok := parseVmHWM(b); ok {
@@ -46,6 +46,10 @@ func peakRSS() (int64, string) {
 		used = v
 	}
 	return used, "runtime.MemStats.Sys（" + runtime.GOOS + " 非 linux 近似，非操作系统 RSS）"
+}
+
+func peakRSS() (int64, string) {
+	return PeakRSS()
 }
 
 // parseVmHWM 从 /proc/self/status 内容解析 VmHWM（单位 kB）。
@@ -70,8 +74,8 @@ func parseVmHWM(status []byte) (int64, bool) {
 	return 0, false
 }
 
-// executableSize 返回当前可执行文件（`go test` 下即测试二进制）的字节数。
-func executableSize() (int64, error) {
+// ExecutableSize 返回当前可执行文件（`go test` 下即测试二进制）的字节数。
+func ExecutableSize() (int64, error) {
 	path, err := os.Executable()
 	if err != nil {
 		return 0, fmt.Errorf("locate executable: %w", err)
@@ -81,6 +85,10 @@ func executableSize() (int64, error) {
 		return 0, fmt.Errorf("stat executable %s: %w", path, err)
 	}
 	return info.Size(), nil
+}
+
+func executableSize() (int64, error) {
+	return ExecutableSize()
 }
 
 // measureWASMInstantiation 返回「已编译模块匿名实例化 + 常量函数调用 + 关闭」
@@ -111,11 +119,15 @@ func measureWASMInstantiation(ctx context.Context, samples int) (time.Duration, 
 	return time.Since(start) / time.Duration(samples), nil
 }
 
-// usFloor1 将耗时转换为整数微秒，不足 1µs 时记 1µs（避免把真实开销抹成 0）。
-func usFloor1(d time.Duration) int64 {
+// USFloor1 将耗时转换为整数微秒，不足 1µs 时记 1µs（避免把真实开销抹成 0）。
+func USFloor1(d time.Duration) int64 {
 	us := d.Microseconds()
 	if us <= 0 {
 		return 1
 	}
 	return us
+}
+
+func usFloor1(d time.Duration) int64 {
+	return USFloor1(d)
 }

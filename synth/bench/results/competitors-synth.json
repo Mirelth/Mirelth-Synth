@@ -7,18 +7,18 @@
     "prompt": "benchmark-session"
   },
   "metrics": {
-    "cold_start_us": 10492,
+    "cold_start_us": 14078,
     "cold_start_scope": "in-process: NewPool -\u003e 首个会话完成（1 轮，无预热）；不含 OS exec/动态链接，进程级冷启动需在外部用 time 包裹可执行文件",
-    "peak_rss_bytes": 24193272,
+    "peak_rss_bytes": 24176888,
     "rss_source": "runtime.MemStats.Sys（windows 非 linux 近似，非操作系统 RSS）",
-    "react_overhead_us_per_turn": 10,
+    "react_overhead_us_per_turn": 21,
     "wasm_instantiate_us": 21,
     "wasm_instantiate_samples": 100,
-    "binary_bytes": 22964224,
-    "wall_time_us": 5469,
+    "binary_bytes": 35061248,
+    "wall_time_us": 7354,
     "sessions": 100,
     "turns_executed": 400,
-    "sessions_per_second": 18284.88
+    "sessions_per_second": 13598.04
   },
   "notes": [
     "MockLLM 零延迟、零网络：本结果量的是框架开销、内存与体积，不代表真实模型推理性能。",

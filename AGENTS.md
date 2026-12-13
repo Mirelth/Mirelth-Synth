@@ -39,6 +39,8 @@ Synth 是从 CodeCast 生产验证的 Agent 架构中提炼出的 **通用 Go Ag
 
 > **审批记录（2026-07-09）**：经维护者确认，新增 `go.etcd.io/etcd/client/v3`、`github.com/redis/go-redis/v9`、`github.com/tetratelabs/wazero` 三项白名单外依赖（分别对应 G2-3 分布式检查点、G3-3 WASM 执行所需）。三项均属「行业标准协议/运行时、无法用 Go 标准库复现」的硬性需求豁免，使用边界见上 §2.1。
 
+> **审批记录（2026-12-14）**：经维护者批准，允许横向基准测试引入 `github.com/cloudwego/eino`、`google.golang.org/adk`、`github.com/firebase/genkit/go` 三项竞品框架依赖，**仅限独立子模块 `synth/bench/competitors/runners/go.mod` 中使用**，严禁写入根 `go.mod` 或 `go.work`，不得污染主模块默认构建与下游消费者依赖图。
+
 ### 2.3 code 层安全边界（宿主永久拒绝 + 沙箱受控释放）
 
 - INV-0：宿主进程运行期零写入、零编译、零加载任何 agent 生成的代码；

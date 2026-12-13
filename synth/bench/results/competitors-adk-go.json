@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "framework": "adk-go",
+  "scenario": {
+    "concurrent_sessions": 100,
+    "turns_per_session": 4,
+    "prompt": "benchmark-session"
+  },
+  "metrics": {
+    "cold_start_us": 554,
+    "cold_start_scope": "in-process: llmagent.New + runner.New -\u003e 首个会话完成（1 轮，无预热）",
+    "peak_rss_bytes": 24217848,
+    "rss_source": "runtime.MemStats.Sys（windows 非 linux 近似，非操作系统 RSS）",
+    "react_overhead_us_per_turn": 58,
+    "wasm_instantiate_us": 0,
+    "wasm_instantiate_samples": 0,
+    "binary_bytes": 35061248,
+    "wall_time_us": 10262,
+    "sessions": 100,
+    "turns_executed": 400,
+    "sessions_per_second": 9744.69
+  },
+  "notes": [
+    "ADK-Go 版本: google.golang.org/adk@v1.11.0；MockLLM 零延迟、零网络，仅测量框架调度、内存与体积。",
+    "ADK-Go 无内置 WASM 沙箱，wasm_instantiate_us / wasm_instantiate_samples 记为 0。",
+    "turns_executed=400（tool_rounds=300），取自 MockLLM 原子观测计数器。",
+    "binary_bytes 为 runners 合编测试二进制大小；各框架独立静态二进制体积见基准报告中的 cmd/size-* 实测。"
+  ]
+}

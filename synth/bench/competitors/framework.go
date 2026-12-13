@@ -231,10 +231,14 @@ func roundTo2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
-// sessionsPerSecond 由墙钟与会话数派生，0 会话时返回 0。
-func sessionsPerSecond(wall time.Duration, sessions int) float64 {
+// SessionsPerSecond 由墙钟与会话数派生，0 会话时返回 0。
+func SessionsPerSecond(wall time.Duration, sessions int) float64 {
 	if sessions <= 0 || wall <= 0 {
 		return 0
 	}
 	return roundTo2(float64(sessions) / wall.Seconds())
+}
+
+func sessionsPerSecond(wall time.Duration, sessions int) float64 {
+	return SessionsPerSecond(wall, sessions)
 }
