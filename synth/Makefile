@@ -1,5 +1,5 @@
 .PHONY: build test test-race test-short test-integration test-distributed-backends hooks-install lint lint-all lint-go cover cover-html cover-check \
-        deprecation-check benchmark api-diff api-extract cover-trend clean run-hello run-multi run-production \
+        deprecation-check benchmark api-diff api-contract api-extract cover-trend clean run-hello run-multi run-production \
         docker-build docker-run docker-clean \
         pgo-profile pgo-build pgo-clean test-affected
 
@@ -105,9 +105,13 @@ cover-check:
 api-diff:
 	bash ../scripts/api-diff.sh $(REF)
 
-# API 契约提取：从 pkg/ 提取公共 API 签名，输出 JSON 供跨语言漂移检测
-api-extract:
+# API 契约基线：一条命令重生成 pkg/ 公共 API 基线（漂移门基准，改 pkg 导出后必须同批提交）
+# 生成物：scripts/api-extract/testdata/api-contract.json
+api-contract:
 	go run ./scripts/api-extract/ -output ./scripts/api-extract/testdata/api-contract.json -no-timestamp
+
+# 历史别名，等价于 api-contract
+api-extract: api-contract
 
 # Phase 12.2: 覆盖率趋势跟踪
 cover-trend:

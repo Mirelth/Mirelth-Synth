@@ -1,6 +1,6 @@
 # API 参考
 
-> Synth v7.3.0 完整 API 索引。
+> Synth v8.0.0 完整 API 索引。
 
 ## 核心模块
 
@@ -14,6 +14,7 @@
 | LLM | `synth` | LLM 抽象层与 Provider（NewOpenAIProvider 等） |
 | Orchestration | `synth` | 多 Agent 编排模式（NewPipeline / NewHandoff / NewDAGBuilder / GroupChat / Debate） |
 | Workflow | `synth` | 工作流执行引擎（NewWorkflowExecution，五种类型统一经 StateGraph 执行） |
+| StateGraph | `synth` | 有环状态图执行内核（NewStateGraph：条件边 / 条件扇出 / 中断 / 检查点 / Time-Travel） |
 | Pool | `synth` | 多 Agent 调度池（NewPool） |
 | Guardrail | `synth` | 输入/输出护栏（NewEngine + 规则构造器） |
 | Security | `synth` | ACL / Sandbox / 密钥管理 |
@@ -26,6 +27,7 @@
 - [LLM API](LLM-API.md)
 - [Orchestration API](Orchestration-API.md)
 - [Workflow API](Workflow-API.md)
+- [StateGraph API](StateGraph-API.md)
 - [Pool API](Pool-API.md)
 - [Guardrail API](Guardrail-API.md)
 - [Security API](Security-API.md)

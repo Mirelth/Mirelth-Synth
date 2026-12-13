@@ -64,6 +64,9 @@ Synth 是从 CodeCast 生产验证的 Agent 架构中提炼出的 **通用 Go Ag
 - **纯 Go 工具链**: 仓库不维护 Node / Python / Rust 构建链。文档死链与版本一致性由纯 Go 工具 `synth/cmd/synth-check` 校验
   （`CGO_ENABLED=0 go run ./synth/cmd/synth-check`，非 0 退出即失败）；运维脚本优先用 Go 或 POSIX shell，
   不新增 `.mjs` / 一次性 `.py` / `fix_*.ps1`。跨语言互操作统一走 A2A / MCP / AG-UI 协议。
+- **公共 API 契约基线**: `pkg/` 新增或修改导出符号（类型别名、函数、常量、结构体字段）时，必须在**同一 PR** 内重生成
+  `synth/scripts/api-extract/testdata/api-contract.json`（`cd synth && make api-contract`），否则 `TestAPIContractNoDrift`
+  与 CI test job 会红。基线只能由命令重新生成，禁止手工编辑；提交信息需列出新增/删除的符号。
 
 ## 4. 模块边界
 
