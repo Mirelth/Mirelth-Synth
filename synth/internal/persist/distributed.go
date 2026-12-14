@@ -97,10 +97,6 @@ func (d *DistributedCheckpointStore) Release(ctx context.Context, agentID string
 // Delete 删除检查点并释放本节点持有的锁。
 func (d *DistributedCheckpointStore) Delete(ctx context.Context, agentID string) error {
 	if _, err := d.acquire(ctx, agentID); err != nil {
-		// 锁已被他人持有：仍尝试删除（读取侧允许），但返回锁错误
-		if delErr := d.store.Delete(ctx, agentID); delErr != nil {
-			return delErr
-		}
 		return fmt.Errorf("distributed checkpoint delete: %w", err)
 	}
 	if err := d.store.Delete(ctx, agentID); err != nil {

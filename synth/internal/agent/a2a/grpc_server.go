@@ -3,6 +3,7 @@ package a2a
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -208,10 +209,9 @@ func NewGRPCServer(service *A2AService, opts ...GRPCServerOption) *grpc.Server {
 	case s.tlsConfig != nil:
 		creds, err := ServerTLSCredentials(*s.tlsConfig)
 		if err != nil {
-			s.logger.Error("gRPC TLS 配置失败", "error", err)
-		} else {
-			serverOpts = append(serverOpts, grpc.Creds(creds))
+			panic(fmt.Errorf("a2a: gRPC TLS 配置失败，拒绝明文回退: %w", err))
 		}
+		serverOpts = append(serverOpts, grpc.Creds(creds))
 	}
 
 	server := grpc.NewServer(serverOpts...)

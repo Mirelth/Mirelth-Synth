@@ -35,6 +35,8 @@ type TLSConfig struct {
 type tlsManager struct {
 	config   TLSConfig
 	creds    credentials.TransportCredentials
+	cert     *tls.Certificate
+	caPool   *x509.CertPool
 	mu       sync.RWMutex
 	stopCh   chan struct{}
 	lastLoad time.Time
@@ -118,6 +120,8 @@ func (tm *tlsManager) loadCredentials() error {
 	creds := credentials.NewTLS(tlsConfig)
 
 	tm.mu.Lock()
+	tm.cert = &cert
+	tm.caPool = caPool
 	tm.creds = creds
 	tm.lastLoad = time.Now()
 	tm.mu.Unlock()
@@ -160,14 +164,47 @@ func (tm *tlsManager) shouldRotate() bool {
 	return false
 }
 
-// ServerTLS 返回 gRPC ServerOption 用于启用 TLS。
+// ServerTLS 返回 gRPC ServerOption 用于启用双向 mTLS（动态读取证书以支持热轮换）。
 func (tm *tlsManager) ServerTLS() credentials.TransportCredentials {
-	return tm.Credentials()
+	tm.mu.RLock()
+	caPool := tm.caPool
+	tm.mu.RUnlock()
+	cfg := &tls.Config{
+		ClientCAs:  caPool,
+		ClientAuth: tls.RequireAndVerifyClientCert,
+		MinVersion: tls.VersionTLS12,
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			tm.mu.RLock()
+			defer tm.mu.RUnlock()
+			if tm.cert == nil {
+				return nil, fmt.Errorf("mtls: server certificate not loaded")
+			}
+			return tm.cert, nil
+		},
+	}
+	return credentials.NewTLS(cfg)
 }
 
-// ClientTLS 返回 gRPC DialOption 用于启用 TLS。
+// ClientTLS 返回 gRPC DialOption 用于启用双向 mTLS（动态读取证书以支持热轮换）。
 func (tm *tlsManager) ClientTLS() credentials.TransportCredentials {
-	return tm.Credentials()
+	tm.mu.RLock()
+	caPool := tm.caPool
+	tm.mu.RUnlock()
+	cfg := &tls.Config{
+		RootCAs:            caPool,
+		ServerName:         tm.config.ServerName,
+		InsecureSkipVerify: tm.config.InsecureSkipVerify,
+		MinVersion:         tls.VersionTLS12,
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			tm.mu.RLock()
+			defer tm.mu.RUnlock()
+			if tm.cert == nil {
+				return nil, fmt.Errorf("mtls: client certificate not loaded")
+			}
+			return tm.cert, nil
+		},
+	}
+	return credentials.NewTLS(cfg)
 }
 
 // ===== 便捷函数 =====

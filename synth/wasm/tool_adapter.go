@@ -2,6 +2,7 @@ package wasm
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -40,10 +41,25 @@ type ToolMetadata struct {
 //	    Version:     "1.0.0",
 //	}, wasmBytes)
 type WASMToolAdapter struct {
-	sandbox *Sandbox
-	mu      sync.RWMutex
-	tools   map[string]*wasmToolEntry
-	logger  *slog.Logger
+	sandbox     *Sandbox
+	mu          sync.RWMutex
+	tools       map[string]*wasmToolEntry
+	trustedKeys [][]byte
+	logger      *slog.Logger
+}
+
+// SetTrustedPublicKeys 配置受信任的 Ed25519 公钥集合；非空时 RegisterTool 仅接受该集合内的签名方。
+func (a *WASMToolAdapter) SetTrustedPublicKeys(keys ...[]byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.trustedKeys = make([][]byte, 0, len(keys))
+	for _, k := range keys {
+		if len(k) > 0 {
+			cp := make([]byte, len(k))
+			copy(cp, k)
+			a.trustedKeys = append(a.trustedKeys, cp)
+		}
+	}
 }
 
 type wasmToolEntry struct {
@@ -91,6 +107,21 @@ func (a *WASMToolAdapter) RegisterTool(ctx context.Context, meta ToolMetadata, w
 	// 一律拒绝（确定性可穷尽：篡改任一字节即失败）。
 	if len(meta.Signature) == 0 || len(meta.PublicKey) == 0 {
 		return fmt.Errorf("wasm: tool %q 注册被拒绝：缺少签名或公钥（A6 签名前置）", meta.Name)
+	}
+	a.mu.RLock()
+	trustedKeys := a.trustedKeys
+	a.mu.RUnlock()
+	if len(trustedKeys) > 0 {
+		trusted := false
+		for _, tk := range trustedKeys {
+			if len(tk) == len(meta.PublicKey) && subtle.ConstantTimeCompare(tk, meta.PublicKey) == 1 {
+				trusted = true
+				break
+			}
+		}
+		if !trusted {
+			return fmt.Errorf("wasm: tool %q 注册被拒绝：签名公钥不在信任集合中（A6）", meta.Name)
+		}
 	}
 	if err := VerifySignature(wasmBytes, meta.Signature, meta.PublicKey); err != nil {
 		return fmt.Errorf("wasm: tool %q 注册被拒绝：验签失败（A6）: %w", meta.Name, err)
@@ -324,21 +355,15 @@ func (a *WASMToolAdapter) UploadTool(ctx context.Context, req UploadRequest) (*U
 		a.logger.Info("签名验证通过", "tool", req.ToolName)
 	}
 
-	// 设置沙箱资源限制
-	if req.MaxMemoryPages > 0 {
-		a.sandbox.SetMemoryLimit(req.MaxMemoryPages)
-	}
-	if req.MaxExecutionTime > 0 {
-		a.sandbox.SetTimeLimit(req.MaxExecutionTime)
-	}
-
-	// 注册工具
+	// 先注册（含 A6 签名与信任校验），成功后再应用沙箱资源限制
 	meta := ToolMetadata{
 		Name:        req.ToolName,
 		Description: req.Description,
 		Parameters:  req.Parameters,
 		ExecuteFunc: req.ExecuteFunc,
 		Version:     req.Version,
+		Signature:   req.Signature,
+		PublicKey:   req.PublicKey,
 	}
 
 	if err := a.RegisterTool(ctx, meta, req.WasmBytes); err != nil {
@@ -347,6 +372,13 @@ func (a *WASMToolAdapter) UploadTool(ctx context.Context, req UploadRequest) (*U
 			ToolName: req.ToolName,
 			Message:  err.Error(),
 		}, nil
+	}
+
+	if req.MaxMemoryPages > 0 {
+		a.sandbox.SetMemoryLimit(req.MaxMemoryPages)
+	}
+	if req.MaxExecutionTime > 0 {
+		a.sandbox.SetTimeLimit(req.MaxExecutionTime)
 	}
 
 	return &UploadResponse{

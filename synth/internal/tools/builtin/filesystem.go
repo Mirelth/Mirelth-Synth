@@ -261,21 +261,31 @@ func (f *FileSystem) Execute(ctx context.Context, args json.RawMessage) (*tools.
 		// 路径存在但无法解析 symlink — 可能是损坏的符号链接或权限问题，access denied
 		return tools.NewErrorResult(fmt.Sprintf("access denied: cannot resolve path symlinks: %v", evalErr)), fmt.Errorf("access denied: cannot resolve path symlinks: %v", evalErr)
 	}
-	// os.IsNotExist: 路径尚不存在（如写入新文件），验证父目录安全性
+	// os.IsNotExist: 路径尚不存在（如写入新文件），循环向上查找第一个存在的祖先目录并验证符号链接安全性
 	if evalErr != nil && os.IsNotExist(evalErr) {
-		parentPath := filepath.Dir(absFullPath)
-		if evalParent, parentErr := filepath.EvalSymlinks(parentPath); parentErr == nil {
-			evalParent = filepath.Clean(evalParent)
-			if !strings.HasPrefix(evalParent, evalRoot+string(os.PathSeparator)) && evalParent != evalRoot {
-				return tools.NewErrorResult("access denied: parent directory symlink target is outside allowed root directory"), fmt.Errorf("access denied: parent directory symlink target is outside allowed root directory")
+		cur := filepath.Dir(absFullPath)
+		for {
+			evalAncestor, ancErr := filepath.EvalSymlinks(cur)
+			if ancErr == nil {
+				evalAncestor = filepath.Clean(evalAncestor)
+				if !strings.HasPrefix(evalAncestor, evalRoot+string(os.PathSeparator)) && evalAncestor != evalRoot {
+					return tools.NewErrorResult("access denied: parent directory symlink target is outside allowed root directory"), fmt.Errorf("access denied: parent directory symlink target is outside allowed root directory")
+				}
+				break
 			}
-		} else if !os.IsNotExist(parentErr) {
-			return tools.NewErrorResult(fmt.Sprintf("access denied: cannot resolve parent directory symlinks: %v", parentErr)), fmt.Errorf("access denied: cannot resolve parent directory symlinks: %v", parentErr)
+			if !os.IsNotExist(ancErr) {
+				return tools.NewErrorResult(fmt.Sprintf("access denied: cannot resolve parent directory symlinks: %v", ancErr)), fmt.Errorf("access denied: cannot resolve parent directory symlinks: %v", ancErr)
+			}
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				break
+			}
+			cur = parent
 		}
 	}
 
-	// 敏感文件保护：读/写/编辑均拒绝（大小写不敏感）
-	if matchSensitivePattern(filepath.Base(cleanPath)) {
+	// 敏感文件保护：同时检查请求路径名与 symlink 解析后的目标文件名（大小写不敏感）
+	if matchSensitivePattern(filepath.Base(cleanPath)) || (evalErr == nil && matchSensitivePattern(filepath.Base(evalPath))) {
 		return tools.NewErrorResult(fmt.Sprintf("access denied: sensitive file '%s' is protected", cleanPath)), nil
 	}
 

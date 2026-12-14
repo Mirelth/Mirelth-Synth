@@ -81,7 +81,11 @@ func (s *RedisCheckpointStore) Save(ctx context.Context, state *AgentState) erro
 		return fmt.Errorf("redis checkpoint: nil state or empty agentID")
 	}
 	token := lockToken()
-	ok, err := s.client.SetNX(ctx, s.lockKey(state.AgentID), token, s.ttl).Result()
+	lockTTL := 30 * time.Second
+	if s.ttl > 0 && s.ttl < lockTTL {
+		lockTTL = s.ttl
+	}
+	ok, err := s.client.SetNX(ctx, s.lockKey(state.AgentID), token, lockTTL).Result()
 	if err != nil {
 		return err
 	}
@@ -137,27 +141,42 @@ func (s *RedisCheckpointStore) Load(ctx context.Context, agentID string) (*Agent
 	return &state, nil
 }
 
-// List 列出所有 prefix:agent:* 键。
+// List 使用 SCAN 迭代所有 prefix:agent:* 键（避免 KEYS 阻塞 Redis 主线程）。
 func (s *RedisCheckpointStore) List(ctx context.Context, sessionID string) ([]*AgentState, error) {
-	keys, err := s.client.Keys(ctx, s.prefix+":agent:*").Result()
-	if err != nil {
-		return nil, err
-	}
-	var out []*AgentState
-	for _, k := range keys {
-		data, err := s.client.Get(ctx, k).Bytes()
+	pattern := s.prefix + ":agent:*"
+	var (
+		cursor uint64
+		out    []*AgentState
+	)
+	for {
+		keys, nextCursor, err := s.client.Scan(ctx, cursor, pattern, 100).Result()
 		if err != nil {
-			continue
+			return nil, err
 		}
-		var st AgentState
-		if err := json.Unmarshal(data, &st); err != nil {
-			continue
+		for _, k := range keys {
+			data, err := s.client.Get(ctx, k).Bytes()
+			if err != nil {
+				continue
+			}
+			var st AgentState
+			if err := json.Unmarshal(data, &st); err != nil {
+				continue
+			}
+			if st.SessionID == sessionID {
+				out = append(out, &st)
+			}
 		}
-		if st.SessionID == sessionID {
-			out = append(out, &st)
+		cursor = nextCursor
+		if cursor == 0 {
+			break
 		}
 	}
 	return out, nil
+}
+
+// Close 关闭底层 Redis 客户端连接。
+func (s *RedisCheckpointStore) Close() error {
+	return s.client.Close()
 }
 
 // Delete 删除状态与锁。

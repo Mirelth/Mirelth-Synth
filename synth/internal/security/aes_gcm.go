@@ -6,7 +6,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -146,7 +145,7 @@ func (e *AESGCMEncryptor) RotateKey() error {
 	defer e.mu.Unlock()
 	newVer := e.keyVer + 1
 	newDEK := deriveDEK(e.kek, newVer)
-	subtle.ConstantTimeCopy(len(e.key), e.key, make([]byte, len(e.key)))
+	clear(e.key)
 	e.key = newDEK
 	e.keyVer = newVer
 	return nil

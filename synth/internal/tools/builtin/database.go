@@ -21,7 +21,7 @@ const (
 
 // writeSQLKeywords 写操作相关的 SQL 关键字
 var writeSQLKeywords = []string{
-	"INSERT", "UPDATE", "DELETE", "REPLACE", "DROP", "ALTER", "CREATE", "TRUNCATE", "ATTACH", "DETACH",
+	"INSERT", "UPDATE", "DELETE", "REPLACE", "DROP", "ALTER", "CREATE", "TRUNCATE", "ATTACH", "DETACH", "VACUUM", "REINDEX",
 }
 
 // Database 是 SQLite 数据库tool，支持 query 和 execute 操作
@@ -83,6 +83,12 @@ func NewDatabase(dbPath string, opts ...DatabaseOption) (*Database, error) {
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("database ping error: %w", err)
+	}
+	if d.readOnly {
+		if _, err := db.Exec("PRAGMA query_only = ON"); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("enable read-only query_only pragma error: %w", err)
+		}
 	}
 	d.db = db
 	return d, nil

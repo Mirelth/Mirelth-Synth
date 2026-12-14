@@ -20,6 +20,7 @@ type OpenInteropServer struct {
 	executor TaskExecutor
 	store    OpenTaskStore // 可选持久化后端；非 nil 时写透落盘并支持重启断点恢复
 	tasks    map[string]*OpenTask
+	inFlight map[string]bool
 	mu       sync.RWMutex
 	mux      *http.ServeMux
 
@@ -34,6 +35,7 @@ func NewOpenInteropServer(card OpenAgentCard, cfg InteropConfig) *OpenInteropSer
 		card:        card,
 		cfg:         cfg,
 		tasks:       make(map[string]*OpenTask),
+		inFlight:    make(map[string]bool),
 		mux:         http.NewServeMux(),
 		subscribers: make(map[string][]chan []byte),
 	}
@@ -74,14 +76,15 @@ func (s *OpenInteropServer) ResumePendingTasks() int {
 	if s.executor == nil {
 		return 0
 	}
-	s.mu.RLock()
+	s.mu.Lock()
 	pending := make([]*OpenTask, 0)
 	for _, task := range s.tasks {
-		if task.Status.State == OpenTaskSubmitted || task.Status.State == OpenTaskWorking {
+		if (task.Status.State == OpenTaskSubmitted || task.Status.State == OpenTaskWorking) && !s.inFlight[task.ID] {
+			s.inFlight[task.ID] = true
 			pending = append(pending, task)
 		}
 	}
-	s.mu.RUnlock()
+	s.mu.Unlock()
 
 	for _, task := range pending {
 		go s.executeTask(task)
@@ -165,6 +168,9 @@ func (s *OpenInteropServer) handleTaskSend(w http.ResponseWriter, id any, params
 
 	s.mu.Lock()
 	s.tasks[task.ID] = task
+	if s.executor != nil {
+		s.inFlight[task.ID] = true
+	}
 	snapshot := cloneOpenTask(task) // 锁内快照，锁外序列化（防 executeTask 并发改写）
 	store := s.store
 	s.mu.Unlock()
@@ -182,17 +188,31 @@ func (s *OpenInteropServer) handleTaskSend(w http.ResponseWriter, id any, params
 }
 
 func (s *OpenInteropServer) executeTask(task *OpenTask) {
+	defer func() {
+		s.mu.Lock()
+		delete(s.inFlight, task.ID)
+		s.mu.Unlock()
+	}()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
 	// 传入快照给 executor，避免并发读写共享任务结构体
 	s.mu.RLock()
+	if task.Status.State == OpenTaskCanceled {
+		s.mu.RUnlock()
+		return
+	}
 	inputSnapshot := cloneOpenTask(task)
 	s.mu.RUnlock()
 
 	result, err := s.executor.Execute(ctx, inputSnapshot)
 
 	s.mu.Lock()
+	if task.Status.State == OpenTaskCanceled {
+		s.mu.Unlock()
+		return
+	}
 	if err != nil {
 		task.Status = OpenTaskStatus{State: OpenTaskFailed, Timestamp: time.Now()}
 	} else if result != nil {
@@ -290,7 +310,12 @@ func (s *OpenInteropServer) handleTaskEvents(w http.ResponseWriter, r *http.Requ
 		subs := s.subscribers[taskID]
 		for i, sub := range subs {
 			if sub == ch {
-				s.subscribers[taskID] = append(subs[:i], subs[i+1:]...)
+				rest := append(subs[:i], subs[i+1:]...)
+				if len(rest) == 0 {
+					delete(s.subscribers, taskID)
+				} else {
+					s.subscribers[taskID] = rest
+				}
 				break
 			}
 		}

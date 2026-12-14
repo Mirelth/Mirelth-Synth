@@ -148,14 +148,10 @@ func (s *EtcdCheckpointStore) Delete(ctx context.Context, agentID string) error 
 	return nil
 }
 
-// Close 关闭 etcd 客户端并撤销所有持有的租约。
+// Close 关闭 etcd 客户端；仅清理本地租约缓存，不撤销远端租约，避免优雅关闭时误删持久化检查点。
 func (s *EtcdCheckpointStore) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
 	s.leaseMu.Lock()
-	for agentID, id := range s.leases {
-		_, _ = s.client.Revoke(ctx, id)
+	for agentID := range s.leases {
 		delete(s.leases, agentID)
 	}
 	s.leaseMu.Unlock()

@@ -70,9 +70,13 @@ func (r *Role) CanAccess(resource string, required PermissionLevel) bool {
 	if !r.Level.Contains(required) {
 		return false
 	}
-	// 资源未配置时表示"通配"——只要级别足够即可访问
-	if len(r.Resources) == 0 {
+	// 资源未配置（nil）时表示"通配"——只要级别足够即可访问；
+	// 已显式配置但被全部撤销（非 nil 空切片）则拒绝所有资源。
+	if r.Resources == nil {
 		return true
+	}
+	if len(r.Resources) == 0 {
+		return false
 	}
 	for _, pat := range r.Resources {
 		if pat == resource {
@@ -87,8 +91,11 @@ func (r *Role) Clone() *Role {
 	if r == nil {
 		return nil
 	}
-	res := make([]string, len(r.Resources))
-	copy(res, r.Resources)
+	var res []string
+	if r.Resources != nil {
+		res = make([]string, len(r.Resources))
+		copy(res, r.Resources)
+	}
 	return &Role{
 		AgentID:       r.AgentID,
 		Level:         r.Level,
@@ -213,15 +220,19 @@ func (pm *PermissionManager) Grant(agentID string, level PermissionLevel, resour
 
 	existing, ok := pm.roles[agentID]
 	if !ok {
+		var res []string
+		if len(resources) > 0 {
+			res = append([]string(nil), resources...)
+		}
 		pm.roles[agentID] = &Role{
 			AgentID:   agentID,
 			Level:     level,
-			Resources: append([]string(nil), resources...),
+			Resources: res,
 		}
 		return nil
 	}
-	// 已存在角色：新级别必须 ≤ 现有级别
-	if level > existing.Level {
+	// 已存在角色：新级别不得包含现有级别之外的权限位（禁止位掩码提权）
+	if !existing.Level.Contains(level) {
 		return fmt.Errorf("%w: requested %v exceeds existing %v for agent %q",
 			ErrEscalateNotAllowed, level, existing.Level, agentID)
 	}
@@ -254,7 +265,10 @@ func (pm *PermissionManager) Revoke(agentID, resource string) error {
 	if resource == "" {
 		return fmt.Errorf("%w: empty resource", ErrInvalidPermission)
 	}
-	filtered := role.Resources[:0]
+	if role.Resources == nil {
+		return nil
+	}
+	filtered := make([]string, 0, len(role.Resources))
 	for _, r := range role.Resources {
 		if r != resource {
 			filtered = append(filtered, r)
@@ -292,8 +306,8 @@ func (pm *PermissionManager) Inherit(parentAgentID, childAgentID string) error {
 	}
 
 	if existing, ok := pm.roles[childAgentID]; ok {
-		// child 已存在：校验权限不能超过 parent
-		if existing.Level > parent.Level {
+		// child 已存在：校验权限位不能超出 parent
+		if !parent.Level.Contains(existing.Level) {
 			return fmt.Errorf("%w: child %v > parent %v",
 				ErrEscalateNotAllowed, existing.Level, parent.Level)
 		}
@@ -304,6 +318,14 @@ func (pm *PermissionManager) Inherit(parentAgentID, childAgentID string) error {
 		clone.AgentID = childAgentID
 		clone.ParentAgentID = parentAgentID
 		pm.roles[childAgentID] = clone
+	}
+	if parentScope, hasScope := pm.scopes[parentAgentID]; hasScope {
+		if _, childHasScope := pm.scopes[childAgentID]; !childHasScope {
+			pm.scopes[childAgentID] = &ScopePolicy{
+				AgentID:       childAgentID,
+				AllowedScopes: append([]string(nil), parentScope.AllowedScopes...),
+			}
+		}
 	}
 	pm.children[parentAgentID] = appendUnique(pm.children[parentAgentID], childAgentID)
 	return nil

@@ -234,6 +234,11 @@ func (s *A2AServer) handleTaskCancel(req *JSONRPCRequest) *JSONRPCResponse {
 }
 
 func (s *A2AServer) handleSSEEvents(w http.ResponseWriter, r *http.Request) {
+	if err := s.authenticate(r); err != nil {
+		writeA2AJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		return
+	}
+
 	taskID := r.PathValue("id")
 	if taskID == "" {
 		writeA2AJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少 task_id"})
