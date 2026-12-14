@@ -75,10 +75,10 @@ curl -N -X POST http://localhost:8090/agui \
 如需自建或验签外部 WASM 审计工具插件，可直接使用 Synth CLI 的 `wasm` 子命令：
 
 ```bash
-synth wasm keygen --out-dir ./keys
-synth wasm sign --in plugin.wasm --key ./keys/wasm_ed25519.key
-synth wasm verify --in plugin.wasm --sig plugin.wasm.sig --pub ./keys/wasm_ed25519.pub
-synth wasm inspect --in plugin.wasm
+synth wasm keygen --out-priv ./wasm_ed25519.key --out-pub ./wasm_ed25519.pub
+synth wasm sign --wasm plugin.wasm --key ./wasm_ed25519.key --out plugin.wasm.sig
+synth wasm verify --wasm plugin.wasm --sig @plugin.wasm.sig --pub @./wasm_ed25519.pub
+synth wasm inspect --wasm plugin.wasm
 ```
 
 ## 运行单元测试

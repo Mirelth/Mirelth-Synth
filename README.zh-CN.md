@@ -175,13 +175,13 @@ task, err := client.SendTask(ctx, synth.OpenMessage{
 
 ### 5. Ed25519 签名 + `wazero` WASM 沙箱（INV-0）
 
-```go
+```bash
 # CLI 一键初始化 WASM 插件骨架（TinyGo 或 Rust）、密钥生成、签名与静态检视
-synth wasm init my-tool --lang tinygo
-synth wasm keygen --out-dir ./keys
-synth wasm sign --in my-tool.wasm --key ./keys/wasm_ed25519.key
-synth wasm verify --in my-tool.wasm --sig my-tool.wasm.sig --pub ./keys/wasm_ed25519.pub
-synth wasm inspect --in my-tool.wasm
+synth wasm init ./my-tool --lang tinygo
+synth wasm keygen --out-priv ./wasm_ed25519.key --out-pub ./wasm_ed25519.pub
+synth wasm sign --wasm my-tool.wasm --key ./wasm_ed25519.key --out my-tool.wasm.sig
+synth wasm verify --wasm my-tool.wasm --sig @my-tool.wasm.sig --pub @./wasm_ed25519.pub
+synth wasm inspect --wasm my-tool.wasm
 ```
 
 ```go

@@ -6,7 +6,19 @@
 
 ### Added
 
+- **WASM 信任公钥集合与 v9 迁移路线**：`WASMToolAdapter` 新增 `SetTrustedPublicKeys` 信任公钥集合门禁；新增 [`docs/v9-migration-plan.md`](v9-migration-plan.md) 规划伞包瘦身与编排栈收敛路线。
 - **纯 Go 文档校验工具 `synth/cmd/synth-check`**：单条命令完成 Markdown 相对死链（大小写精确）与版本一致性校验——`const Version` 对账 `synth/VERSION`、Helm `values.yaml`/`Chart.yaml`、README 版本徽章、`版本规范.md` 锚点与 `CHANGELOG-v<major>.<minor>.md`；退出码非 0 即失败，自带单元测试，无第三方依赖。
+
+### Fixed
+
+- **核心运行时与公共错误契约**：修复 `Pool.Dispatch` 并发复用 `sync.WaitGroup` panic、`emitEvent`/`Close` 通道竞态与 `DefaultTenantQuota().Burst == 0` 全量拒单；修复 AG-UI `TOOL_CALL_RESULT` 无法匹配 `ToolCallID`、`pkg.ErrRateLimited` 与 `llm.ErrRateLimited` 断链，以及 `Orchestrator.Execute` 无锁读取、忽略全局超时与吞错问题。
+- **安全边界、WASM 沙箱、A2A 与持久化**：修复 `PermissionManager` 位掩码提权与 `Revoke` 至空恢复通配问题、`AESGCMEncryptor.RotateKey` 旧 DEK 归零、`WASMToolAdapter.UploadTool` 漏传签名与未鉴权改写全局限额；补齐 A2A SSE 鉴权、gRPC TLS fail-closed、mTLS `ClientCAs` 与证书热轮换、`OpenInteropServer` 恢复去重与取消覆写保护；加固 `database` 只读 `PRAGMA query_only = ON` 与 `filesystem` 多级祖先软链/敏感目标校验；修复 `DistributedCheckpointStore.Delete` 抢锁失败误删、`EtcdCheckpointStore.Close` 误撤销远端租约与 `RedisCheckpointStore` 的 `KEYS *` / 24h 锁 TTL。
+- **LLM、Memory/pgvector 与横向基准公平性**：修复 OpenAI SSE 尾帧 usage 丢失、Gemini `x-goog-api-key` 请求头鉴权与多轮 `functionCall`/`functionResponse`、Anthropic SSE `error` 帧透传与 `ResilientProvider` 半开态并发穿透；修复 `pgvector` 建索引 DDL 缺列名、表名注入校验、JSONB 编解码、`storeDim()` 恒 0 与 `HNSWIndex` 墓碑/异维越界；修复 `size-synth` 未调用 `ag.Run` 与 `arm_genkit` 循环内重复 `genkit.Init` 的基准偏差。
+
+### Changed
+
+- **`StateGraph` 真状态流转**：将 `Pipeline`（`pipelineState`）与 `DAGWorkflow`（`dagState`）从空结构体 `StateGraph[struct{}]` 升级为可 JSON 往返的真实状态快照流转。
+- **`wasm/v0.1.0` 发布与零 `replace`**：推送 `wasm/v0.1.0` 标签，移除根 `go.mod` 中的 `replace` 指令（本地开发解析迁至 `go.work`），同步修正中英文 README 与 `secops-audit` 的 `synth wasm` CLI 参数；钉死 `.github/workflows/ci.yml` 的 `workspace-modules` Action SHA 并清理孤立 `synth/go.sum` 与误跟踪 PPT PNG。
 
 ### Removed
 

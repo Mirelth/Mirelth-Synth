@@ -175,13 +175,13 @@ task, err := client.SendTask(ctx, synth.OpenMessage{
 
 ### 5. Signed `wazero` WASM tool sandbox (INV-0)
 
-```go
+```bash
 # CLI signing / inspection / scaffolding workflow (TinyGo or Rust)
-synth wasm init my-tool --lang tinygo
-synth wasm keygen --out-dir ./keys
-synth wasm sign --in my-tool.wasm --key ./keys/wasm_ed25519.key
-synth wasm verify --in my-tool.wasm --sig my-tool.wasm.sig --pub ./keys/wasm_ed25519.pub
-synth wasm inspect --in my-tool.wasm
+synth wasm init ./my-tool --lang tinygo
+synth wasm keygen --out-priv ./wasm_ed25519.key --out-pub ./wasm_ed25519.pub
+synth wasm sign --wasm my-tool.wasm --key ./wasm_ed25519.key --out my-tool.wasm.sig
+synth wasm verify --wasm my-tool.wasm --sig @my-tool.wasm.sig --pub @./wasm_ed25519.pub
+synth wasm inspect --wasm my-tool.wasm
 ```
 
 ```go
