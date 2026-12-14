@@ -309,7 +309,15 @@ func (p *AnthropicProvider) streamMessages(ctx context.Context, anthReq anthropi
 				chunk = Chunk{Done: true}
 				emit = true
 			case "error":
-				chunk = Chunk{Error: "provider returned an error frame", Done: true}
+				errMsg := "provider returned an error frame"
+				if sseEvt.Error != nil && sseEvt.Error.Message != "" {
+					if sseEvt.Error.Type != "" {
+						errMsg = fmt.Sprintf("%s: %s", sseEvt.Error.Type, sseEvt.Error.Message)
+					} else {
+						errMsg = sseEvt.Error.Message
+					}
+				}
+				chunk = Chunk{Error: errMsg, Done: true}
 				emit = true
 			}
 
@@ -733,4 +741,8 @@ type anthropicSSEEvent struct {
 	Usage *struct {
 		OutputTokens int `json:"output_tokens"`
 	} `json:"usage,omitempty"`
+	Error *struct {
+		Type    string `json:"type,omitempty"`
+		Message string `json:"message,omitempty"`
+	} `json:"error,omitempty"`
 }

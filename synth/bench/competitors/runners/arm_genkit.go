@@ -200,9 +200,10 @@ func genkitConcurrentSessions(ctx context.Context, scenario competitors.Scenario
 }
 
 func genkitReactOverheadPerTurn(ctx context.Context, scenario competitors.Scenario) (time.Duration, error) {
+	// 进程级初始化一次（与 Eino/ADK/Synth 对齐），避免将 50 次 genkit.Init 开销算入每轮 ReAct 开销。
+	gk, mdl, noopTool, _ := newGenkitRuntime(ctx, scenario.TurnsPerSession)
 	start := time.Now()
 	for i := 0; i < reactSamples; i++ {
-		gk, mdl, noopTool, _ := newGenkitRuntime(ctx, scenario.TurnsPerSession)
 		if _, err := genkit.Generate(ctx, gk,
 			ai.WithModel(mdl),
 			ai.WithTools(noopTool),

@@ -100,10 +100,11 @@ func (p *GeminiProvider) StreamWithTools(ctx context.Context, req *ToolCallReque
 }
 
 func (p *GeminiProvider) streamGenerate(ctx context.Context, model string, body map[string]any) (<-chan Chunk, error) {
-	url := fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s",
-		p.config.BaseURL, model, p.config.APIKey)
+	url := fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse",
+		p.config.BaseURL, model)
+	headers := map[string]string{"x-goog-api-key": p.config.APIKey}
 
-	resp, err := p.BaseProvider.DoStreamRequest(ctx, url, nil, body, "gemini")
+	resp, err := p.BaseProvider.DoStreamRequest(ctx, url, headers, body, "gemini")
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +221,7 @@ func (p *GeminiProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*
 
 	if len(resp.Candidates) > 0 {
 		var textParts, thinkParts []string
-		for _, part := range resp.Candidates[0].Content.Parts {
+		for idx, part := range resp.Candidates[0].Content.Parts {
 			if part.Thought && part.Text != "" {
 				thinkParts = append(thinkParts, part.Text)
 			} else if part.Text != "" {
@@ -232,7 +233,7 @@ func (p *GeminiProvider) CallTools(ctx context.Context, req *ToolCallRequest) (*
 					return nil, fmt.Errorf("failed to marshal Gemini function call args: %w", err)
 				}
 				result.ToolCalls = append(result.ToolCalls, FunctionCall{
-					ID:        fmt.Sprintf("gemini_fc_%s", part.FunctionCall.Name),
+					ID:        fmt.Sprintf("gemini_fc_%s_%d", part.FunctionCall.Name, idx),
 					Name:      part.FunctionCall.Name,
 					Arguments: string(argsJSON),
 				})
@@ -333,7 +334,7 @@ func (p *GeminiProvider) buildGenerateBody(
 		}
 	}
 	generationConfig := map[string]any{}
-	if temp != nil && *temp > 0 {
+	if temp != nil && *temp >= 0 {
 		generationConfig["temperature"] = temp
 	}
 	if maxTokens > 0 {
@@ -377,27 +378,69 @@ func usageFromGemini(u geminiUsageMetadata) Usage {
 }
 
 func (p *GeminiProvider) doRequest(ctx context.Context, model, action string, body any) (json.RawMessage, error) {
-	url := fmt.Sprintf("%s/v1beta/models/%s%s?key=%s",
-		p.config.BaseURL, model, action, p.config.APIKey)
-	return p.BaseProvider.DoRequestCustom(ctx, url, "POST", nil, body, "gemini")
+	url := fmt.Sprintf("%s/v1beta/models/%s%s",
+		p.config.BaseURL, model, action)
+	headers := map[string]string{"x-goog-api-key": p.config.APIKey}
+	return p.BaseProvider.DoRequestCustom(ctx, url, "POST", headers, body, "gemini")
 }
 
-// buildContents 将通用 ChatMessage 转换为 Gemini contents 格式
+// buildContents 将通用 ChatMessage 转换为 Gemini contents 格式（支持多轮 functionCall / functionResponse）
 func (p *GeminiProvider) buildContents(msgs []ChatMessage) []map[string]any {
 	var result []map[string]any
+	toolIDToName := make(map[string]string)
 	for _, m := range msgs {
 		if m.Role == "system" {
 			continue // system 通过 systemInstruction 传递
+		}
+		if m.Role == "tool" {
+			fnName := toolIDToName[m.ToolCallID]
+			if fnName == "" {
+				fnName = m.ToolCallID
+			}
+			result = append(result, map[string]any{
+				"role": "user",
+				"parts": []map[string]any{
+					{
+						"functionResponse": map[string]any{
+							"name": fnName,
+							"response": map[string]any{
+								"content": m.Content,
+							},
+						},
+					},
+				},
+			})
+			continue
 		}
 		role := "user"
 		if m.Role == "assistant" {
 			role = "model"
 		}
+		parts := make([]map[string]any, 0, 1+len(m.ToolCalls))
+		if m.Content != "" {
+			parts = append(parts, map[string]any{"text": m.Content})
+		}
+		for _, tc := range m.ToolCalls {
+			if tc.ID != "" && tc.Name != "" {
+				toolIDToName[tc.ID] = tc.Name
+			}
+			argsObj := map[string]any{}
+			if tc.Arguments != "" {
+				_ = json.Unmarshal([]byte(tc.Arguments), &argsObj)
+			}
+			parts = append(parts, map[string]any{
+				"functionCall": map[string]any{
+					"name": tc.Name,
+					"args": argsObj,
+				},
+			})
+		}
+		if len(parts) == 0 {
+			parts = append(parts, map[string]any{"text": ""})
+		}
 		result = append(result, map[string]any{
-			"role": role,
-			"parts": []map[string]any{
-				{"text": m.Content},
-			},
+			"role":  role,
+			"parts": parts,
 		})
 	}
 	if len(result) == 0 {

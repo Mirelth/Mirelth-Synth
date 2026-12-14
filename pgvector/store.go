@@ -4,7 +4,9 @@ package pgvector
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -66,10 +68,15 @@ type Store struct {
 	indexType IndexType
 }
 
+var validTableIdentRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+
 // New 创建 pgvector 存储
 func New(ctx context.Context, cfg Config) (*Store, error) {
 	if cfg.TableName == "" {
 		cfg.TableName = "agent_vectors"
+	}
+	if !validTableIdentRe.MatchString(cfg.TableName) {
+		return nil, fmt.Errorf("invalid table name %q: must match ^[a-zA-Z_][a-zA-Z0-9_]*$", cfg.TableName)
 	}
 	if cfg.Dimensions <= 0 {
 		cfg.Dimensions = 16
@@ -144,8 +151,13 @@ func (s *Store) initSchema(ctx context.Context) error {
 	return nil
 }
 
-// createIndex 创建向量索引
-func (s *Store) createIndex(ctx context.Context) error {
+// Dimensions 返回配置的向量维度。
+func (s *Store) Dimensions() int {
+	return s.dim
+}
+
+// buildIndexSQL 构造向量索引 DDL（补充 vector 列名）。
+func (s *Store) buildIndexSQL() string {
 	indexName := fmt.Sprintf("idx_%s_vector", s.table)
 
 	var op string
@@ -156,28 +168,29 @@ func (s *Store) createIndex(ctx context.Context) error {
 		op = vectorOpL2()
 	case InnerProduct:
 		op = vectorOpIP()
-	}
-
-	var query string
-	switch s.indexType {
-	case HNSWIndex:
-		query = fmt.Sprintf(
-			"CREATE INDEX IF NOT EXISTS %s ON %s USING hnsw (%s)",
-			indexName, s.table, op,
-		)
-	case IVFFlatIndex:
-		query = fmt.Sprintf(
-			"CREATE INDEX IF NOT EXISTS %s ON %s USING ivfflat (%s) WITH (lists = 100)",
-			indexName, s.table, op,
-		)
 	default:
-		query = fmt.Sprintf(
-			"CREATE INDEX IF NOT EXISTS %s ON %s USING hnsw (%s)",
+		op = vectorOpCosine()
+	}
+
+	switch s.indexType {
+	case IVFFlatIndex:
+		return fmt.Sprintf(
+			"CREATE INDEX IF NOT EXISTS %s ON %s USING ivfflat (vector %s) WITH (lists = 100)",
+			indexName, s.table, op,
+		)
+	case HNSWIndex:
+		fallthrough
+	default:
+		return fmt.Sprintf(
+			"CREATE INDEX IF NOT EXISTS %s ON %s USING hnsw (vector %s)",
 			indexName, s.table, op,
 		)
 	}
+}
 
-	_, err := s.db.Exec(ctx, query)
+// createIndex 创建向量索引
+func (s *Store) createIndex(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, s.buildIndexSQL())
 	return err
 }
 
@@ -203,15 +216,7 @@ func (s *Store) AddWithText(ctx context.Context, id string, vector []float32, te
 
 	vecStr := float32SliceToVectorString(vector)
 
-	// 将 metadata map 转为 JSON
-	metaJSON := "{}"
-	if len(metadata) > 0 {
-		parts := make([]string, 0, len(metadata))
-		for k, v := range metadata {
-			parts = append(parts, fmt.Sprintf("%q:%q", k, v))
-		}
-		metaJSON = "{" + strings.Join(parts, ",") + "}"
-	}
+	metaJSON := encodeMetadataJSON(metadata)
 
 	query := fmt.Sprintf(
 		"INSERT INTO %s (id, text, vector, metadata) VALUES ($1, $2, $3::vector, $4::jsonb) ON CONFLICT (id) DO UPDATE SET text = EXCLUDED.text, vector = EXCLUDED.vector, metadata = EXCLUDED.metadata",
@@ -242,11 +247,7 @@ func (s *Store) BatchInsert(ctx context.Context, ids []string, vectors [][]float
 		vecStr := float32SliceToVectorString(vectors[i])
 		metaJSON := "{}"
 		if metadatas != nil && i < len(metadatas) && len(metadatas[i]) > 0 {
-			parts := make([]string, 0, len(metadatas[i]))
-			for k, v := range metadatas[i] {
-				parts = append(parts, fmt.Sprintf("%q:%q", k, v))
-			}
-			metaJSON = "{" + strings.Join(parts, ",") + "}"
+			metaJSON = encodeMetadataJSON(metadatas[i])
 		}
 		text := ""
 		if texts != nil && i < len(texts) {
@@ -281,8 +282,7 @@ func (s *Store) Get(ctx context.Context, id string) (*VectorEntry, error) {
 	}
 	entry.Vector = vec
 
-	// 简化：metadata 存为单行文本
-	entry.Metadata = map[string]string{"raw": metaJSON}
+	entry.Metadata = decodeMetadataJSON(metaJSON)
 	return &entry, nil
 }
 
@@ -340,11 +340,33 @@ func (s *Store) Search(ctx context.Context, query []float32, topK int, filters m
 		if err := rows.Scan(&r.ID, &r.Text, &r.Distance, &metaJSON); err != nil {
 			return nil, err
 		}
-		r.Metadata = map[string]string{"raw": metaJSON}
+		r.Metadata = decodeMetadataJSON(metaJSON)
 		r.Score = 1.0 - r.Distance // 转为分数（越大越相关）
 		results = append(results, r)
 	}
 	return results, rows.Err()
+}
+
+func encodeMetadataJSON(m map[string]string) string {
+	if len(m) == 0 {
+		return "{}"
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
+func decodeMetadataJSON(raw string) map[string]string {
+	if raw == "" || raw == "{}" {
+		return map[string]string{}
+	}
+	var out map[string]string
+	if err := json.Unmarshal([]byte(raw), &out); err == nil && out != nil {
+		return out
+	}
+	return map[string]string{"raw": raw}
 }
 
 // Delete 删除向量

@@ -138,7 +138,7 @@ func (p *PgVectorVectorStore) HealthCheck(ctx context.Context) error {
 }
 
 func (p *PgVectorVectorStore) storeDim() int {
-	return 0
+	return p.store.Dimensions()
 }
 
 func metadataToStringMap(m map[string]any) map[string]string {

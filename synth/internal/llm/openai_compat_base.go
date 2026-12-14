@@ -174,18 +174,12 @@ func streamOpenAISSE(ctx context.Context, resp *http.Response, providerLabel str
 					}
 				}
 			}
-			if c0.FinishReason == "stop" {
-				chunk.Done = true
-				if chunk.Usage == nil {
-					u := usageFromOpenAI(sseResp.Usage)
-					chunk.Usage = &u
-				}
+			if c0.FinishReason == "stop" && hasUsage && chunk.Usage == nil {
+				u := usageFromOpenAI(sseResp.Usage)
+				chunk.Usage = &u
 			}
 
 			if !sendWithBackpressure(chunk) {
-				return
-			}
-			if chunk.Done {
 				return
 			}
 		}

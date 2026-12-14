@@ -270,9 +270,9 @@ func (r *ResilientProvider) checkCircuit() error {
 			return ErrCircuitOpen
 		}
 		if time.Since(time.Unix(0, lastFailNanos)) > r.config.CircuitRecoverAfter {
-			// 升级到 half-open：使用 CAS 避免并发升级
+			// 升级到 half-open：使用 CAS 避免并发升级，并立即占用唯一探针名额
 			if r.state.CompareAndSwap(int32(circuitOpen), int32(circuitHalfOpen)) {
-				r.halfOpenProbe.Store(false)
+				r.halfOpenProbe.Store(true)
 				return nil
 			}
 			// perf-v5 Task 3：CAS 失败方应返回 ErrCircuitOpen，避免错误放行
@@ -280,11 +280,10 @@ func (r *ResilientProvider) checkCircuit() error {
 		}
 		return ErrCircuitOpen
 	case circuitHalfOpen:
-		// 半开状态只允许一个试探请求
-		if r.halfOpenProbe.Load() {
+		// 半开状态只允许一个试探请求（原子 CAS 防止并发穿透）
+		if !r.halfOpenProbe.CompareAndSwap(false, true) {
 			return ErrCircuitOpen
 		}
-		r.halfOpenProbe.Store(true)
 		return nil
 	default:
 		return nil

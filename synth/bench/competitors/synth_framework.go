@@ -227,7 +227,7 @@ func firstError(results []*synth.TaskResult) error {
 func synthNotes() []string {
 	return []string{
 		"MockLLM 零延迟、零网络：本结果量的是框架开销、内存与体积，不代表真实模型推理性能。",
-		"竞品臂（eino/adk-go/genkit-go）未接入：不在 AGENTS.md §2.1 白名单内，须维护者批准（见 ADAPTERS.md）。",
+		"竞品臂（eino/adk-go/genkit-go）已接入独立子模块 synth/bench/competitors/runners/，主模块保持零竞品依赖。",
 		"cold_start_us 为进程内近似（NewPool -> 首个会话完成）；进程级冷启动需外部 `time` 包装可执行文件。",
 		"turns_executed 取 MockLLM 观测到的 CallTools 调用总数（= sessions × turns_per_session），非纯推导值；不一致时运行直接报错。",
 		"耗时类字段（cold_start_us / react_overhead_us_per_turn / wall_time_us）统一取整数微秒；不足 1µs 记 1µs 地板值，避免把真实开销抹成 0。",

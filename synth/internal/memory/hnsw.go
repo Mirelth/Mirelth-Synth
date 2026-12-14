@@ -68,6 +68,9 @@ func NewHNSWIndex(cfg HNSWConfig) *HNSWIndex {
 
 // Insert 插入向量
 func (idx *HNSWIndex) Insert(ctx context.Context, id string, vector []float32, metadata map[string]string) {
+	if idx.cfg.Dimensions > 0 && len(vector) != idx.cfg.Dimensions {
+		return
+	}
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 
@@ -139,10 +142,13 @@ func (idx *HNSWIndex) Insert(ctx context.Context, id string, vector []float32, m
 
 // Search 搜索最近邻
 func (idx *HNSWIndex) Search(ctx context.Context, query []float32, k int) []HNSWSearchResult {
+	if idx.cfg.Dimensions > 0 && len(query) != idx.cfg.Dimensions {
+		return nil
+	}
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
 
-	if idx.entry == nil || len(idx.nodes) == 0 {
+	if idx.entry == nil || len(idx.nodes) == 0 || k <= 0 {
 		return nil
 	}
 
@@ -153,9 +159,9 @@ func (idx *HNSWIndex) Search(ctx context.Context, query []float32, k int) []HNSW
 
 	candidates := idx.searchLayer(ep, query, hnswMax(k, idx.cfg.EfSearch), 0)
 
-	// 返回 top-k
+	// 返回 top-k（跳过惰性删除的墓碑节点）
 	results := make([]HNSWSearchResult, 0, k)
-	for i := 0; i < k && i < len(candidates); i++ {
+	for i := 0; i < len(candidates) && len(results) < k; i++ {
 		c := candidates[i]
 		if node, ok := idx.nodes[c.id]; ok && !node.deleted {
 			results = append(results, HNSWSearchResult{
@@ -525,8 +531,9 @@ func (h *hnswMaxHeap) Pop() interface{} {
 
 // hnswCosineDistance 余弦距离 = 1 - cosine_similarity
 func hnswCosineDistance(a, b []float32) float32 {
+	n := hnswMin(len(a), len(b))
 	var dot, normA, normB float32
-	for i := range a {
+	for i := 0; i < n; i++ {
 		dot += a[i] * b[i]
 		normA += a[i] * a[i]
 		normB += b[i] * b[i]
