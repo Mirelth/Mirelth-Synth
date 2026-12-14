@@ -163,7 +163,7 @@ var (
 
 	// --- Provider 超时/速率 ---
 	// ErrRateLimited 表示 LLM 请求被速率限制
-	ErrRateLimited = errors.New("synth: rate limited")
+	ErrRateLimited = llm.ErrRateLimited
 	// ErrProviderTimeout 表示 LLM 提供者超时
 	ErrProviderTimeout = errors.New("synth: provider timeout")
 )

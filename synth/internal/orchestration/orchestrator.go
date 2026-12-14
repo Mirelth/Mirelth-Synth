@@ -208,9 +208,22 @@ func (o *Orchestrator) AddEdge(from, to string) error {
 func (o *Orchestrator) Execute(ctx context.Context, initialInput map[string]any) (*ExecutionResult, error) {
 	startTime := time.Now()
 
+	o.mu.RLock()
+	cfg := o.config
+	steps := append([]*AgentStep(nil), o.steps...)
+	dagEdges := append([]DAGEdge(nil), o.dagEdges...)
+	o.mu.RUnlock()
+
+	runCtx := ctx
+	if cfg.Timeout > 0 {
+		var cancel context.CancelFunc
+		runCtx, cancel = context.WithTimeout(ctx, cfg.Timeout)
+		defer cancel()
+	}
+
 	result := &ExecutionResult{
-		OrchestratorID: o.config.Name,
-		Mode:           o.config.Mode,
+		OrchestratorID: cfg.Name,
+		Mode:           cfg.Mode,
 		Status:         StatusRunning,
 		StartTime:      startTime,
 		Steps:          make(map[string]*StepResult),
@@ -218,23 +231,23 @@ func (o *Orchestrator) Execute(ctx context.Context, initialInput map[string]any)
 	}
 
 	o.emitEvent("execution_started", "", map[string]any{
-		"mode":  o.config.Mode,
-		"steps": len(o.steps),
+		"mode":  cfg.Mode,
+		"steps": len(steps),
 		"input": initialInput,
 	})
 
-	maxConcurrency := len(o.steps)
+	maxConcurrency := len(steps)
 	if maxConcurrency <= 0 {
 		maxConcurrency = defaultWorkerMaxConcurrency
 	}
 	engine := NewExecutionEngine(ExecutionEngineConfig{
 		MaxConcurrency: maxConcurrency,
-		RetryPolicy:    RetryPolicy{MaxRetries: o.config.MaxRetries, Backoff: defaultBackoff},
+		RetryPolicy:    RetryPolicy{MaxRetries: cfg.MaxRetries, Backoff: defaultBackoff},
 		FailFast:       true,
 		EventCh:        o.eventCh,
 	})
 
-	execResult, err := engine.Run(ctx, o.config.Mode, o.steps, o.dagEdges, initialInput)
+	execResult, err := engine.Run(runCtx, cfg.Mode, steps, dagEdges, initialInput)
 	if err != nil && execResult == nil {
 		result.Error = err
 		result.Status = StatusFailed
@@ -249,8 +262,12 @@ func (o *Orchestrator) Execute(ctx context.Context, initialInput map[string]any)
 	}
 
 	*result = *execResult
-	result.OrchestratorID = o.config.Name
-	result.Error = err
+	result.OrchestratorID = cfg.Name
+	if err != nil {
+		result.Error = err
+	} else if result.Error != nil {
+		err = result.Error
+	}
 
 	result.EndTime = time.Now()
 	result.Duration = result.EndTime.Sub(result.StartTime)
@@ -302,8 +319,8 @@ func (o *Orchestrator) Export() ([]byte, error) {
 	o.mu.RLock()
 	data := map[string]any{
 		"config":    o.config,
-		"steps":     o.steps,
-		"dag_edges": o.dagEdges,
+		"steps":     append([]*AgentStep(nil), o.steps...),
+		"dag_edges": append([]DAGEdge(nil), o.dagEdges...),
 	}
 	o.mu.RUnlock()
 	return json.MarshalIndent(data, "", "  ")

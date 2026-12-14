@@ -39,11 +39,12 @@ type TenantQuota struct {
 	Burst int
 }
 
-// DefaultTenantQuota 返回默认保守配额：并发 4，每分钟 60 次任务。
+// DefaultTenantQuota 返回默认保守配额：并发 4，每分钟 60 次任务，突发 10。
 func DefaultTenantQuota() TenantQuota {
 	return TenantQuota{
 		MaxConcurrency:    4,
 		MaxTasksPerMinute: 60,
+		Burst:             10,
 	}
 }
 
@@ -67,17 +68,29 @@ type tenantBucket struct {
 	lastRefill time.Time
 }
 
+// effectiveBurst 计算有效突发容量：未显式配置 Burst 时按每分钟配额的 1/6（至少 1）兜底。
+func effectiveBurst(ratePerMin, burst int) int {
+	if burst > 0 {
+		return burst
+	}
+	if ratePerMin > 0 {
+		return max(1, ratePerMin/6)
+	}
+	return 0
+}
+
 // refill 按时间间隔补充令牌。
 func (b *tenantBucket) refill(now time.Time, ratePerMin, burst int) {
 	if ratePerMin <= 0 {
 		return // 无限流
 	}
+	capBurst := effectiveBurst(ratePerMin, burst)
 	elapsed := now.Sub(b.lastRefill).Seconds()
 	if elapsed <= 0 {
 		return
 	}
 	tokensToAdd := elapsed * float64(ratePerMin) / 60.0
-	b.tokens = min(float64(burst), b.tokens+tokensToAdd)
+	b.tokens = min(float64(capBurst), b.tokens+tokensToAdd)
 	b.lastRefill = now
 }
 
@@ -102,10 +115,11 @@ type TenantEntry struct {
 
 // NewTenantEntry 用给定的 quota 构造 entry。
 func NewTenantEntry(quota TenantQuota) *TenantEntry {
+	initTokens := float64(effectiveBurst(quota.MaxTasksPerMinute, quota.Burst))
 	return &TenantEntry{
 		quota: quota,
 		bucket: tenantBucket{
-			tokens:     float64(quota.Burst),
+			tokens:     initTokens,
 			lastRefill: time.Now(),
 		},
 	}

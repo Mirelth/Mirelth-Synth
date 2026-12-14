@@ -120,6 +120,9 @@ type Pool struct {
 	agentFactory AgentFactory
 	closeOnce    sync.Once
 	shutdown     atomic.Bool // 优雅关闭标志，置位后拒绝新任务
+	dispatchMu   sync.RWMutex
+	eventMu      sync.RWMutex
+	eventClosed  bool
 
 	// 动态并发度信号量（替代固定容量的 channel）
 	// 使用 sync.Cond 实现可动态调整上限的计数信号量
@@ -242,10 +245,15 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 		return []*TaskResult{}, nil
 	}
 
-	// 优雅关闭期间拒绝新任务
+	// 优雅关闭期间拒绝新任务，并持读锁向 p.wg 注册本次 Dispatch
+	p.dispatchMu.RLock()
 	if p.shutdown.Load() {
+		p.dispatchMu.RUnlock()
 		return nil, errors.New("pool is shutting down")
 	}
+	p.wg.Add(1)
+	p.dispatchMu.RUnlock()
+	defer p.wg.Done()
 
 	p.mu.Lock()
 	p.startTime = time.Now()
@@ -257,7 +265,6 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 	// M8 修复：派发前检查是否需要清理终态任务，避免 task map 无界增长
 	p.cleanupIfNeeded()
 	results := make([]*TaskResult, len(tasks))
-	errCh := make(chan error, len(tasks))
 
 	taskCh := make(chan dispatchItem, len(tasks))
 
@@ -296,7 +303,9 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 	p.mu.Lock()
 	for _, prep := range prepared {
 		if _, exists := p.tasks[prep.item.task.ID]; exists {
+			p.stats.TotalTasks -= len(tasks)
 			p.mu.Unlock()
+			p.queuedCount.Add(-int64(len(tasks)))
 			// 回滚：取消所有已创建的 context
 			for _, p2 := range prepared {
 				p2.item.taskCancel()
@@ -323,15 +332,16 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 	}
 	close(taskCh)
 
-	// 使用固定 worker 池，避免任务数过大时创建大量 goroutine
+	// 使用固定 worker 池，避免任务数过大时创建大量 goroutine；每次 Dispatch 独立 WaitGroup，支持并发 Dispatch
 	workerCount := p.config.MaxConcurrency
 	if workerCount > len(tasks) {
 		workerCount = len(tasks)
 	}
-	p.wg.Add(workerCount)
+	var batchWG sync.WaitGroup
+	batchWG.Add(workerCount)
 	for w := 0; w < workerCount; w++ {
 		go func() {
-			defer p.wg.Done()
+			defer batchWG.Done()
 			for item := range taskCh {
 				func() {
 					defer item.taskCancel()
@@ -346,19 +356,12 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 						}
 					}
 					results[item.idx] = result
-
-					if err != nil {
-						errCh <- err
-					} else {
-						errCh <- nil
-					}
 				}()
 			}
 		}()
 	}
 
-	p.wg.Wait()
-	close(errCh)
+	batchWG.Wait()
 
 	// 收集所有错误，构建聚合错误信息
 	var taskErrors []TaskError

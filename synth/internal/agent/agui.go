@@ -564,8 +564,17 @@ func (h *AGUIHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			closeOpenDeltaTools()
 			closeThinkingIfOpen()
 			callID := h.nextID("tc")
-			if m, ok := ev.Data.(map[string]any); ok {
-				if id, ok := m["tool_call_id"].(string); ok && id != "" {
+			switch data := ev.Data.(type) {
+			case *ToolResult:
+				if data != nil && data.ToolCallID != "" {
+					callID = data.ToolCallID
+				}
+			case ToolResult:
+				if data.ToolCallID != "" {
+					callID = data.ToolCallID
+				}
+			case map[string]any:
+				if id, ok := data["tool_call_id"].(string); ok && id != "" {
 					callID = id
 				}
 			}

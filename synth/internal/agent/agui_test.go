@@ -222,3 +222,40 @@ func TestAGUIHandler_ValidationAndError(t *testing.T) {
 		t.Fatalf("期望产出非空 message 的 RUN_ERROR 事件，实际: %+v", events)
 	}
 }
+
+func TestAGUIHandler_ToolCallIDCorrelation(t *testing.T) {
+	mock := llm.NewMockLLM(t).
+		WithToolResponse([]llm.FunctionCall{{ID: "call-123", Name: "echo", Arguments: `{"msg":"hi"}`}}).
+		WithResponse("done")
+
+	reg := tools.NewRegistry()
+	_ = reg.Register(&simpleFuncTool{
+		name: "echo",
+		fn:   func(_ context.Context, _ json.RawMessage) (*tools.Result, error) { return tools.NewResult("ok"), nil },
+	})
+
+	a := newReActAgent(ReActConfig{Name: "agui-tcid", Model: mock, MaxTurns: 3})
+	a.WithToolkit(reg)
+	handler := NewAGUIHandler(a)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/ag-ui", strings.NewReader(`{"messages":[{"role":"user","content":"run echo"}]}`))
+	handler.ServeHTTP(rec, req)
+
+	events := parseAGUISSE(t, rec.Body.Bytes())
+	var startID, resultID string
+	for _, ev := range events {
+		if ev.Type == AGUIEventToolCallStart && startID == "" {
+			startID = ev.ToolCallID
+		}
+		if ev.Type == AGUIEventToolCallResult && resultID == "" {
+			resultID = ev.ToolCallID
+		}
+	}
+	if startID == "" || resultID == "" {
+		t.Fatalf("missing tool call events: startID=%q resultID=%q", startID, resultID)
+	}
+	if startID != resultID {
+		t.Fatalf("TOOL_CALL_RESULT.ToolCallID = %q, want %q (matching TOOL_CALL_START)", resultID, startID)
+	}
+}

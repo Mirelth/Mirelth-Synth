@@ -28,6 +28,11 @@ func (p *Pool) getTask(id string) *poolTask {
 
 func (p *Pool) emitEvent(event PoolEvent) {
 	event.Timestamp = time.Now()
+	p.eventMu.RLock()
+	defer p.eventMu.RUnlock()
+	if p.eventClosed {
+		return
+	}
 	select {
 	case p.eventCh <- event:
 	default:
@@ -306,10 +311,18 @@ func (p *Pool) GracefulShutdown(ctx context.Context) error {
 
 func (p *Pool) Close() {
 	p.closeOnce.Do(func() {
+		p.dispatchMu.Lock()
+		p.shutdown.Store(true)
+		p.dispatchMu.Unlock()
+
 		// 广播唤醒所有等待信号量的 goroutine
 		p.semaCond.Broadcast()
 		p.cancel()
 		p.wg.Wait()
+
+		p.eventMu.Lock()
+		p.eventClosed = true
 		close(p.eventCh)
+		p.eventMu.Unlock()
 	})
 }
