@@ -31,9 +31,22 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
 )
 
-// dagState 是编译后状态图的状态类型。执行进度与节点结果保存在 dagRun 的
-// 共享表里，状态本身不承载业务数据，只为满足 StateGraph 的 JSON 往返约束。
-type dagState struct{}
+// dagNodeSnapshot 是可 JSON 往返的 DAG 节点执行快照，随 StateGraph 状态流转。
+type dagNodeSnapshot struct {
+	NodeID     string `json:"node_id"`
+	Output     string `json:"output,omitempty"`
+	ErrorMsg   string `json:"error_msg,omitempty"`
+	Skipped    bool   `json:"skipped,omitempty"`
+	DurationNS int64  `json:"duration_ns,omitempty"`
+	Retries    int    `json:"retries,omitempty"`
+}
+
+// dagState 是编译后状态图的真实状态类型（支持 JSON 往返与检查点持久化）。
+// 原始 Go error 仍保留在 dagRun.result 中以维持 errors.Is 语义。
+type dagState struct {
+	Nodes map[string]dagNodeSnapshot `json:"nodes,omitempty"`
+	Order []string                   `json:"order,omitempty"`
+}
 
 // dagRunSeq 为每次 Run 生成唯一 runID（状态图要求非空且隔离 checkpoint 历史）。
 var dagRunSeq atomic.Int64
@@ -97,7 +110,9 @@ func (d *DAGWorkflow) runOnGraph(ctx context.Context, input string) (*DAGResult,
 		graph := r.compile(workflowName)
 		// 取消语义与旧实现一致：ctx 取消只让节点各自失败（记入 Failed），
 		// 不中止调度；因此这里用 WithoutCancel 驱动内核，节点执行仍用原 ctx。
-		_, runErr = graph.Run(context.WithoutCancel(ctx), fmt.Sprintf("dag-run-%d", dagRunSeq.Add(1)), dagState{})
+		_, runErr = graph.Run(context.WithoutCancel(ctx), fmt.Sprintf("dag-run-%d", dagRunSeq.Add(1)), dagState{
+			Nodes: make(map[string]dagNodeSnapshot, len(nodes)),
+		})
 	}
 
 	// 兜底：有效 DAG（无环）中每个节点都会被调度一次；这里是防御性补记。
@@ -148,8 +163,7 @@ func (r *dagRun) compile(workflowName string) *stategraph.Graph[dagState] {
 	for _, id := range ids {
 		node := r.nodes[id]
 		graph.AddNode(id, func(_ context.Context, state dagState) (dagState, error) {
-			r.executeNode(node)
-			return state, nil
+			return r.executeNode(node, state), nil
 		})
 		if len(r.out[id]) > 0 {
 			from := id
@@ -246,16 +260,35 @@ func (r *dagRun) nextTargets(from string) []string {
 }
 
 // executeNode 执行单个 DAG 节点：判定跳过或经 executeWithRetry 执行，并把
-// 结果写回共享表。节点执行失败只记录，不向状态图返回错误。
-func (r *dagRun) executeNode(node *DAGNode) {
+// 结果写回共享表与返回的 dagState 快照。节点执行失败只记录，不向状态图返回错误。
+func (r *dagRun) executeNode(node *DAGNode, state dagState) dagState {
 	if !r.nodeReady(node.ID) {
-		return
+		return state
 	}
+	var snap dagNodeSnapshot
 	if len(r.in[node.ID]) > 0 && r.activeIncoming(node.ID) == 0 {
 		r.recordSkipped(node.ID)
-		return
+		snap = dagNodeSnapshot{NodeID: node.ID, Skipped: true}
+	} else {
+		nr := r.runAgent(node)
+		snap = dagNodeSnapshot{
+			NodeID:     nr.NodeID,
+			Output:     nr.Output,
+			DurationNS: nr.Duration.Nanoseconds(),
+			Retries:    nr.Retries,
+		}
+		if nr.Error != nil {
+			snap.ErrorMsg = nr.Error.Error()
+		}
 	}
-	r.runAgent(node)
+	nextNodes := make(map[string]dagNodeSnapshot, len(state.Nodes)+1)
+	maps.Copy(nextNodes, state.Nodes)
+	nextNodes[node.ID] = snap
+	nextOrder := append(append([]string(nil), state.Order...), node.ID)
+	return dagState{
+		Nodes: nextNodes,
+		Order: nextOrder,
+	}
 }
 
 // nodeReady 判断节点尚未判定且全部入边源已判定。
@@ -308,7 +341,7 @@ func (r *dagRun) recordSkipped(nodeID string) {
 }
 
 // runAgent 触发 hooks 并执行节点（含重试），随后落结果、顺序、计数与指标。
-func (r *dagRun) runAgent(node *DAGNode) {
+func (r *dagRun) runAgent(node *DAGNode) *DAGNodeResult {
 	nodeInput := r.input
 	if node.Input != "" {
 		nodeInput = node.Input
@@ -357,6 +390,7 @@ func (r *dagRun) runAgent(node *DAGNode) {
 	r.mu.Unlock()
 
 	r.workflow.metrics.record(node.ID, nr.Duration, execErr == nil, retries)
+	return nr
 }
 
 // finishUndecided 为未判定的节点补记 Skipped（与旧实现的收尾逻辑一致）。
@@ -377,8 +411,33 @@ func (r *dagRun) finishUndecided() {
 	}
 }
 
-// merge 合并同一超步内的并发分支：DAG 的结果与顺序在共享表里，图状态不承载
-// 业务数据，直接回传超步前状态。
-func (r *dagRun) merge(base dagState, _ []stategraph.NodeResult[dagState]) (dagState, error) {
-	return base, nil
+// merge 合并同一超步内的并发分支：将各分支新增的节点快照与执行顺序合并到 dagState。
+func (r *dagRun) merge(base dagState, results []stategraph.NodeResult[dagState]) (dagState, error) {
+	mergedNodes := make(map[string]dagNodeSnapshot, len(base.Nodes)+len(results))
+	maps.Copy(mergedNodes, base.Nodes)
+	seen := make(map[string]struct{}, len(base.Order)+len(results))
+	mergedOrder := make([]string, 0, len(base.Order)+len(results))
+	for _, id := range base.Order {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			mergedOrder = append(mergedOrder, id)
+		}
+	}
+	for _, br := range results {
+		for id, snap := range br.State.Nodes {
+			if _, exists := mergedNodes[id]; !exists {
+				mergedNodes[id] = snap
+			}
+		}
+		for _, id := range br.State.Order {
+			if _, ok := seen[id]; !ok {
+				seen[id] = struct{}{}
+				mergedOrder = append(mergedOrder, id)
+			}
+		}
+	}
+	return dagState{
+		Nodes: mergedNodes,
+		Order: mergedOrder,
+	}, nil
 }

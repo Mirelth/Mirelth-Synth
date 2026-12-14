@@ -149,10 +149,25 @@ func (p *Pipeline) AddStage(stage *Stage) error {
 // pipelineRunSeq 为每次 Execute 生成唯一 runID（状态图要求非空且隔离运行历史）。
 var pipelineRunSeq atomic.Int64
 
-// pipelineState 是编译后状态图的状态类型。阶段结果、当前输入与终止标记都
-// 保存在 pipelineRun 里，状态本身不承载业务数据，只为满足状态图的 JSON
-// 往返约束。
-type pipelineState struct{}
+// pipelineStageSnapshot 是可 JSON 往返的阶段执行快照，随 StateGraph 状态流转。
+type pipelineStageSnapshot struct {
+	StageName  string `json:"stage_name"`
+	Status     string `json:"status"`
+	Input      string `json:"input,omitempty"`
+	Output     string `json:"output,omitempty"`
+	ErrorMsg   string `json:"error_msg,omitempty"`
+	DurationNS int64  `json:"duration_ns"`
+	RetryCount int    `json:"retry_count,omitempty"`
+}
+
+// pipelineState 是编译后状态图的真实状态类型（支持 JSON 往返与检查点持久化）。
+// 原始 Go error 仍保留在 pipelineRun.err 中以维持 errors.Is 语义。
+type pipelineState struct {
+	Input   string                  `json:"input"`
+	Aborted bool                    `json:"aborted,omitempty"`
+	ErrMsg  string                  `json:"err_msg,omitempty"`
+	Results []pipelineStageSnapshot `json:"results,omitempty"`
+}
 
 // pipelineRun 是一次 Execute 的编译产物与运行期共享状态。
 // 线性链在同一超步内只有一个节点，阶段之间不会并发；mu 保护状态以显式声明
@@ -213,7 +228,7 @@ func (p *Pipeline) Execute(ctx context.Context, input string) (*PipelineResult, 
 	// 全局超时与取消只在阶段边界或阶段内部生效（与旧实现一致），因此内核用
 	// WithoutCancel 驱动：图本身不被 ctx 打断，语义由各阶段节点自行判定。
 	if _, runErr := r.compile().Run(context.WithoutCancel(runCtx),
-		fmt.Sprintf("pipeline-run-%d", pipelineRunSeq.Add(1)), pipelineState{}); runErr != nil {
+		fmt.Sprintf("pipeline-run-%d", pipelineRunSeq.Add(1)), pipelineState{Input: input}); runErr != nil {
 		// 状态图内核失败（校验/预算/节点 panic）属于实现缺陷，按中止处理。
 		r.abortWith(runErr)
 	}
@@ -273,16 +288,15 @@ func (r *pipelineRun) compile() *stategraph.Graph[pipelineState] {
 	for i, stage := range r.stages {
 		index := i
 		graph.AddNode(stage.Name, func(_ context.Context, state pipelineState) (pipelineState, error) {
-			r.runStage(index)
-			return state, nil
+			return r.runStage(index, state), nil
 		})
 	}
 	graph.SetEntry(r.stages[0].Name)
 
 	for i := 0; i+1 < len(r.stages); i++ {
 		next := r.stages[i+1].Name
-		graph.AddConditionalEdge(r.stages[i].Name, func(pipelineState) string {
-			if r.isAborted() {
+		graph.AddConditionalEdge(r.stages[i].Name, func(state pipelineState) string {
+			if state.Aborted || r.isAborted() {
 				return "" // 空串表示终止：后续阶段不再执行
 			}
 			return next
@@ -291,20 +305,22 @@ func (r *pipelineRun) compile() *stategraph.Graph[pipelineState] {
 	return graph
 }
 
-// runStage 执行第 index 个阶段并按 OnError 策略决定是否继续。
-// 是否进入下一阶段由条件边依据 aborted 判定。
-func (r *pipelineRun) runStage(index int) {
-	if r.isAborted() {
-		return
+// runStage 执行第 index 个阶段，更新并返回新的 pipelineState。
+func (r *pipelineRun) runStage(index int, state pipelineState) pipelineState {
+	if state.Aborted || r.isAborted() {
+		state.Aborted = true
+		return state
 	}
 	// 阶段边界处的全局超时/取消：与旧实现一致，此时不产生阶段结果。
 	if err := r.ctx.Err(); err != nil {
 		r.abortWith(err)
-		return
+		state.Aborted = true
+		state.ErrMsg = err.Error()
+		return state
 	}
 
 	stage := r.stages[index]
-	stageResult := r.executeStage(stage, r.currentInput())
+	stageResult := r.executeStage(stage, state.Input)
 
 	// 如果阶段失败且策略是 Skip，将状态改为 Skipped
 	if stageResult.Status == StepFailed && stage.OnError == ErrorSkip {
@@ -312,11 +328,27 @@ func (r *pipelineRun) runStage(index int) {
 	}
 	r.appendResult(stageResult)
 
+	snap := pipelineStageSnapshot{
+		StageName:  stageResult.StageName,
+		Status:     string(stageResult.Status),
+		Input:      stageResult.Input,
+		Output:     stageResult.Output,
+		DurationNS: stageResult.Duration.Nanoseconds(),
+		RetryCount: stageResult.RetryCount,
+	}
+	if stageResult.Error != nil {
+		snap.ErrorMsg = stageResult.Error.Error()
+	}
+	state.Results = append(append([]pipelineStageSnapshot(nil), state.Results...), snap)
+
 	// 根据阶段状态和错误策略决定下一步
 	if stageResult.Status == StepFailed {
 		switch stage.OnError {
 		case ErrorAbort:
-			r.abortWith(fmt.Errorf("stage '%s' failed: %w", stage.Name, stageResult.Error))
+			err := fmt.Errorf("stage '%s' failed: %w", stage.Name, stageResult.Error)
+			r.abortWith(err)
+			state.Aborted = true
+			state.ErrMsg = err.Error()
 
 		case ErrorSkip:
 			// 跳过当前阶段，继续使用之前的输入（input 保持不变）
@@ -324,18 +356,24 @@ func (r *pipelineRun) runStage(index int) {
 		case ErrorRetry:
 			// 重试逻辑已在 executeStage 中处理
 			// 如果仍然失败，则中止流水线
-			r.abortWith(fmt.Errorf("stage '%s' failed after %d retries: %w",
-				stage.Name, stageResult.RetryCount, stageResult.Error))
+			err := fmt.Errorf("stage '%s' failed after %d retries: %w",
+				stage.Name, stageResult.RetryCount, stageResult.Error)
+			r.abortWith(err)
+			state.Aborted = true
+			state.ErrMsg = err.Error()
 		}
 	}
-	if r.isAborted() {
-		return
+	if state.Aborted || r.isAborted() {
+		state.Aborted = true
+		return state
 	}
 
 	// 更新输入为当前阶段的输出
 	if stageResult.Status == StepCompleted {
 		r.setInput(stageResult.Output)
+		state.Input = stageResult.Output
 	}
+	return state
 }
 
 // executeStage 执行单个阶段：阶段超时、重试与事件发射的唯一实现。
