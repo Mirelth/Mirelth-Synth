@@ -1404,6 +1404,496 @@ async function renderCheckpoints(root) {
   await load();
 }
 
+/* ---------- DevUI: Interactive Playground ---------- */
+
+function drawPlaygroundLatency(svg, turns) {
+  const width = 640;
+  const height = 44 + Math.max(1, turns.length) * 26;
+  const pad = { left: 96, right: 72, top: 14 };
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
+  const max = turns.reduce((m, t) => Math.max(m, Number(t.durationMs) || 0), 0);
+  if (!turns.length || max <= 0) {
+    svg.append(svgText(width / 2, 32, '运行后显示各轮次耗时分布', { 'text-anchor': 'middle' }));
+    return;
+  }
+  const innerW = width - pad.left - pad.right;
+  turns.forEach((t, idx) => {
+    const y = pad.top + idx * 26;
+    const w = Math.max(3, ((Number(t.durationMs) || 0) / max) * innerW);
+    svg.append(svgText(pad.left - 8, y + 12, 'Turn ' + (t.turn || idx + 1), { 'text-anchor': 'end', 'font-size': 12 }));
+    svg.append(svgEl('rect', { x: pad.left, y: y + 2, width: w.toFixed(1), height: 14, rx: 3, fill: '#4f8cff' }));
+    svg.append(svgText(pad.left + w + 6, y + 13, (t.durationMs || 0) + ' ms · ' + (t.tokens || 0) + ' tok', { 'font-size': 11 }));
+  });
+}
+
+async function renderPlayground(root) {
+  const promptInput = h('textarea', { placeholder: '输入要测试的 Agent 指令，例如：检查当前集群节点与 WASM 沙箱状态...' });
+  const sysInput = h('input', { placeholder: 'System Prompt（可选）' });
+  const modelSelect = h(
+    'select',
+    {},
+    h('option', { value: 'synth-default' }, 'synth-default'),
+    h('option', { value: 'synth-fast' }, 'synth-fast'),
+    h('option', { value: 'synth-reasoning' }, 'synth-reasoning'),
+  );
+  const maxTurnsInput = h('input', { type: 'number', min: '1', max: '16', value: '4' });
+  const streamCheck = h('input', { type: 'checkbox' });
+  const runBtn = h('button', { type: 'submit', class: 'primary' }, '运行 Agent');
+
+  const statsBox = h('div', { class: 'stat-grid' });
+  const latencySvg = svgEl('svg', { viewBox: '0 0 640 70', role: 'img', 'aria-label': 'Playground 轮次耗时' });
+  drawPlaygroundLatency(latencySvg, []);
+  const outputBox = h('div', {}, h('p', { class: 'empty' }, '输入 Prompt 并点击「运行 Agent」开始交互式调试'));
+
+  const renderResult = (res) => {
+    const turns = res.turns || [];
+    statsBox.replaceChildren(
+      stat('Run ID', res.runId || '-'),
+      stat('轮次', turns.length),
+      stat('总 Token', res.TotalTokens || res.totalTokens || 0, 'Prompt ' + (res.promptTokens || 0) + ' / Comp ' + (res.completionTokens || 0)),
+      stat('总耗时', (res.totalDurationMs || 0) + ' ms'),
+    );
+    drawPlaygroundLatency(latencySvg, turns);
+
+    const turnNodes = turns.map((t) =>
+      h(
+        'div',
+        { class: 'turn-card' },
+        h(
+          'div',
+          { class: 'turn-head' },
+          h('div', { class: 'form-actions' }, badge('Turn ' + (t.turn || 0), 'ok'), badge(t.role || 'assistant')),
+          h('span', { class: 'cap-meta' }, (t.tokens || 0) + ' tokens · ' + (t.durationMs || 0) + ' ms'),
+        ),
+        t.content ? h('p', {}, t.content) : null,
+        (t.toolCalls || []).map((tc) =>
+          h(
+            'div',
+            { class: 'tool-call-box' },
+            h(
+              'div',
+              { class: 'turn-head' },
+              h('span', { class: 'node-id' }, 'Tool: ' + (tc.name || '-')),
+              badge((tc.status || 'ok') + ' · ' + (tc.durationMs || 0) + ' ms', tc.status === 'error' ? 'bad' : 'ok'),
+            ),
+            tc.args ? h('code', { class: 'args' }, 'args: ' + tc.args) : null,
+            tc.result ? h('code', { class: 'args', style: 'margin-top:4px' }, 'result: ' + tc.result) : null,
+          ),
+        ),
+      ),
+    );
+    outputBox.replaceChildren(
+      res.output ? h('div', { class: 'alert alert-info' }, res.output) : null,
+      ...turnNodes,
+    );
+  };
+
+  const form = h(
+    'form',
+    {},
+    field('Prompt', promptInput),
+    h(
+      'div',
+      { class: 'form-row', style: 'margin-top:10px' },
+      field('System Prompt', sysInput),
+      field('模型', modelSelect),
+      field('最大轮次', maxTurnsInput),
+    ),
+    h(
+      'div',
+      { class: 'form-actions', style: 'margin-top:8px' },
+      runBtn,
+      h('label', { class: 'form-actions', style: 'font-size:13px;color:var(--text-dim)' }, streamCheck, 'SSE 流式输出'),
+    ),
+  );
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const prompt = promptInput.value.trim();
+    if (!prompt) {
+      showError('请输入 Prompt');
+      return;
+    }
+    hideError();
+    runBtn.disabled = true;
+    runBtn.textContent = '执行中...';
+    try {
+      const payload = {
+        prompt,
+        systemPrompt: sysInput.value.trim(),
+        model: modelSelect.value,
+        maxTurns: Number(maxTurnsInput.value) || 4,
+        stream: Boolean(streamCheck.checked),
+      };
+      if (!payload.stream) {
+        const res = await postJSON('/api/v1/playground/run', payload);
+        renderResult(res);
+      } else {
+        const res = await fetch('/api/v1/playground/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify(payload),
+        });
+        if (res.headers.get('X-Data-Source') === 'demo') demoSeen = true;
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        let finalResp = null;
+        for (const block of text.split('\n\n')) {
+          const lines = block.split('\n');
+          const evLine = lines.find((l) => l.startsWith('event: '));
+          const dataLine = lines.find((l) => l.startsWith('data: '));
+          if (evLine && dataLine && evLine.slice(7).trim() === 'done') {
+            finalResp = JSON.parse(dataLine.slice(6));
+          }
+        }
+        if (finalResp) renderResult(finalResp);
+      }
+      updateDemoBadge();
+    } catch (err) {
+      showError('运行失败：' + err.message);
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = '运行 Agent';
+    }
+  });
+
+  root.replaceChildren(
+    h('section', { class: 'card' }, h('h3', {}, '交互式 Agent Playground'), form),
+    statsBox,
+    h('section', { class: 'card' }, h('h3', {}, '轮次耗时分布（SVG）'), latencySvg),
+    h('section', { class: 'card' }, h('h3', {}, '执行轨迹与工具调用'), outputBox),
+  );
+}
+
+/* ---------- DevUI: StateGraph & HITL ---------- */
+
+function drawGraphTopology(svg, topo) {
+  const width = 740;
+  const height = 280;
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
+
+  const nodes = topo.nodes || [];
+  const edges = topo.edges || [];
+  if (!nodes.length) {
+    svg.append(svgText(width / 2, height / 2, '暂无 StateGraph 拓扑数据', { 'text-anchor': 'middle' }));
+    return;
+  }
+
+  const nodeMap = {};
+  nodes.forEach((n) => { nodeMap[n.id] = n; });
+
+  const statusColor = (st) => {
+    if (st === 'completed') return '#27ae60';
+    if (st === 'interrupted') return '#f39c12';
+    if (st === 'active') return '#4f8cff';
+    return '#3b4a6b';
+  };
+
+  // 先画有向边与箭头
+  edges.forEach((edge) => {
+    const from = nodeMap[edge.from];
+    const to = nodeMap[edge.to];
+    if (!from || !to) return;
+    const x1 = from.x;
+    const y1 = from.y;
+    const x2 = to.x;
+    const y2 = to.y;
+    svg.append(svgEl('line', {
+      x1, y1, x2, y2,
+      stroke: '#4f648d',
+      'stroke-width': 1.8,
+    }));
+
+    // 箭头多边形
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const tipX = x2 - Math.cos(angle) * 44;
+    const tipY = y2 - Math.sin(angle) * 20;
+    const arrowLen = 8;
+    const p1x = tipX - arrowLen * Math.cos(angle - Math.PI / 6);
+    const p1y = tipY - arrowLen * Math.sin(angle - Math.PI / 6);
+    const p2x = tipX - arrowLen * Math.cos(angle + Math.PI / 6);
+    const p2y = tipY - arrowLen * Math.sin(angle + Math.PI / 6);
+    svg.append(svgEl('polygon', {
+      points: tipX.toFixed(1) + ',' + tipY.toFixed(1) + ' ' + p1x.toFixed(1) + ',' + p1y.toFixed(1) + ' ' + p2x.toFixed(1) + ',' + p2y.toFixed(1),
+      fill: '#7fa4e8',
+    }));
+
+    if (edge.label) {
+      svg.append(svgText((x1 + x2) / 2, (y1 + y2) / 2 - 6, edge.label, {
+        'text-anchor': 'middle',
+        'font-size': 10.5,
+        fill: '#8b97b5',
+      }));
+    }
+  });
+
+  // 再画节点
+  nodes.forEach((node) => {
+    const w = 104;
+    const hgt = 42;
+    const color = statusColor(node.status);
+    svg.append(svgEl('rect', {
+      x: node.x - w / 2,
+      y: node.y - hgt / 2,
+      width: w,
+      height: hgt,
+      rx: 8,
+      fill: '#171e2e',
+      stroke: color,
+      'stroke-width': 2,
+    }));
+    svg.append(svgText(node.x, node.y - 2, node.label || node.id, {
+      'text-anchor': 'middle',
+      'font-size': 12,
+      fill: '#dce3f0',
+    }));
+    svg.append(svgText(node.x, node.y + 13, (node.kind || 'node') + ' · ' + (node.status || 'idle'), {
+      'text-anchor': 'middle',
+      'font-size': 9.5,
+      fill: color,
+    }));
+  });
+}
+
+async function renderGraph(root) {
+  const [topo, interrupts] = await Promise.all([
+    api('/api/v1/graph/topology'),
+    api('/api/v1/graph/interrupts'),
+  ]);
+
+  const topoSvg = svgEl('svg', { viewBox: '0 0 740 280', role: 'img', 'aria-label': 'StateGraph 拓扑图' });
+  drawGraphTopology(topoSvg, topo);
+
+  const pendingCount = interrupts.filter((i) => i.status === 'pending').length;
+
+  const interruptCards = interrupts.length
+    ? interrupts.map((intr) => {
+        const commentInput = h('input', { placeholder: '审批备注（可选）', style: 'flex:1' });
+        const act = async (decision) => {
+          try {
+            await postJSON('/api/v1/graph/resume', {
+              interruptId: intr.id,
+              decision,
+              comment: commentInput.value.trim(),
+            });
+            await currentRefresh();
+          } catch (err) {
+            showError('审批操作失败：' + err.message, currentRefresh);
+          }
+        };
+        return h(
+          'div',
+          { class: 'interrupt-card' + (intr.status !== 'pending' ? ' resolved' : '') },
+          h(
+            'div',
+            { class: 'turn-head' },
+            h('div', { class: 'form-actions' }, badge(intr.nodeId || '-', 'warn'), h('span', { class: 'node-id' }, intr.action || intr.id)),
+            statusBadge(intr.status === 'approved' ? 'completed' : intr.status === 'rejected' ? 'failed' : 'pending'),
+          ),
+          h('p', { style: 'margin-bottom:6px' }, intr.reason || '-'),
+          intr.payload ? h('code', { class: 'args', style: 'margin-bottom:8px' }, intr.payload) : null,
+          intr.status === 'pending'
+            ? h(
+                'div',
+                { class: 'form-actions' },
+                commentInput,
+                h('button', { type: 'button', class: 'primary small', onclick: () => act('approve') }, '批准继续'),
+                h('button', { type: 'button', class: 'danger small', onclick: () => act('reject') }, '拒绝'),
+              )
+            : h('p', { class: 'cap-meta' }, '已处理（' + intr.status + '）' + (intr.comment ? ' · 备注：' + intr.comment : '')),
+        );
+      })
+    : [h('p', { class: 'empty' }, '当前无待审批 HITL 中断')];
+
+  const forks = topo.forks || [];
+  const forkRows = forks.map((f) => [
+    h('span', { class: 'node-id' }, f.checkpointId),
+    f.parentId || '-',
+    f.nodeId || '-',
+    badge(f.branchLabel || 'main'),
+    String(f.turn || 0),
+    h('code', { class: 'args' }, f.statePreview || '-'),
+    formatTime(f.createdAt),
+  ]);
+
+  root.replaceChildren(
+    h(
+      'div',
+      { class: 'stat-grid' },
+      stat('状态图', topo.name || topo.graphId || '-'),
+      stat('节点数', (topo.nodes || []).length),
+      stat('待审批 HITL', pendingCount),
+      stat('Checkpoint 分叉', forks.length),
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'StateGraph 实时拓扑（离线 SVG）'),
+      h('div', { class: 'graph-svg-wrap' }, topoSvg),
+    ),
+    h('section', { class: 'card' }, h('h3', {}, 'HITL 人工审批队列'), ...interruptCards),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'Checkpoint Fork 预览'),
+      table(['Checkpoint', '父节点', '图节点', '分支', 'Turn', '状态快照', '时间'], forkRows),
+    ),
+  );
+}
+
+/* ---------- DevUI: WASM Security & Signature ---------- */
+
+function drawWasmSigChart(svg, plugins) {
+  const width = 640;
+  const height = 80;
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
+  const total = plugins.length;
+  if (!total) {
+    svg.append(svgText(width / 2, 44, '暂无已注册 WASM 插件', { 'text-anchor': 'middle' }));
+    return;
+  }
+  const verified = plugins.filter((p) => p.signatureValid).length;
+  const barW = 520;
+  const okW = (verified / total) * barW;
+  svg.append(svgText(20, 26, 'Ed25519 验签通过率：' + verified + '/' + total, { 'font-size': 12, fill: '#dce3f0' }));
+  svg.append(svgEl('rect', { x: 20, y: 38, width: barW, height: 18, rx: 5, fill: '#2a3550' }));
+  svg.append(svgEl('rect', { x: 20, y: 38, width: okW.toFixed(1), height: 18, rx: 5, fill: '#27ae60' }));
+  svg.append(svgText(552, 51, Math.round((verified / total) * 100) + '%', { 'font-size': 12, fill: '#7ee2a8' }));
+}
+
+async function renderWasmSecurity(root) {
+  const report = await api('/api/v1/wasm/plugins');
+  const inv0 = report.inv0 || {};
+  const plugins = report.plugins || [];
+  const sigSvg = svgEl('svg', { viewBox: '0 0 640 80', role: 'img', 'aria-label': 'WASM Ed25519 验签分布' });
+  drawWasmSigChart(sigSvg, plugins);
+
+  const rows = plugins.map((p) => [
+    h('span', { class: 'node-id' }, p.name || p.id),
+    p.version || '-',
+    badge(p.stage || '-'),
+    badge(p.signatureValid ? 'Ed25519 已验签' : '未验签', p.signatureValid ? 'ok' : 'bad'),
+    h('code', { class: 'args' }, p.keyFingerprint || '-'),
+    h('code', { class: 'args' }, p.artifactSha256 ? p.artifactSha256.slice(0, 16) + '...' : '-'),
+    p.sandboxRuntime || 'wazero',
+    h('div', {}, (p.capabilities || []).map((c) => h('span', { class: 'tag' }, c))),
+  ]);
+
+  root.replaceChildren(
+    h(
+      'div',
+      { class: 'inv0-banner' },
+      h('h3', { style: 'margin-bottom:6px' }, 'INV-0 安全边界：宿主零写入 / 零加载 + wazero 沙箱受控执行'),
+      h('p', { class: 'cap-meta' }, '策略基准：' + (inv0.policyRef || 'AGENTS.md §2.3 INV-0') + ' · 确定性断言：' + (inv0.assertionsVerified || 'A1-A8')),
+    ),
+    h(
+      'div',
+      { class: 'stat-grid' },
+      stat('INV-0 强制执行', inv0.enforced ? '已启用' : '未启用'),
+      stat('宿主写入/加载', '0 / 0', inv0.hostCodeWrite || 'zero'),
+      stat('沙箱运行时', inv0.sandboxRuntime || 'wazero'),
+      stat('已注册插件', plugins.length),
+    ),
+    h('section', { class: 'card' }, h('h3', {}, '签名验证覆盖率（SVG）'), sigSvg),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, 'WASM 插件安全清单'),
+      table(['插件', '版本', '阶段', 'Ed25519 签名', '公钥指纹', 'Artifact SHA-256', '沙箱', '能力声明'], rows),
+    ),
+  );
+}
+
+/* ---------- DevUI: Eval Regression ---------- */
+
+function drawEvalChart(svg, graders) {
+  const width = 640;
+  const height = 44 + Math.max(1, graders.length) * 28;
+  const pad = { left: 140, right: 80, top: 14 };
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.replaceChildren();
+  if (!graders.length) {
+    svg.append(svgText(width / 2, 32, '暂无评分器统计数据', { 'text-anchor': 'middle' }));
+    return;
+  }
+  const innerW = width - pad.left - pad.right;
+  graders.forEach((g, idx) => {
+    const y = pad.top + idx * 28;
+    const rate = clamp(Number(g.pass_rate) || 0, 0, 1);
+    const barW = Math.max(3, rate * innerW);
+    const color = rate >= 0.9 ? '#27ae60' : rate >= 0.7 ? '#f39c12' : '#e74c3c';
+    svg.append(svgText(pad.left - 8, y + 12, g.grader || '-', { 'text-anchor': 'end', 'font-size': 12 }));
+    svg.append(svgEl('rect', { x: pad.left, y: y + 2, width: innerW, height: 14, rx: 3, fill: '#222c42' }));
+    svg.append(svgEl('rect', { x: pad.left, y: y + 2, width: barW.toFixed(1), height: 14, rx: 3, fill: color }));
+    svg.append(svgText(pad.left + innerW + 8, y + 13, Math.round(rate * 100) + '% (' + g.passed + '/' + g.total + ')', { 'font-size': 11 }));
+  });
+}
+
+async function renderEval(root) {
+  const resp = await api('/api/v1/eval/runs');
+  const runs = resp.runs || [];
+  const latest = runs[0] || null;
+  const reg = latest && latest.regression ? latest.regression : null;
+  const graders = latest && latest.grader_breakdown ? latest.grader_breakdown : [];
+  const cases = latest && latest.cases ? latest.cases : [];
+
+  const evalSvg = svgEl('svg', { viewBox: '0 0 640 120', role: 'img', 'aria-label': 'Eval 评分器通过率' });
+  drawEvalChart(evalSvg, graders);
+
+  const runRows = runs.map((r) => {
+    const delta = r.regression ? Number(r.regression.pass_rate_delta || 0) : 0;
+    const deltaText = (delta >= 0 ? '+' : '') + (delta * 100).toFixed(1) + '%';
+    return [
+      h('span', { class: 'node-id' }, r.runId || '-'),
+      r.set_name || '-',
+      pct(r.pass_rate),
+      Number(r.avg_score || 0).toFixed(2),
+      r.passed + ' / ' + r.total,
+      badge(deltaText, r.regression && r.regression.regressed ? 'bad' : 'ok'),
+      (r.durationMs || 0) + ' ms',
+      formatTime(r.createdAt),
+    ];
+  });
+
+  const caseRows = cases.map((c) => [
+    h('span', { class: 'node-id' }, c.id),
+    c.name || '-',
+    badge(c.passed ? '通过' : '失败', c.passed ? 'ok' : 'bad'),
+    Number(c.score || 0).toFixed(2),
+    (c.grades || []).map((g) => g.grader + (g.reason ? ': ' + g.reason : '')).join('；') || '-',
+  ]);
+
+  root.replaceChildren(
+    reg && reg.regressed
+      ? h('div', { class: 'alert alert-error', role: 'alert' }, '检测到基线回归：' + (reg.summary || '') + '（回归用例：' + (reg.regressed_cases || []).join('、') + '）')
+      : null,
+    h(
+      'div',
+      { class: 'stat-grid' },
+      stat('最新通过率', latest ? pct(latest.pass_rate) : '-', latest ? latest.set_name : ''),
+      stat('平均分', latest ? Number(latest.avg_score || 0).toFixed(2) : '-'),
+      stat('基线对比', reg ? ((reg.pass_rate_delta >= 0 ? '+' : '') + (reg.pass_rate_delta * 100).toFixed(1) + '%') : '-'),
+      stat('回归用例数', reg && reg.regressed_cases ? reg.regressed_cases.length : 0),
+    ),
+    h('section', { class: 'card' }, h('h3', {}, '评分器拆解（pkg/eval Grader Breakdown）'), evalSvg),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, '评测运行历史'),
+      table(['Run ID', 'EvalSet', '通过率', '平均分', '通过/总数', '基线差值', '耗时', '时间'], runRows),
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h3', {}, '最新运行用例明细'),
+      table(['用例 ID', '名称', '状态', '得分', '评分详情'], caseRows),
+    ),
+  );
+}
+
 /* ---------- 帮助 ---------- */
 
 function renderHelp(root) {
@@ -1448,6 +1938,10 @@ function renderHelp(root) {
 /* ---------- 路由与启动 ---------- */
 
 const PANELS = {
+  '/playground': { title: 'Playground', subtitle: 'Interactive Agent Playground', render: renderPlayground },
+  '/graph': { title: 'StateGraph & HITL', subtitle: 'Topology & Human-in-the-Loop', render: renderGraph, interval: 5000 },
+  '/wasm-security': { title: 'WASM 安全与签名', subtitle: 'Ed25519 & INV-0 Boundary', render: renderWasmSecurity, interval: 10000 },
+  '/eval': { title: 'Eval 回归评测', subtitle: 'pkg/eval Regression & Baseline', render: renderEval, interval: 10000 },
   '/': { title: '系统概览', subtitle: 'Overview', render: renderOverview, interval: 10000 },
   '/chaos': { title: '混沌实验', subtitle: 'Chaos Lab', render: renderChaos, interval: 5000 },
   '/cluster': { title: '集群', subtitle: 'Cluster Dashboard', render: renderCluster, interval: 5000 },

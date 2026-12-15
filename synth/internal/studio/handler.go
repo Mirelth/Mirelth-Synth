@@ -24,6 +24,7 @@ func (h *StudioHandler) registerRoutes() {
 	// 原生离线面板（go:embed 内嵌模板 + /static/ 静态资源）
 	h.mux.HandleFunc("GET /{$}", h.index)
 	for _, path := range []string{
+		"/playground", "/graph", "/wasm-security", "/eval",
 		"/chaos", "/cluster", "/learning", "/marketplace", "/help",
 		"/autonomy", "/skills", "/a2a-interop", "/realtime",
 		"/runtime", "/wasm-signing", "/checkpoints",
@@ -66,6 +67,8 @@ func (h *StudioHandler) registerRoutes() {
 	h.mux.HandleFunc("POST /api/v1/realtime/sessions/{id}/barge-in", h.realtimeBargeIn)
 	// Phase2 只读运行时面板（Turn 时间线 / Tool 调用 / 验签 / Token·成本 / Checkpoint 回放）
 	h.registerRuntimeRoutes()
+	// Genkit 级离线开发面板（Playground / StateGraph & HITL / WASM 安全 / Eval 回归）
+	h.registerDevUIRoutes()
 }
 
 // ===== Chaos Lab =====

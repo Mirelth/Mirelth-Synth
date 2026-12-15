@@ -17,6 +17,10 @@ var externalURLPattern = regexp.MustCompile(`(?i)https?://`)
 
 // panelRoutes 原生面板页面路由（与旧 React 路由保持一致）。
 var panelRoutes = []string{
+	"/playground",
+	"/graph",
+	"/wasm-security",
+	"/eval",
 	"/",
 	"/chaos",
 	"/cluster",

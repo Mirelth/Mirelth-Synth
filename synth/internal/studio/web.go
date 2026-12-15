@@ -40,7 +40,11 @@ type pageData struct {
 
 // panelTitles 面板路由 → 页面标题。
 var panelTitles = map[string]string{
-	"/":             "系统概览 · Synth Studio",
+	"/playground":    "Playground · Synth Studio",
+	"/graph":         "StateGraph & HITL · Synth Studio",
+	"/wasm-security": "WASM 安全与签名 · Synth Studio",
+	"/eval":          "Eval 回归评测 · Synth Studio",
+	"/":              "系统概览 · Synth Studio",
 	"/chaos":        "混沌实验 · Synth Studio",
 	"/cluster":      "集群 · Synth Studio",
 	"/learning":     "学习监控 · Synth Studio",

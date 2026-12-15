@@ -267,6 +267,7 @@ type StudioHandler struct {
 	marketplaceReal bool
 	mux             *http.ServeMux
 	runtime         runtimePanelServices // Phase2 只读运行时面板数据源（nil = 未接入）
+	devui           devUIServices        // Genkit 级离线开发面板服务（Playground / StateGraph / WASM / Eval）
 }
 
 // runtimePanelServices Phase2 只读运行时面板的数据源集合；
@@ -328,6 +329,7 @@ func NewStudioHandler(opts ...Option) *StudioHandler {
 		skills:      newDemoSkills(),
 		realtime:    newDemoRealtime(),
 		mux:         http.NewServeMux(),
+		devui:       newDemoDevUIServices(),
 	}
 	for _, opt := range opts {
 		opt(h)
