@@ -10,6 +10,7 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/concurrency"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/mcp"
 )
 
 // Tool 是所有tool必须实现的接口，定义名称、描述、参数和执行方法
@@ -103,6 +104,36 @@ type MCPClientConfig = tools.MCPClientConfig
 
 // MCPToolDefinition 描述 MCP 服务端提供的tool
 type MCPToolDefinition = tools.MCPToolDefinition
+
+// ===== MCP 2025/2026 Streamable HTTP 传输与认证导出 =====
+// Stability: Experimental — 底层 Streamable HTTP 传输与 OAuth 2.1 认证钩子。
+
+// MCPTransport 定义 MCP 客户端底层传输层接口（stdio / Streamable HTTP）
+type MCPTransport = mcp.Transport
+
+// MCPHTTPTransport 实现 MCP 2025/2026 Streamable HTTP 传输层
+type MCPHTTPTransport = mcp.HTTPTransport
+
+// MCPHTTPTransportConfig 配置 Streamable HTTP 传输、会话追踪、重连与认证选项
+type MCPHTTPTransportConfig = mcp.HTTPTransportConfig
+
+// MCPTokenProvider 动态获取 Bearer 认证令牌的回调（支持 OAuth 2.1 令牌刷新）
+type MCPTokenProvider = mcp.TokenProvider
+
+// MCPProtocolConfig 配置底层 MCP 客户端（支持 Command stdio 与 URL/HTTP Streamable HTTP）
+type MCPProtocolConfig = mcp.Config
+
+// MCPProtocolClient 是底层 MCP 协议客户端（支持 stdio 与 Streamable HTTP）
+type MCPProtocolClient = mcp.Client
+
+var (
+	// NewMCPHTTPTransport 创建 MCP Streamable HTTP 传输层实例
+	NewMCPHTTPTransport = mcp.NewHTTPTransport
+	// NewMCPStaticTokenProvider 创建返回静态 Bearer Token 的 MCPTokenProvider
+	NewMCPStaticTokenProvider = mcp.StaticTokenProvider
+	// NewMCPProtocolClient 创建支持 stdio / Streamable HTTP 的底层 MCP 客户端
+	NewMCPProtocolClient = mcp.NewClient
+)
 
 // ToolPlugin 是tool插件接口，支持批量注册tool
 // Stability: Experimental — 接口形状可能随插件生态需求调整。

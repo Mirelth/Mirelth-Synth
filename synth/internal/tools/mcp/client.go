@@ -175,6 +175,9 @@ func buildChildEnv(extra map[string]string) []string {
 // Client MCP 客户端，通过 stdio JSON-RPC 与 MCP 服务器通信。
 // 客户端负责管理子进程的完整生命周期：启动、心跳检测、优雅关闭。
 type Client struct {
+	// transport 可选底层传输层（nil 时使用传统 stdio 子进程模式）
+	transport Transport
+
 	cmd          *exec.Cmd                       // MCP 服务器子进程
 	stdin        io.WriteCloser                  // 子进程标准输入
 	stdout       *bufio.Reader                   // 子进程标准输出
@@ -200,13 +203,20 @@ type Client struct {
 
 // Config MCP 客户端配置
 type Config struct {
+	// Stdio 传输配置（当 URL / HTTP / Transport 均为空时使用）
 	Command string            // 要启动的 MCP 服务器命令
 	Args    []string          // 命令参数
 	Env     map[string]string // 环境变量
-	Timeout time.Duration     // request timeout，0 使用默认值
+
+	// Streamable HTTP 传输配置（设置 URL 或 HTTP 后自动启用 HTTP 模式）
+	URL       string               // MCP Streamable HTTP 端点 URL
+	HTTP      *HTTPTransportConfig // 可选完整 HTTP 传输与认证配置
+	Transport Transport            // 可选自定义 Transport 实现
+
+	Timeout time.Duration // request timeout，0 使用默认值
 }
 
-// NewClient 创建并启动 MCP 服务器子进程，返回客户端实例。
+// NewClient 创建 MCP 客户端实例（支持 Streamable HTTP 与 stdio 子进程两种传输模式）。
 // 调用者应在使用完毕后调用 Close() 关闭连接。
 func NewClient(cfg Config) (*Client, error) {
 	timeout := cfg.Timeout
@@ -214,8 +224,39 @@ func NewClient(cfg Config) (*Client, error) {
 		timeout = defaultTimeout
 	}
 
+	// 1. 优先使用显式注入的 Transport 或 HTTP 配置
+	if cfg.Transport != nil || cfg.HTTP != nil || strings.TrimSpace(cfg.URL) != "" {
+		tr := cfg.Transport
+		if tr == nil {
+			var httpCfg HTTPTransportConfig
+			if cfg.HTTP != nil {
+				httpCfg = *cfg.HTTP
+			}
+			if strings.TrimSpace(httpCfg.Endpoint) == "" {
+				httpCfg.Endpoint = cfg.URL
+			}
+			if httpCfg.Timeout == 0 {
+				httpCfg.Timeout = timeout
+			}
+			var err error
+			tr, err = NewHTTPTransport(httpCfg)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return &Client{
+			transport: tr,
+			pending:   make(map[int64]chan *jsonRPCResponse),
+			logger:    slog.Default(),
+			timeout:   timeout,
+			done:      make(chan struct{}),
+			reapDone:  make(chan struct{}),
+		}, nil
+	}
+
+	// 2. Stdio 子进程模式
 	if strings.TrimSpace(cfg.Command) == "" {
-		return nil, fmt.Errorf("MCP client config error: Command must not be empty")
+		return nil, fmt.Errorf("MCP client config error: Command or URL must not be empty")
 	}
 
 	cmd := exec.Command(cfg.Command, cfg.Args...)
@@ -478,6 +519,14 @@ func (c *Client) ServerInfo() ServerInfo {
 	return c.serverInfo
 }
 
+// SessionID 返回当前 Streamable HTTP 会话 ID（stdio 模式返回空字符串）。
+func (c *Client) SessionID() string {
+	if ht, ok := c.transport.(*HTTPTransport); ok {
+		return ht.SessionID()
+	}
+	return ""
+}
+
 // Ping 发送心跳检测请求
 func (c *Client) Ping(ctx context.Context) error {
 	_, err := c.sendRequest(ctx, "ping", nil)
@@ -497,6 +546,11 @@ func (c *Client) Close() error {
 
 	// 关闭 done 通道，通知 readLoop 退出
 	close(c.done)
+
+	// 若使用可插拔 Transport（如 Streamable HTTP），直接委托其 Close()
+	if c.transport != nil {
+		return c.transport.Close()
+	}
 
 	// 尝试发送关闭通知（忽略错误，进程可能已退出）
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -652,6 +706,17 @@ func (c *Client) sendRequest(ctx context.Context, method string, params any) (js
 		Params:  params,
 	}
 
+	if c.transport != nil {
+		resp, err := c.transport.SendRequest(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.Error != nil {
+			return nil, fmt.Errorf("MCP error [%d]: %s", resp.Error.Code, resp.Error.Message)
+		}
+		return resp.Result, nil
+	}
+
 	reqBody, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to serialize request: %w", err)
@@ -704,6 +769,10 @@ func (c *Client) sendNotification(ctx context.Context, method string, params any
 		JSONRPC: "2.0",
 		Method:  method,
 		Params:  params,
+	}
+
+	if c.transport != nil {
+		return c.transport.SendNotification(ctx, notif)
 	}
 
 	body, err := json.Marshal(notif)
