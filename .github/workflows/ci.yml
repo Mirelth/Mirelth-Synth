@@ -5,6 +5,7 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   # ===== 变更范围检测：按 source root 选择性触发 Go 检查 =====
@@ -17,8 +18,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      go: ${{ steps.filter.outputs.go }}
-      workspace: ${{ steps.filter.outputs.workspace }}
+      go: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.go }}
+      workspace: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.workspace }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -27,6 +28,7 @@ jobs:
           filters: |
             go:
               - 'synth/**'
+              - '.github/workflows/ci.yml'
             workspace:
               - 'wasm/**'
               - 'pgvector/**'
@@ -37,6 +39,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.go == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
