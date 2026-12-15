@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
 
 env:
-  GO_VERSION: "1.26.10"
+  GO_VERSION: "1.26.12"
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_NAME: mirelth/mirelth-synth
 
 jobs:
   # === 1. 生成 SBOM ===

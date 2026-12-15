@@ -19,8 +19,8 @@
 
 # ---- Stage 1: Go builder ----
 # 基础镜像 pin 到精确补丁版（与 Dockerfile.prod 同款理由）：浮动 golang:1.26-alpine
-# 无法保证拿到已修补工具链；go1.26.10 修复了 govulncheck 报出的 11 个可达标准库漏洞。
-FROM golang:1.26.10-alpine AS go-builder
+# 无法保证拿到已修补工具链；go1.26.12 修复了 govulncheck 报出的可达标准库漏洞。
+FROM golang:1.26.12-alpine AS go-builder
 
 WORKDIR /build
 

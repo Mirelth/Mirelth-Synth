@@ -36,19 +36,19 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           # 精确 pin：浮动 '1.26' 无法保证拿到已修补补丁版。
-          # go1.26.10 修复了 govulncheck 报出的 11 个可达标准库漏洞
-          # （net/http Range 头 DoS、html/template ×2、net/textproto、crypto/tls、os 等）。
-          go-version: '1.26.10'
+          # go1.26.12 修复了 govulncheck 报出的可达标准库漏洞
+          # （net/http、net/http/httputil、mime/multipart 等）。
+          go-version: '1.26.12'
 
-      - name: Assert Go toolchain is patched (>= 1.26.10)
+      - name: Assert Go toolchain is patched (>= 1.26.12)
         run: |
           set -euo pipefail
           GOV=$(go env GOVERSION)
           echo "构建工具链: ${GOV}"
           case "${GOV}" in
-            go1.26.10|go1.26.1[0-9]|go1.2[7-9]*|go1.[3-9][0-9]*) ;;
+            go1.26.1[2-9]|go1.26.[2-9][0-9]|go1.2[7-9]*|go1.[3-9][0-9]*) ;;
             *)
-              echo "::error::工具链 ${GOV} 低于安全下限 go1.26.10（含可达标准库漏洞），拒绝构建"
+              echo "::error::工具链 ${GOV} 低于安全下限 go1.26.12（含可达标准库漏洞），拒绝构建"
               exit 1
               ;;
           esac
@@ -89,7 +89,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Generate Go SBOM with syft
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
@@ -177,7 +177,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Download dependencies
         working-directory: synth
@@ -353,7 +353,7 @@ jobs:
         # 原先降级会导致未签名镜像被推送到 ghcr.io 并被下游拉取。
         run: |
           set -euo pipefail
-          IMAGE="ghcr.io/${{ github.repository }}"
+          IMAGE=$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
           DIGEST="${{ steps.build.outputs.digest }}"
           if [ -z "${DIGEST}" ]; then
             echo "::error::build 步骤未输出 digest，无法定位签名目标"

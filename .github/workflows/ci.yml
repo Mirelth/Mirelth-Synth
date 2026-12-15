@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go-version: ['1.26.10']
+        go-version: ['1.26.12']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -121,7 +121,7 @@ jobs:
         run: go test -tags=integration -count=1 -timeout=5m -run 'MockIntegration' ./internal/agent/...
 
       - name: "Check coverage (Phase 7.2: tiered gate, 8.1: Tier 3 soft gate)"
-        if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.26.10'
+        if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.26.12'
         working-directory: synth
         run: |
           # Total coverage (reference metric)
@@ -167,7 +167,7 @@ jobs:
           echo "OK: tiered coverage gates passed"
 
       - name: Upload coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.26.10'
+        if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.26.12'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: coverage-report
@@ -192,7 +192,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Run govulncheck
         working-directory: synth
@@ -240,7 +240,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Check Go API compatibility
         working-directory: synth
@@ -266,7 +266,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Build synth CLI
         working-directory: synth
@@ -302,7 +302,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Cross-compile binary
         working-directory: synth
@@ -335,7 +335,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Cache Go modules
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -370,7 +370,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Cache Go modules
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -422,7 +422,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Cache Go modules
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -471,7 +471,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Cache Go modules
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -515,7 +515,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       # V7 新规 R4：题面一经冻结不得修改——台账与磁盘 sha256 对账，漂移即红
       - name: 题面冻结门（eval-manifest verify）
@@ -541,7 +541,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       # 版本真值唯一来源 = synth/pkg/agent.go const Version；
       # 对账 synth/VERSION、Helm values/Chart 与全部文档版本锚点，同时校验
@@ -562,7 +562,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Run benchmark subset
         working-directory: synth
@@ -593,7 +593,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Run user validation script
         working-directory: synth
