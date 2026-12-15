@@ -284,7 +284,8 @@ func TestCodeExecution_JavaScriptExecution(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{
 		"language": "javascript",
 		"code":     "console.log('hello from node');",
-		"timeout":  float64(5),
+		// Windows CI 环境下 node.exe 首次冷启动可能超过 5 秒，放宽超时避免偶发超时
+		"timeout": float64(30),
 	})
 	result, err := ce.Execute(context.Background(), args)
 	if err != nil {

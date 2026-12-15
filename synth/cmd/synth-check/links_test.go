@@ -81,8 +81,9 @@ func TestCheckLinksIgnoresExternalsAnchorsAndCode(t *testing.T) {
 
 func TestCheckLinksIsCaseSensitive(t *testing.T) {
 	root := writeFixture(t, map[string]string{
-		"docs/a.md": "[大小写](./B.md)\n",
-		"docs/b.md": "# B\n",
+		"docs/a.md":     "[大小写](./B.md)\n",
+		"docs/b.md":     "# B\n",
+		"docs/sub/c.md": "[目录大小写](../Sub/b.md)\n",
 	})
 
 	report, err := checkLinksAt(root)
@@ -91,6 +92,24 @@ func TestCheckLinksIsCaseSensitive(t *testing.T) {
 	}
 	if report.OK() {
 		t.Fatal("大小写不匹配的链接应被判定为死链（Linux CI 同样会失败）")
+	}
+	if len(report.Failures) != 2 {
+		t.Fatalf("期望 2 条大小写死链，实际: %v", report.Failures)
+	}
+}
+
+func TestCheckLinksRelativeParentTraversal(t *testing.T) {
+	root := writeFixture(t, map[string]string{
+		"docs/sub/a.md": "[上级](../b.md)\n",
+		"docs/b.md":     "# B\n",
+	})
+
+	report, err := checkLinksAt(root)
+	if err != nil {
+		t.Fatalf("checkLinksAt: %v", err)
+	}
+	if !report.OK() {
+		t.Fatalf("合法的 ../ 相对链接不应报错，实际: %v", report.Failures)
 	}
 }
 

@@ -53,8 +53,7 @@ func checkLinksAt(root string) (Report, error) {
 		}
 		for _, target := range extractRelativeLinks(string(content)) {
 			report.LinksChecked++
-			abs := filepath.Join(filepath.Dir(file), filepath.FromSlash(target))
-			if existsExact(abs) {
+			if existsExactFrom(filepath.Dir(file), target) {
 				continue
 			}
 			relFile := relativeTo(root, file)
@@ -182,20 +181,16 @@ func shouldSkipTarget(raw string) bool {
 	return strings.Contains(raw, "://")
 }
 
-// existsExact 按大小写精确校验路径是否存在。
-// Windows 文件系统大小写不敏感，直接 os.Stat 会让 Linux CI 才暴露的大小写死链在本机漏过，
-// 因此逐级比对目录项名称。
-func existsExact(abs string) bool {
-	abs = filepath.Clean(abs)
-	volume := filepath.VolumeName(abs)
-	rest := strings.TrimPrefix(abs, volume)
-	rest = strings.TrimPrefix(rest, string(filepath.Separator))
-
-	current := volume + string(filepath.Separator)
-	if current == string(filepath.Separator) {
-		current = string(filepath.Separator)
+// existsExactFrom 从 baseDir 出发，按大小写精确校验相对路径 relTarget 是否存在。
+// Windows 文件系统大小写不敏感，直接 os.Stat 会让 Linux CI 才暴露的大小写死链在本机漏过；
+// 仅对 relTarget 的路径段逐级比对目录项名称，避免对 baseDir 祖先路径中的
+// Windows 8.3 短路径（如 RUNNER~1）或符号链接做字面匹配导致误报。
+func existsExactFrom(baseDir, relTarget string) bool {
+	current, err := filepath.Abs(baseDir)
+	if err != nil {
+		current = filepath.Clean(baseDir)
 	}
-	parts := strings.Split(rest, string(filepath.Separator))
+	parts := strings.Split(filepath.FromSlash(relTarget), string(filepath.Separator))
 	for _, part := range parts {
 		if part == "" || part == "." {
 			continue
@@ -220,7 +215,7 @@ func existsExact(abs string) bool {
 		}
 		current = filepath.Join(current, part)
 	}
-	_, err := os.Stat(current)
+	_, err = os.Stat(current)
 	return err == nil
 }
 
