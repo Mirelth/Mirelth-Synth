@@ -42,6 +42,9 @@ func TestCodeExecution_Description(t *testing.T) {
 	if !strings.Contains(strings.ToLower(desc), "go") {
 		t.Error("description should mention Go")
 	}
+	if !strings.Contains(desc, "Legacy/Deprecated") || !strings.Contains(desc, "wazero WASM sandbox") {
+		t.Errorf("description should mark Legacy/Deprecated and wazero WASM sandbox, got: %s", desc)
+	}
 }
 
 func TestCodeExecution_Parameters(t *testing.T) {
@@ -88,6 +91,9 @@ func TestCodeExecution_DisabledByDefault(t *testing.T) {
 	}
 	if !strings.Contains(result.Content, "SYNTH_ALLOW_CODE_EXECUTION") {
 		t.Errorf("error should mention SYNTH_ALLOW_CODE_EXECUTION, got: %s", result.Content)
+	}
+	if !strings.Contains(result.Content, "Legacy/Deprecated") || !strings.Contains(result.Content, "wazero WASM sandbox") {
+		t.Errorf("error should mark Legacy/Deprecated and wazero WASM sandbox, got: %s", result.Content)
 	}
 }
 

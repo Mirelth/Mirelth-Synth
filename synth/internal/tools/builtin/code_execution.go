@@ -18,7 +18,11 @@ const (
 	codeExecMaxOutputSize  = 10 * 1024 // 10KB
 )
 
-// CodeExecution 代码执行tool，支持在安全沙箱中执行 Python、JavaScript、Go 代码
+// CodeExecution 代码执行 tool（Legacy / Deprecated：宿主机直接执行 Python、JavaScript、Go，仅限本地受信任调试环境）。
+// 生产环境禁止依赖此工具作为安全边界，必须使用经签名验证的 wazero WASM 沙箱（见 synth/wasm/）。
+//
+// Deprecated: 仅限本地受信任调试使用（需显式设置 SYNTH_ALLOW_CODE_EXECUTION=true）；
+// 生产环境请使用 signed wazero WASM 沙箱。
 type CodeExecution struct {
 	defaultTimeout time.Duration
 	maxOutputSize  int
@@ -47,10 +51,12 @@ func (c *CodeExecution) WithMaxOutputSize(size int) *CodeExecution {
 func (c *CodeExecution) Name() string { return "code_execution" }
 
 func (c *CodeExecution) Description() string {
-	return "Execute code with timeout and output limits. Supports Python, JavaScript, and Go. " +
-		"WARNING: This is NOT a security sandbox. Code runs directly on the host with the privileges " +
+	return "[Legacy/Deprecated - local trusted debug only] Execute code on the host with timeout and output limits. " +
+		"Supports Python, JavaScript, and Go. " +
+		"WARNING: This is NOT a security sandbox. Host Python/Node/Go execution runs directly on the host with the privileges " +
 		"of the Synth process and can access the filesystem, network, and environment. " +
-		"Enable only in trusted environments by setting SYNTH_ALLOW_CODE_EXECUTION=true."
+		"Enable only in local trusted debug environments by setting SYNTH_ALLOW_CODE_EXECUTION=true; " +
+		"production must use the signed wazero WASM sandbox."
 }
 
 func (c *CodeExecution) Parameters() json.RawMessage {
@@ -68,9 +74,10 @@ func (c *CodeExecution) Parameters() json.RawMessage {
 func (c *CodeExecution) Execute(ctx context.Context, args json.RawMessage) (*tools.Result, error) {
 	if os.Getenv("SYNTH_ALLOW_CODE_EXECUTION") != "true" {
 		return tools.NewErrorResult(
-			"code_execution is disabled by default for security reasons. " +
-				"It is NOT a sandbox and runs arbitrary code on the host. " +
-				"Set SYNTH_ALLOW_CODE_EXECUTION=true to enable it only in trusted environments.",
+			"code_execution is Legacy/Deprecated and disabled by default for security reasons. " +
+				"Host python/node/go execution is NOT a sandbox and runs arbitrary code on the host. " +
+				"Set SYNTH_ALLOW_CODE_EXECUTION=true only for local trusted debugging; " +
+				"production must use the signed wazero WASM sandbox.",
 		), nil
 	}
 
@@ -117,7 +124,8 @@ func (c *CodeExecution) Execute(ctx context.Context, args json.RawMessage) (*too
 	// 检查运行时是否可用
 	if _, err := exec.LookPath(cmdName); err != nil {
 		return tools.NewErrorResult(fmt.Sprintf(
-			"runtime '%s' not found. Please install %s and ensure it is in your PATH.",
+			"legacy host runtime '%s' not found (local trusted debug only; production must use signed wazero WASM sandbox). "+
+				"Please install %s and ensure it is in your PATH.",
 			cmdName, languageDisplayName(language),
 		)), nil
 	}

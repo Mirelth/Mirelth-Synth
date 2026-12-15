@@ -513,16 +513,20 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          python-version: '3.11'
+          go-version: '1.26.10'
 
       # V7 新规 R4：题面一经冻结不得修改——台账与磁盘 sha256 对账，漂移即红
       - name: 题面冻结门（eval-manifest verify）
-        run: python3 scripts/eval-manifest.py --verify
+        env:
+          CGO_ENABLED: 0
+        run: go run ./synth/cmd/synth-check --links=false --version=false --eval-manifest-verify -v
 
       - name: 题面台账结构自检（留出比例 ≥30% / id 唯一）
-        run: python3 scripts/eval-manifest.py --check
+        env:
+          CGO_ENABLED: 0
+        run: go run ./synth/cmd/synth-check --links=false --version=false --eval-manifest-check -v
 
   # ===== 文档死链与版本一致性门（纯 Go：synth/cmd/synth-check） =====
   # 原 version-consistency job 依赖 scripts/version-check.sh、

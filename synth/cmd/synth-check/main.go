@@ -26,6 +26,8 @@ func main() {
 	root := flag.String("root", ".", "扫描根目录；默认从当前目录向上查找仓库根（含 synth/pkg/agent.go 与 go.mod）")
 	checkLinks := flag.Bool("links", true, "校验 Markdown 相对链接")
 	checkVersion := flag.Bool("version", true, "校验版本真值与文档锚点")
+	evalManifestVerify := flag.Bool("eval-manifest-verify", false, "校验题面台账冻结（docs/evals/manifest.json 与磁盘 sha256 对账）")
+	evalManifestCheck := flag.Bool("eval-manifest-check", false, "校验题面台账结构（留出比例 ≥30% 与 id 唯一性）")
 	verbose := flag.Bool("v", false, "输出逐项通过信息")
 	maxReport := flag.Int("max-report", 50, "最多打印的失败条数，0 表示不限制")
 	flag.Usage = func() {
@@ -56,6 +58,22 @@ func main() {
 			os.Exit(2)
 		}
 		report.Merge(versionReport)
+	}
+	if *evalManifestCheck {
+		evalCheckReport, err := checkEvalManifestStructureAt(absRoot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "synth-check: 题面台账结构校验失败: %v\n", err)
+			os.Exit(2)
+		}
+		report.Merge(evalCheckReport)
+	}
+	if *evalManifestVerify {
+		evalVerifyReport, err := verifyEvalManifestAt(absRoot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "synth-check: 题面冻结台账校验失败: %v\n", err)
+			os.Exit(2)
+		}
+		report.Merge(evalVerifyReport)
 	}
 
 	report.Print(*verbose, *maxReport)

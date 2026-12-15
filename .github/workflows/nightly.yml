@@ -255,7 +255,9 @@ jobs:
 
       # R4 冻结门：题面与台账 sha256 对账，任何漂移先红再说
       - name: 题面冻结门（eval-manifest verify）
-        run: python3 scripts/eval-manifest.py --verify
+        env:
+          CGO_ENABLED: 0
+        run: go run ./synth/cmd/synth-check --links=false --version=false --eval-manifest-verify -v
 
       - name: 真实轨评测（外部泛化 + judge 标定，留出子集）
         env:
@@ -283,7 +285,7 @@ jobs:
           if ls synth/bench/results/s0/*.json >/dev/null 2>&1; then
             for f in synth/bench/results/s0/*.json; do
               echo "- $f" >> $GITHUB_STEP_SUMMARY
-              python3 -c "import json;r=json.load(open('$f'));print('  ', r['mode'], r['summary'])" >> $GITHUB_STEP_SUMMARY || true
+              jq -r '"  \(.mode) \(.summary)"' "$f" >> $GITHUB_STEP_SUMMARY || true
             done
           else
             echo "未产出报告：无 API Key → 降级豁免 A1（V7路线图 §九），回放轨照常，不伪造数字" >> $GITHUB_STEP_SUMMARY
