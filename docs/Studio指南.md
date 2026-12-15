@@ -46,7 +46,22 @@ cd synth && CGO_ENABLED=0 go run ./cmd/studio -checkpoint-db .synth/checkpoint.d
 | `/runtime` | 运行时（Phase2） | ReAct Turn 时间线、工具入参/耗时、Token/成本（5s 轮询；只读） |
 | `/wasm-signing` | WASM 验签（Phase2） | 已验签工具、算法、公钥指纹、工件 SHA（10s 轮询；只读） |
 | `/checkpoints` | Checkpoint 回放（Phase2） | 按 session 列 checkpoint + 只读快照（无恢复/写入） |
+| `/playground` | 交互式 Playground（v8.1） | 同步/流式试跑 Agent，展示 Turn、Token、工具入参/出参/耗时 |
+| `/graph` | StateGraph & HITL（v8.1） | 内联 SVG 状态图拓扑、待审批中断卡片、Approve/Reject 与 Checkpoint Fork 预览 |
+| `/wasm-security` | WASM 安全与验签（v8.1） | 已注册 WASM 插件列表、Ed25519 验签状态与 INV-0 安全边界摘要 |
+| `/eval-regression` | Eval 回归对比（v8.1） | 对接 `pkg/eval` 报告格式，展示通过率、评分器明细与基线回归 diff |
 | `/help` | 帮助文档 | 面板、快捷键、混沌语义、市场、数据来源说明 |
+
+### v8.1 开发者 DevUI 端点（`/api/v1/`）
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/v1/playground/run` | `POST` | 试跑 Agent 并返回 Turn / Tool / Token 轨迹 |
+| `/api/v1/graph/topology` | `GET` | 获取 StateGraph 节点与边拓扑数据 |
+| `/api/v1/graph/interrupts` | `GET` | 列出待人工审批的 HITL 中断请求 |
+| `/api/v1/graph/resume` | `POST` | 提交审批决定（Approve/Reject）并恢复状态图执行 |
+| `/api/v1/wasm/plugins` | `GET` | 查询已注册 WASM 插件与 Ed25519 验签状态 |
+| `/api/v1/eval/runs` | `GET` | 查询 `pkg/eval` 评测运行记录与基线回归 diff |
 
 ## Phase2 只读运行时面板
 

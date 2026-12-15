@@ -44,7 +44,7 @@ CGO_ENABLED=0 go run ./ecosystem/examples/secops-audit --dir ./ecosystem/example
 
 Synth is built for teams shipping **embedded, intranet, high-concurrency, or security-sensitive AI agents** in Go — not for chasing every new Python notebook abstraction.
 
-| Dimension | Synth v8.0 | Typical Python Frameworks |
+| Dimension | Synth v8.1 | Typical Python Frameworks |
 |---|---|---|
 | **Deployment** | One static `CGO_ENABLED=0` binary + embedded SQLite (zero Python/Docker/DB required) | Python runtime, virtualenv, Docker, external Redis/Postgres |
 | **Security boundary (INV-0)** | Host never compiles or loads agent code; plugins require Ed25519 signature + pinned key inside `wazero` WASM sandbox; fail-closed path/symlink jail | Arbitrary `exec()` / subprocess unless you build your own sandbox |
@@ -69,7 +69,7 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ---
 
-## Code examples (v8.0 public API)
+## Code examples (v8.1 public API)
 
 Import the umbrella package `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"` (484 transitive packages), or pick focused subpackages when minimizing dependency trees:
 - `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 transitive packages, zero third-party heavy deps (stdlib only)

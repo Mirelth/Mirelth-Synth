@@ -42,7 +42,7 @@
 **题面引用（三份统一）**：`long-horizon-v1.json` @commit `027b5c56542783dab601558eb99ced10b0458277`（sha256 `246aba33…`，留出 9/24）。
 
 **注册史注记**：S0-6 收口曾有并行会话竞争稿（p1/p2 短稿、p3 n=100 对口径），按「一题面一注册口径」归一于 97223fd7 正式三份——p1/p2 删除、p3 存 `plans/archive/`（带废弃说明）。
-**台账防回退注记**：`freeze_commit` 登记于 d0491cbe（027b5c56 = 题面数据 commit），e7995ba6 重算台账时曾冲回 PENDING 占位；687c77a7 恢复登记值并加两道防回退——`eval-manifest.py --write` 未显式传 `--freeze-commit` 保留既有值；冻结门 `VerifyFrozen` 将空/PENDING 列为违规（回归测试 `TestVerifyFrozenRequiresFreezeCommit`）。
+**台账防回退注记**：`freeze_commit` 登记于 d0491cbe（027b5c56 = 题面数据 commit），e7995ba6 重算台账时曾冲回 PENDING 占位；687c77a7 恢复登记值并加两道防回退。自 v8.1.0 起，台账校验已从原 Python 脚本迁入纯 Go 工具：`CGO_ENABLED=0 go run ./synth/cmd/synth-check --eval-manifest-verify --eval-manifest-check`；冻结门 `VerifyFrozen` 将空/PENDING 列为违规（回归测试 `TestVerifyFrozenRequiresFreezeCommit`）。
 
 ## 工具链
 

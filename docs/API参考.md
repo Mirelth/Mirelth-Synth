@@ -2,7 +2,7 @@
 
 > 包路径：`synth/pkg` → 导入别名 `synth`
 >
-> 版本：`synth.Version` = `"8.0.0"`（唯一真值，见 `synth/pkg/agent.go`）
+> 版本：`synth.Version` = `"8.1.0"`（唯一真值，见 `synth/pkg/agent.go`）
 >
 > Go 是唯一实现面；跨语言消费通过 **A2A**、**MCP**、**AG-UI** 网络协议接入，不提供生成的 SDK 绑定。
 > 已归档的多语言 SDK 文档见 [`archive/`](archive/)。
@@ -876,3 +876,17 @@ Agent 的持久化状态，包含消息历史、轮次和状态信息。
 | `marketplace.Installer.EnableDownloadStats` | v4.8 | 市场下载统计 | publishing.md |
 
 完整契约由 `synth/pkg/api_surface.golden` 与 `synth/pkg/api_surface_test.go` 锁定（公共符号增删即测试失败）。v5.1–v6.0 新增转正 API（strategy / consolidation / organization / learning feedback 等）见 [`V6路线图.md`](V6路线图.md)。
+
+---
+
+## v8.1.0 新增公共 API 与子包索引
+
+| 子包 / 符号 | 说明 |
+|---|---|
+| `synth/pkg/core`: `NewTypedTool[In, Out]` / `RunTyped[T]` / `RunContext[Deps]` / `NewRunContext` | 泛型工具自动 Schema 校验、结构化输出自动纠错重试与强类型依赖注入 |
+| `synth/pkg`: `StateGraph[S]` / `NewStateGraph` / `GraphAgent[S]` / `NewGraphAgent` / `StateGraphInterruptEvent` | 有环状态图、HITL 审批中断与 `Checkpoint` 时间旅行分叉回放 |
+| `synth/pkg`: `Runner` / `NewRunner` / `SQLiteSessionHistoryStore` / `NewSQLiteSessionHistoryStore` / `MemorySessionHistoryStore` | 会话与推理分层执行器及纯 Go SQLite 持久化历史存储 |
+| `synth/pkg/skills`: `ParseMarkdown` / `LoadFromFS` / `LoadDir` / `NewEvolutionPipeline` | 纯标准库 `SKILL.md` 加载器与受控技能自进化流水线 |
+| `synth/pkg/eval`: `AgentTarget` / `SuiteRunner` / `ContainsGrader` / `NotContainsGrader` | 零重依赖用户态评测与能力回归门子包 |
+| `synth/pkg`: `MCPHTTPTransport` / `NewMCPHTTPTransport` / `MCPTokenProvider` / `NewMCPStaticTokenProvider` / `NewMCPProtocolClient` | 纯标准库 MCP 2025/2026 Streamable HTTP 传输与 OAuth 2.1 鉴权回调 |
+| `synth/pkg/llm` & `synth/pkg`: `NewBedrockProvider` / `NewVertexProvider` | 纯标准库 AWS Bedrock（SigV4 + EventStream）与 Google Vertex AI Provider |

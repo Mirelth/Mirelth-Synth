@@ -4,10 +4,20 @@
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-12-15
+
+> 纯 Go 终极收官与能力全面对齐：`CGO_ENABLED=0` 零 Python CI 工具链、现代 Go 泛型 DX、`StateGraph[S]` / `GraphAgent` / `Runner`（含 SQLite 持久化与无泄漏锁）、`synth/pkg/skills` & `synth/pkg/eval`、MCP Streamable HTTP + OAuth 2.1、纯标准库 AWS Bedrock & Google Vertex AI、零 Node 离线 `synth studio` DevUI 四大面板，以及 `Pool` 冷启动优化（14,078 µs → 543 µs）。
+> 版本真值：`synth/pkg/agent.go` `const Version` = 8.1.0；完整发版说明见 [`docs/发布说明-v8.1.0.md`](发布说明-v8.1.0.md)。
+
 ### Added
 
+- **现代 Go 泛型 DX 与轻量核心子包**：`synth/pkg/core` 与 `synth/pkg` 新增 `NewTypedTool`、`RunTyped[T]`、`RunContext[Deps]`；新增零重依赖公共子包 `synth/pkg/skills`（纯标准库 `SKILL.md` 加载器与受控自进化流水线）与 `synth/pkg/eval`（用户态评测与回归门）。
+- **`StateGraph[S]`、`GraphAgent` 与 `Runner` 持久化分层**：新增一等公民 `GraphAgent[S]` 与会话执行器 `Runner`，提供基于 `modernc.org/sqlite` 的 `SQLiteSessionHistoryStore`（支持 `:memory:` 与文件持久化），并支持 HITL 人工审批中断与 Checkpoint Fork。
+- **MCP 2025/2026 Streamable HTTP + OAuth 2.1**：新增纯标准库 `MCPHTTPTransport`（`NewMCPHTTPTransport`、`Mcp-Session-Id` 会话追踪、大响应 `>64KB` 安全 SSE、服务端通知回调、`DELETE` 会话关闭与 5xx 重试）及 `MCPTokenProvider` / `NewMCPStaticTokenProvider`（401 自动刷新重试）。
+- **纯标准库云原厂 LLM Provider**：新增零重依赖 **AWS Bedrock**（`NewBedrockProvider`，`Converse`/`ConverseStream` + 纯 Go SigV4 签名 + 二进制 EventStream 解码）与 **Google Vertex AI**（`NewVertexProvider`，`generateContent`/`streamGenerateContent` + Bearer/`TokenProvider`）。
+- **零 Node 离线 `synth studio` 四大开发者面板**：新增 Playground（`POST /api/v1/playground/run`）、StateGraph & HITL（`/api/v1/graph/{topology,interrupts,resume}`）、WASM Security & Ed25519（`GET /api/v1/wasm/plugins`）与 Eval Regression（`GET /api/v1/eval/runs`）。
 - **WASM 信任公钥集合与 v9 迁移路线**：`WASMToolAdapter` 新增 `SetTrustedPublicKeys` 信任公钥集合门禁；新增 [`docs/v9-migration-plan.md`](v9-migration-plan.md) 规划伞包瘦身与编排栈收敛路线。
-- **纯 Go 文档校验工具 `synth/cmd/synth-check`**：单条命令完成 Markdown 相对死链（大小写精确）与版本一致性校验——`const Version` 对账 `synth/VERSION`、Helm `values.yaml`/`Chart.yaml`、README 版本徽章、`版本规范.md` 锚点与 `CHANGELOG-v<major>.<minor>.md`；退出码非 0 即失败，自带单元测试，无第三方依赖。
+- **纯 Go 文档与评测清单校验工具 `synth/cmd/synth-check`**：单条命令完成 Markdown 相对死链（大小写精确）、版本一致性校验（`const Version` 对账 Helm/README/发布说明）及 `--eval-manifest-verify` / `--eval-manifest-check` 冻结题面校验；退出码非 0 即失败，无任何 Python/Node 依赖。
 
 ### Fixed
 
@@ -17,12 +27,13 @@
 
 ### Changed
 
+- **Pool 冷启动与 Runner 并发锁优化**：重构 `Pool.Dispatch` 锁粒度（单锁合并、无锁原子任务索引消除 `taskCh`、独立 `agentsMu`、栈上 `generateTaskID`），进程内冷启动由 `14,078 µs` 优化至 `543 µs`；修复 `Runner.sessionLocks` 只增不删的内存泄漏（引用计数按需回收）。
 - **`StateGraph` 真状态流转**：将 `Pipeline`（`pipelineState`）与 `DAGWorkflow`（`dagState`）从空结构体 `StateGraph[struct{}]` 升级为可 JSON 往返的真实状态快照流转。
 - **`wasm/v0.1.0` 发布与零 `replace`**：推送 `wasm/v0.1.0` 标签，移除根 `go.mod` 中的 `replace` 指令（本地开发解析迁至 `go.work`），同步修正中英文 README 与 `secops-audit` 的 `synth wasm` CLI 参数；钉死 `.github/workflows/ci.yml` 的 `workspace-modules` Action SHA 并清理孤立 `synth/go.sum` 与误跟踪 PPT PNG。
 
 ### Removed
 
-- **Node / Python 一次性脚本**：删除 `scripts/*.mjs`（7 个）、`scripts/version-check.sh` 与一次性 `scripts/*.py`（品牌物料、架构 SVG、PPT、改名迁移脚本共 5 个）、`synth/scripts/fix_*.ps1`（5 个）以及 `synth/docs/mkdocs.yml`；仍被 CI/测试使用的 `eval-manifest.py`、`gen-eval-sets.py`、`gen-embedding-corpus.py` 保留。
+- **Node / Python 脚本全面清零**：删除 `scripts/*.mjs`（7 个）、`scripts/version-check.sh`、`scripts/*.py`（含历史品牌物料脚本及最后 3 个 `eval-manifest.py`、`gen-eval-sets.py`、`gen-embedding-corpus.py`）、`synth/scripts/fix_*.ps1`（5 个）以及 `synth/docs/mkdocs.yml`；`eval-manifest` 校验已迁入纯 Go `synth/cmd/synth-check`，CI（`ci.yml` / `nightly.yml`）不再安装 Python 或 Node。
 - **多语言 SDK 文档归档**：`双SDK实施计划.md`、`TypeScript与Go深度对比.md`、`VSCode扩展.md` 移入 `docs/archive/`；README、AGENTS.md、文档权威索引与 API 参考改为声明纯 Go 单实现面，跨语言经 A2A / MCP / AG-UI 协议互通。
 
 ### Changed

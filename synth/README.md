@@ -107,12 +107,14 @@ func main() {
 
 ---
 
-## 🧭 v8.0 & release status (what actually shipped)
+## 🧭 v8.1 & release status (what actually shipped)
 
 Version reality is maintained in [`docs/版本规范.md`](docs/版本规范.md) and
 [`docs/能力清单.md`](../docs/能力清单.md); the table below is the short version.
 
 | Release | What shipped |
+|---------|--------------|
+| **v8.1.0** | 100% pure-Go CI (`synth-check` replaces Python `eval-manifest.py`); `NewTypedTool` / `RunTyped` / `RunContext` in `pkg/core`; `StateGraph[S]`, `GraphAgent` & `Runner` (`SQLiteSessionHistoryStore` + leak-free session locks); `synth/pkg/skills` & `synth/pkg/eval`; pure-stdlib MCP Streamable HTTP + OAuth 2.1, AWS Bedrock (SigV4) & Google Vertex AI; zero-Node offline `synth studio` DevUI (Playground, StateGraph/HITL, WASM Security, Eval Regression); `Pool` cold-start optimization (`14,078 µs` → `543 µs`) |
 |---------|--------------|
 | **v8.0.0** | SIV `/v8` upgrade & `pkg/` API slimming (removed 13 zero-adoption peripheral re-export files & falsified `EnhancedPlanner`, formally retained `pkg/wasm.go` & `pkg/otel.go`); A2A persistent task store & restart resume; Go `iter.Seq2` `EventsSeq` + standard **AG-UI** SSE adapter; single-binary `secops-audit` reference app; Go minimum toolchain relaxed to `1.26.0` |
 | **v7.9.1** | Rebrand release: module path `github.com/Mirelth/Mirelth-Synth/v7`, `package synth`, CLI `synth`, `.synth.yaml` / `SYNTH_*` env prefix, CRD group `synth.dev`, distribution names `mirelth-synth` / `@mirelth/synth`; migration guide + `scripts/migrate-to-synth.py`, residual-name CI gate, regenerated brand assets |

@@ -1,8 +1,8 @@
 # Synth Code Wiki
 
-> 万物之源,智能之始 — 生产级 AI Agent 开发框架 (Go + TypeScript 双语言 SDK)
+> 万物之源,智能之始 — 纯 Go（`CGO_ENABLED=0`）生产级 AI Agent 运行时（历史 Wiki 归档）
 
-**版本**: v7.9.1（Wiki 主体成文于 v3.6，部分路径为历史；以 docs/文档权威索引.md 为准） | **语言**: Go 1.26+ / TypeScript 5.4+ | **许可**: Apache-2.0 | **CGO**: 核心零 CGO（SQLite + YAML）；可选 gRPC/Redis/etcd/wazero 按需引入
+**版本**: v8.1.0（本 Wiki 主体成文于 v3.6 时期，部分目录与多语言章节为历史记录；当前最新架构与 API 请以 [`README.md`](README.md) 与 [`docs/文档权威索引.md`](docs/文档权威索引.md) 为准） | **语言**: 纯 Go 1.26+（原 TypeScript/Python/Rust SDK 已于 v8.0/v8.1 归档移除，跨语言通过 A2A / MCP / AG-UI 协议互通） | **许可**: Apache-2.0 | **CGO**: 核心零 CGO（`modernc.org/sqlite` + YAML）；可选 gRPC/Redis/etcd/wazero/pgvector 按需引入
 
 > 注：本 Wiki 主体成文于 v3.6 时期。v5.1–v6.0 新增能力（策略自适应、记忆固化、组织智能、自进化反馈、自举季度曲线）未在此展开，详见 [docs/V6路线图.md](docs/V6路线图.md)。
 

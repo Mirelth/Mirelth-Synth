@@ -31,7 +31,7 @@ synth init my-agent --template quickstart
 cd my-agent && go mod tidy && go run .
 ```
 
-也可以在源码检出中一行体验 **v8.0 单二进制内网安全巡检标杆应用**（只读目录禁锢 + Ed25519 签名 `wazero` WASM 沙箱 + AG-UI SSE，无需任何密钥）：
+也可以在源码检出中一行体验 **v8.1 单二进制内网安全巡检标杆应用**（只读目录禁锢 + Ed25519 签名 `wazero` WASM 沙箱 + AG-UI SSE，无需任何密钥）：
 
 ```bash
 cd synth
@@ -44,7 +44,7 @@ CGO_ENABLED=0 go run ./ecosystem/examples/secops-audit --dir ./ecosystem/example
 
 Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生产落地，而不是去追逐 Python 笔记本生态里的每一种概念封装。
 
-| 对比维度 | Synth v8.0 | 常见 Python 框架 |
+| 对比维度 | Synth v8.1 | 常见 Python 框架 |
 |---|---|---|
 | **交付与部署** | 单个 `CGO_ENABLED=0` 静态二进制 + 嵌入式 SQLite（无需 Python / Docker / 外部数据库） | Python 运行时、依赖冲突、Docker + Redis + Postgres |
 | **安全边界（INV-0）** | 宿主零编译、零加载不可信代码；插件须过 Ed25519 公钥钉扎验签并在 `wazero` WASM 沙箱隔离执行；跨平台目录/符号链接禁锢 | 默认依赖 `exec()` / 子进程，隔离需自行补齐 |
@@ -69,7 +69,7 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ---
 
-## 代码示例（v8.0 公共 API）
+## 代码示例（v8.1 公共 API）
 
 既可一键导入完整汇总入口 `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`（484 个传递依赖），也可按场景单独导入轻量模块化公共子包以大幅收敛依赖体积：
 - `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 个传递依赖，零第三方重依赖（纯标准库 + 多厂商 2026 LLM 能力）
