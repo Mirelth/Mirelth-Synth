@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [8.1.1] - 2026-12-16
+
+> 补丁发布：全面修复 GitHub Actions（CI / Supply Chain / Release）全线绿灯，并完成文档体系与纯 Go `v8.1` 口径对齐。
+
+### Fixed
+
+- **CI / Lint / 安全扫描全绿**：升级 CI 与 `synth/Dockerfile*` Go 工具链至 `1.26.12` 及 `golang.org/x/net@v0.64.0` 清零 `govulncheck` 6 项标准库漏洞；清理 6 处未用死函数与 4 处 `golangci-lint` 问题；修复 `synth/Dockerfile.sbomlabel` `--retries=3` 语法错误及 GHCR 镜像名小写规范（`ghcr.io/mirelth/mirelth-synth`）；修复 Windows 短路径大小写校验与 `user-validation.sh` `/v8` 路径，并优化 CI 矩阵避免 `macos-latest` 排队超时。
+- **文档与版本口径对齐**：同步更新 `CODE_WIKI.md`、`README.md`、`README.zh-CN.md`、`synth/README.md`、`docs/路线图.md`、`docs/API参考.md`、`docs/Studio指南.md`、`docs/文档权威索引.md` 与 `docs/evals/README.md` 至纯 Go `v8.1` 口径。
+
 ## [8.1.0] - 2026-12-15
 
 > 纯 Go 终极收官与能力全面对齐：`CGO_ENABLED=0` 零 Python CI 工具链、现代 Go 泛型 DX、`StateGraph[S]` / `GraphAgent` / `Runner`（含 SQLite 持久化与无泄漏锁）、`synth/pkg/skills` & `synth/pkg/eval`、MCP Streamable HTTP + OAuth 2.1、纯标准库 AWS Bedrock & Google Vertex AI、零 Node 离线 `synth studio` DevUI 四大面板，以及 `Pool` 冷启动优化（14,078 µs → 543 µs）。

@@ -1,5 +1,5 @@
 {
-  "version": "8.1.0",
+  "version": "8.1.1",
   "generated_at": "",
   "modules": [
     {
@@ -1913,7 +1913,7 @@
         },
         {
           "name": "Version",
-          "value": "\"8.1.0\"",
+          "value": "\"8.1.1\"",
           "doc": "Version 是 Synth 框架的当前版本号"
         }
       ],
