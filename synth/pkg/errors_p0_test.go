@@ -8,7 +8,8 @@ import (
 )
 
 func TestErrRateLimited_ReExport(t *testing.T) {
-	if !errors.Is(llm.ErrRateLimited, ErrRateLimited) {
+	err := llm.ErrRateLimited
+	if !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("errors.Is(llm.ErrRateLimited, synth.ErrRateLimited) = false, want true")
 	}
 	if got := GetErrorCode(llm.ErrRateLimited); got != "LLM_009" {

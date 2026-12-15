@@ -18,10 +18,10 @@ const (
 	codeExecMaxOutputSize  = 10 * 1024 // 10KB
 )
 
-// CodeExecution 代码执行 tool（Legacy / Deprecated：宿主机直接执行 Python、JavaScript、Go，仅限本地受信任调试环境）。
+// CodeExecution 代码执行 tool（Legacy：宿主机直接执行 Python、JavaScript、Go，仅限本地受信任调试环境）。
 // 生产环境禁止依赖此工具作为安全边界，必须使用经签名验证的 wazero WASM 沙箱（见 synth/wasm/）。
 //
-// Deprecated: 仅限本地受信任调试使用（需显式设置 SYNTH_ALLOW_CODE_EXECUTION=true）；
+// 注意（Legacy）：仅限本地受信任调试使用（需显式设置 SYNTH_ALLOW_CODE_EXECUTION=true）；
 // 生产环境请使用 signed wazero WASM 沙箱。
 type CodeExecution struct {
 	defaultTimeout time.Duration

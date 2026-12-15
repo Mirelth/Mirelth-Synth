@@ -381,10 +381,6 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 	return results, &AggregatedError{TaskErrors: taskErrors}
 }
 
-func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, error) {
-	return p.executeTaskWithPT(ctx, task, p.getTask(task.ID))
-}
-
 func (p *Pool) executeTaskWithPT(ctx context.Context, task TaskConfig, pt *poolTask) (*TaskResult, error) {
 	startTime := time.Now()
 

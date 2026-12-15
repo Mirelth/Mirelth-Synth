@@ -313,7 +313,8 @@ func TestRunContext_Deps(t *testing.T) {
 
 // TestRunContext_NilContext 验证 nil context 回退到 Background。
 func TestRunContext_NilContext(t *testing.T) {
-	rc := synth.NewRunContext[tdxDeps](nil, tdxDeps{Name: "x"})
+	var nilCtx context.Context
+	rc := synth.NewRunContext[tdxDeps](nilCtx, tdxDeps{Name: "x"})
 	if rc == nil || rc.Err() != nil {
 		t.Fatalf("nil context 应回退到 Background, got %+v", rc)
 	}

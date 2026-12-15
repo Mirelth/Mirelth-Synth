@@ -246,7 +246,6 @@ func (t *HTTPTransport) doPostWithRetry(ctx context.Context, payload []byte, exp
 	defer cancel()
 
 	var lastErr error
-	authRefreshed := false
 
 	for attempt := 0; attempt <= t.maxRetries; attempt++ {
 		if err := reqCtx.Err(); err != nil {
@@ -259,9 +258,8 @@ func (t *HTTPTransport) doPostWithRetry(ctx context.Context, payload []byte, exp
 		}
 		lastErr = err
 
-		// 401 且配置了 TokenProvider 时，尝试刷新一次令牌并立即重试
-		if statusCode == http.StatusUnauthorized && !authRefreshed && t.tokenProvider != nil {
-			authRefreshed = true
+		// 401 且配置了 TokenProvider 时，尝试刷新一次令牌并立即重试（所有分支均直接返回）
+		if statusCode == http.StatusUnauthorized && t.tokenProvider != nil {
 			newToken, tokErr := t.tokenProvider(reqCtx)
 			if tokErr != nil {
 				return nil, fmt.Errorf("token refresh failed after 401: %w", tokErr)

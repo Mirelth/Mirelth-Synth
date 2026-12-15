@@ -32,13 +32,7 @@ func newMemoryWriter(mem MemoryStore, logger *slog.Logger) *memoryWriter {
 	return &memoryWriter{logger: logger, mem: mem}
 }
 
-// ensureStarted 确保消费 goroutine 已启动（懒启动，锁内完成）
-func (w *memoryWriter) ensureStarted() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.ensureStartedLocked()
-}
-
+// ensureStartedLocked 确保消费 goroutine 已启动（懒启动，需在持有 w.mu 时调用）
 func (w *memoryWriter) ensureStartedLocked() {
 	if w.ch == nil {
 		ch := make(chan *memory.Episode, saveMemoryChBuffer)

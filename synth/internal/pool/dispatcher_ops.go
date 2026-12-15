@@ -3,7 +3,7 @@
 // 从 dispatcher.go 拆分（Phase 代码审查优化），职责：
 //   - 任务状态查询（GetTask / ListTasks / GetTasksBySession / ListAgents）
 //   - 任务取消（Cancel / CancelAll / CancelBySession）
-//   - 任务清理（Cleanup / cleanupIfNeeded）
+//   - 任务清理（Cleanup / cleanupIfNeededLocked）
 //   - 生命周期（GracefulShutdown / Close）
 //   - 统计与事件（Stats / EventChannel / emitEvent / DroppedEvents）
 //   - 配置设置（SetModel / SetToolkit）
@@ -19,12 +19,6 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
 )
-
-func (p *Pool) getTask(id string) *poolTask {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	return p.tasks[id]
-}
 
 func (p *Pool) emitEvent(event PoolEvent) {
 	event.Timestamp = time.Now()
@@ -250,18 +244,8 @@ func (p *Pool) Cleanup() {
 	}
 }
 
-// cleanupIfNeeded 当 task map 超过 MaxRetainedTasks 阈值时自动清理终态任务（M8 修复）。
+// cleanupIfNeededLocked 在调用方已持有 p.mu.Lock() 的前提下执行阈值清理（M8 修复）。
 // 优化（perf-v2）：同步清理会话索引，避免索引泄漏。
-func (p *Pool) cleanupIfNeeded() {
-	if p.config.MaxRetainedTasks <= 0 {
-		return
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.cleanupIfNeededLocked()
-}
-
-// cleanupIfNeededLocked 在调用方已持有 p.mu.Lock() 的前提下执行阈值清理。
 func (p *Pool) cleanupIfNeededLocked() {
 	if p.config.MaxRetainedTasks <= 0 || len(p.tasks) < p.config.MaxRetainedTasks {
 		return

@@ -475,23 +475,6 @@ func convertAnthropicTools(tools []ToolDefinition) []anthropicTool {
 	return out
 }
 
-// convertMessages 将通用 ChatMessage 转换为 Anthropic 格式（保留旧签名供单测使用）。
-func (p *AnthropicProvider) convertMessages(msgs []ChatMessage) ([]anthropicMessage, string) {
-	var systemMsg string
-	result := make([]anthropicMessage, 0, len(msgs))
-	for _, m := range msgs {
-		if m.Role == "system" {
-			systemMsg = m.Content
-			continue
-		}
-		result = append(result, anthropicMessage{
-			Role:    m.Role,
-			Content: m.Content,
-		})
-	}
-	return result, systemMsg
-}
-
 // convertMessagesAny 支持 Prompt Caching（cache_control）、Thinking block 与多轮工具结果的转换。
 func (p *AnthropicProvider) convertMessagesAny(msgs []ChatMessage) ([]anthropicMessage, any) {
 	var systemBlocks []map[string]any

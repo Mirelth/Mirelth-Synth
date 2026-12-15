@@ -330,19 +330,6 @@ func extractPathFromArgs(args string) string {
 	return paths[0]
 }
 
-// extractPathsFromArgs 兼容旧调用方：返回前两个路径。
-// 新代码应使用 extractAllPathsFromArgs，确保第三个及后续路径也过 ScopePolicy。
-func extractPathsFromArgs(args string) (first, second string) {
-	paths := extractAllPathsFromArgs(args)
-	if len(paths) > 0 {
-		first = paths[0]
-	}
-	if len(paths) > 1 {
-		second = paths[1]
-	}
-	return first, second
-}
-
 // extractAllPathsFromArgs 递归提取参数中的全部路径字段。
 // 修复（2026-10-26 P1）：旧实现最多只返回两个路径，参数含 ≥3 个路径 key 时
 // 第三个起完全逃过 ScopePolicy；同时 map 遍历顺序不确定，哪两个被检查也不稳定。
