@@ -104,7 +104,8 @@ func TestTLSManager_ServerTLSRequiresClientCert(t *testing.T) {
 	}
 
 	// 验证 credentials.TransportCredentials 协议信息存在
-	if _, ok := tm.ServerTLS().(credentials.TransportCredentials); !ok {
+	var creds credentials.TransportCredentials = tm.ServerTLS()
+	if creds == nil {
 		t.Fatalf("ServerTLS did not return TransportCredentials")
 	}
 }
