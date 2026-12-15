@@ -86,6 +86,11 @@ func WithRunnerMaxHistory(max int) RunnerOption {
 	}
 }
 
+type sessionLockEntry struct {
+	mu   sync.Mutex
+	refs int
+}
+
 // Runner 将「Agent 编排/推理」与「会话状态/事件流托管」解耦：
 // 支持统一驱动 ReActAgent、CapabilityAgent、GraphAgent 等任意 Agent 实现，
 // 按 sessionID 粒度加锁隔离，保证同会话多轮串行、跨会话并发安全。
@@ -95,7 +100,7 @@ type Runner struct {
 	maxHistory int
 
 	locksMu      sync.Mutex
-	sessionLocks map[string]*sync.Mutex
+	sessionLocks map[string]*sessionLockEntry
 }
 
 // NewRunner 创建解耦后的会话执行器。
@@ -103,7 +108,7 @@ func NewRunner(a Agent, opts ...RunnerOption) *Runner {
 	r := &Runner{
 		agent:        a,
 		store:        NewMemorySessionHistoryStore(),
-		sessionLocks: make(map[string]*sync.Mutex),
+		sessionLocks: make(map[string]*sessionLockEntry),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -118,15 +123,24 @@ func (r *Runner) lockSession(sessionID string) func() {
 		sessionID = "default"
 	}
 	r.locksMu.Lock()
-	mu, ok := r.sessionLocks[sessionID]
+	entry, ok := r.sessionLocks[sessionID]
 	if !ok {
-		mu = &sync.Mutex{}
-		r.sessionLocks[sessionID] = mu
+		entry = &sessionLockEntry{}
+		r.sessionLocks[sessionID] = entry
 	}
+	entry.refs++
 	r.locksMu.Unlock()
 
-	mu.Lock()
-	return mu.Unlock
+	entry.mu.Lock()
+	return func() {
+		entry.mu.Unlock()
+		r.locksMu.Lock()
+		entry.refs--
+		if entry.refs == 0 {
+			delete(r.sessionLocks, sessionID)
+		}
+		r.locksMu.Unlock()
+	}
 }
 
 func (r *Runner) trimHistory(msgs []Message) []Message {

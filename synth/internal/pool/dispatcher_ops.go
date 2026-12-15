@@ -187,8 +187,8 @@ func (p *Pool) ListTasks() []TaskResult {
 
 // ListAgents 返回所有 Agent 的统计信息，按任务 ID 索引
 func (p *Pool) ListAgents() map[string]agent.AgentStats {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
+	p.agentsMu.RLock()
+	defer p.agentsMu.RUnlock()
 
 	result := make(map[string]agent.AgentStats, len(p.agents))
 	for id, agt := range p.agents {
@@ -258,7 +258,12 @@ func (p *Pool) cleanupIfNeeded() {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if len(p.tasks) < p.config.MaxRetainedTasks {
+	p.cleanupIfNeededLocked()
+}
+
+// cleanupIfNeededLocked 在调用方已持有 p.mu.Lock() 的前提下执行阈值清理。
+func (p *Pool) cleanupIfNeededLocked() {
+	if p.config.MaxRetainedTasks <= 0 || len(p.tasks) < p.config.MaxRetainedTasks {
 		return
 	}
 	for id, t := range p.tasks {

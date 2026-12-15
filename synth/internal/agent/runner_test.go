@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -171,5 +172,154 @@ func TestRunnerSessionConcurrencyAndIsolation(t *testing.T) {
 	}
 	if atomic.LoadInt32(&maxTotalInFlight) < 2 {
 		t.Fatalf("跨 session 应允许并发执行，实际 maxTotalInFlight=%d", maxTotalInFlight)
+	}
+	runner.locksMu.Lock()
+	remainingLocks := len(runner.sessionLocks)
+	runner.locksMu.Unlock()
+	if remainingLocks != 0 {
+		t.Fatalf("所有会话完成后 sessionLocks 应被回收，实际残留 %d", remainingLocks)
+	}
+}
+
+func TestRunnerSessionLocksNoLeak(t *testing.T) {
+	g := stategraph.New[loopGraphState]("leak-check-graph").
+		AddNode("echo", func(_ context.Context, s loopGraphState) (loopGraphState, error) {
+			return s, nil
+		}).
+		SetEntry("echo")
+	ga := NewGraphAgent[loopGraphState](
+		"leak-check-ga",
+		g,
+		func(m Message) loopGraphState { return loopGraphState{Input: m.Content} },
+		func(s loopGraphState) string { return s.Input },
+	)
+	runner := NewRunner(ga)
+
+	const sessions = 200
+	var wg sync.WaitGroup
+	wg.Add(sessions * 2)
+	for i := 0; i < sessions; i++ {
+		sid := fmt.Sprintf("ephemeral-%d", i)
+		go func(id string) {
+			defer wg.Done()
+			if _, err := runner.Run(context.Background(), id, UserMessage("hi")); err != nil {
+				t.Errorf("Run(%s) 失败: %v", id, err)
+			}
+		}(sid)
+		go func(id string) {
+			defer wg.Done()
+			for _, err := range runner.EventsSeq(context.Background(), id, UserMessage("stream")) {
+				if err != nil {
+					t.Errorf("EventsSeq(%s) 失败: %v", id, err)
+					return
+				}
+			}
+		}(sid)
+	}
+	wg.Wait()
+
+	runner.locksMu.Lock()
+	leaked := len(runner.sessionLocks)
+	runner.locksMu.Unlock()
+	if leaked != 0 {
+		t.Fatalf("sessionLocks 发生内存泄漏：期望 0，实际 %d", leaked)
+	}
+}
+
+func TestSQLiteSessionHistoryStore_MemoryAndFilePersistence(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. 内存模式 (:memory:)
+	memStore, err := NewSQLiteSessionHistoryStore(":memory:")
+	if err != nil {
+		t.Fatalf("NewSQLiteSessionHistoryStore(:memory:) 失败: %v", err)
+	}
+	defer memStore.Close()
+
+	if err := memStore.Append(ctx, "s1", UserMessage("u1"), Message{Role: RoleAssistant, Content: "a1"}); err != nil {
+		t.Fatalf("Append 失败: %v", err)
+	}
+	msgs, err := memStore.Load(ctx, "s1")
+	if err != nil || len(msgs) != 2 || msgs[0].Content != "u1" || msgs[1].Content != "a1" {
+		t.Fatalf("Load 结果异常: msgs=%+v err=%v", msgs, err)
+	}
+	if err := memStore.Clear(ctx, "s1"); err != nil {
+		t.Fatalf("Clear 失败: %v", err)
+	}
+	if after, err := memStore.Load(ctx, "s1"); err != nil || len(after) != 0 {
+		t.Fatalf("Clear 后应为空: msgs=%+v err=%v", after, err)
+	}
+
+	// 2. 文件路径持久化（关闭并重新打开后数据仍在）
+	dbPath := filepath.Join(t.TempDir(), "runner_history.db")
+	fileStore1, err := NewSQLiteSessionHistoryStore(dbPath)
+	if err != nil {
+		t.Fatalf("NewSQLiteSessionHistoryStore(file) 失败: %v", err)
+	}
+	mock := llm.NewMockLLM(t)
+	mock.WithResponse("persisted-reply")
+	agt, err := NewAgent("sqlite-runner-agent", "", mock, WithMaxTurns(2))
+	if err != nil {
+		t.Fatalf("NewAgent 失败: %v", err)
+	}
+	runner1 := NewRunner(agt, WithRunnerHistoryStore(fileStore1))
+	if _, err := runner1.Run(ctx, "persist-s1", UserMessage("hello-sqlite")); err != nil {
+		t.Fatalf("runner1.Run 失败: %v", err)
+	}
+	if err := fileStore1.Close(); err != nil {
+		t.Fatalf("fileStore1.Close 失败: %v", err)
+	}
+
+	fileStore2, err := NewSQLiteSessionHistoryStore(dbPath)
+	if err != nil {
+		t.Fatalf("重新打开 SQLiteSessionHistoryStore 失败: %v", err)
+	}
+	defer fileStore2.Close()
+	persisted, err := fileStore2.Load(ctx, "persist-s1")
+	if err != nil || len(persisted) != 2 || persisted[0].Content != "hello-sqlite" || persisted[1].Content != "persisted-reply" {
+		t.Fatalf("持久化恢复异常: msgs=%+v err=%v", persisted, err)
+	}
+}
+
+func TestSQLiteSessionHistoryStore_Concurrency(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewSQLiteSessionHistoryStore(filepath.Join(t.TempDir(), "conc.db"))
+	if err != nil {
+		t.Fatalf("创建 SQLite store 失败: %v", err)
+	}
+	defer store.Close()
+
+	const workers = 16
+	const perWorker = 10
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func(id int) {
+			defer wg.Done()
+			sid := fmt.Sprintf("w-%d", id%4)
+			for i := 0; i < perWorker; i++ {
+				if err := store.Append(ctx, sid, UserMessage(fmt.Sprintf("m-%d-%d", id, i))); err != nil {
+					t.Errorf("并发 Append 失败: %v", err)
+					return
+				}
+				if _, err := store.Load(ctx, sid); err != nil {
+					t.Errorf("并发 Load 失败: %v", err)
+					return
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+
+	total := 0
+	for s := 0; s < 4; s++ {
+		msgs, err := store.Load(ctx, fmt.Sprintf("w-%d", s))
+		if err != nil {
+			t.Fatalf("Load(w-%d) 失败: %v", s, err)
+		}
+		total += len(msgs)
+	}
+	if total != workers*perWorker {
+		t.Fatalf("并发写入总条数=%d，期望 %d", total, workers*perWorker)
 	}
 }

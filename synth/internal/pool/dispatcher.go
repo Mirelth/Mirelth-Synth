@@ -109,6 +109,7 @@ type Pool struct {
 	config       PoolConfig
 	tasks        map[string]*poolTask
 	eventCh      chan PoolEvent
+	agentsMu     sync.RWMutex
 	agents       map[string]agent.Agent
 	stats        PoolStats
 	ctx          context.Context
@@ -132,6 +133,7 @@ type Pool struct {
 	// droppedEvents 记录因 eventCh 满而被丢弃的事件数（用于可观测性）
 	droppedEvents atomic.Int64
 	semaCount     int64 // 当前已获取令牌的 goroutine 数
+	semaWaiters   int64 // 当前在 semaCond 上等待的 goroutine 数
 
 	// 优化（perf-v2）：会话索引，将 GetTasksBySession/CancelBySession 从 O(n) 优化为 O(k)
 	sessionIndex map[string]map[string]struct{} // sessionID -> set of taskIDs
@@ -233,13 +235,6 @@ func NewPool(cfg PoolConfig) *Pool {
 	return p
 }
 
-type dispatchItem struct {
-	idx        int
-	task       TaskConfig
-	taskCtx    context.Context
-	taskCancel context.CancelFunc
-}
-
 func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult, error) {
 	if len(tasks) == 0 {
 		return []*TaskResult{}, nil
@@ -255,27 +250,21 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 	p.dispatchMu.RUnlock()
 	defer p.wg.Done()
 
-	p.mu.Lock()
-	p.startTime = time.Now()
-	p.stats.TotalTasks += len(tasks)
-	p.mu.Unlock()
+	now := time.Now()
 	// 优化（Task 8）：使用原子计数
 	p.queuedCount.Add(int64(len(tasks)))
 
-	// M8 修复：派发前检查是否需要清理终态任务，避免 task map 无界增长
-	p.cleanupIfNeeded()
 	results := make([]*TaskResult, len(tasks))
 
-	taskCh := make(chan dispatchItem, len(tasks))
-
-	// 优化（Task 3.6）：先批量构建 poolTask，再一次加锁写入 map，
-	// 将 N 次 Lock/Unlock 减少为 1 次，降低高并发派发时的锁竞争。
+	// 优化（Task 3.6 + perf-v8）：先批量构建 poolTask，再单次加锁完成清理、重复检测与写入，
+	// 并通过无锁原子索引分发任务，消除 taskCh 分配与多次 p.mu 锁竞争。
 	type preparedTask struct {
-		pt   *poolTask
-		item dispatchItem
+		pt         *poolTask
+		task       TaskConfig
+		taskCtx    context.Context
+		taskCancel context.CancelFunc
 	}
-	prepared := make([]preparedTask, 0, len(tasks))
-	now := time.Now()
+	prepared := make([]preparedTask, len(tasks))
 
 	for i, task := range tasks {
 		if task.ID == "" {
@@ -293,75 +282,87 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 		}
 		pt.storeStatus(PoolTaskQueued) // perf-v6 Task A
 
-		prepared = append(prepared, preparedTask{
-			pt:   pt,
-			item: dispatchItem{idx: i, task: task, taskCtx: taskCtx, taskCancel: taskCancel},
-		})
+		prepared[i] = preparedTask{
+			pt:         pt,
+			task:       task,
+			taskCtx:    taskCtx,
+			taskCancel: taskCancel,
+		}
 	}
 
-	// 单次加锁：批量写入 + 重复检测
+	// 单次加锁：更新统计 + M8 清理 + 重复检测 + 批量写入
 	p.mu.Lock()
-	for _, prep := range prepared {
-		if _, exists := p.tasks[prep.item.task.ID]; exists {
+	p.startTime = now
+	p.stats.TotalTasks += len(tasks)
+	p.cleanupIfNeededLocked()
+	for i := range prepared {
+		id := prepared[i].task.ID
+		if _, exists := p.tasks[id]; exists {
 			p.stats.TotalTasks -= len(tasks)
 			p.mu.Unlock()
 			p.queuedCount.Add(-int64(len(tasks)))
 			// 回滚：取消所有已创建的 context
-			for _, p2 := range prepared {
-				p2.item.taskCancel()
+			for j := range prepared {
+				prepared[j].taskCancel()
 			}
-			close(taskCh)
-			return nil, fmt.Errorf("duplicate task ID: %s", prep.item.task.ID)
+			return nil, fmt.Errorf("duplicate task ID: %s", id)
 		}
 	}
-	for _, prep := range prepared {
-		p.tasks[prep.item.task.ID] = prep.pt
+	for i := range prepared {
+		prep := &prepared[i]
+		p.tasks[prep.task.ID] = prep.pt
 		// 优化（perf-v2）：维护会话索引
-		if prep.item.task.SessionID != "" {
-			if p.sessionIndex[prep.item.task.SessionID] == nil {
-				p.sessionIndex[prep.item.task.SessionID] = make(map[string]struct{})
+		if prep.task.SessionID != "" {
+			if p.sessionIndex[prep.task.SessionID] == nil {
+				p.sessionIndex[prep.task.SessionID] = make(map[string]struct{})
 			}
-			p.sessionIndex[prep.item.task.SessionID][prep.item.task.ID] = struct{}{}
+			p.sessionIndex[prep.task.SessionID][prep.task.ID] = struct{}{}
 		}
 	}
 	p.mu.Unlock()
 
-	// 写入 dispatch channel
-	for _, prep := range prepared {
-		taskCh <- prep.item
+	runItem := func(idx int) {
+		prep := &prepared[idx]
+		defer prep.taskCancel()
+		result, err := p.executeTaskWithPT(prep.taskCtx, prep.task, prep.pt)
+		if result == nil {
+			result = &TaskResult{
+				TaskID: prep.task.ID,
+				Task:   prep.task,
+				Error:  err,
+				Status: PoolTaskFailed,
+			}
+		}
+		results[idx] = result
 	}
-	close(taskCh)
 
-	// 使用固定 worker 池，避免任务数过大时创建大量 goroutine；每次 Dispatch 独立 WaitGroup，支持并发 Dispatch
+	// 使用固定 worker 池，避免任务数过大时创建大量 goroutine；单任务时直接内联执行。
 	workerCount := p.config.MaxConcurrency
 	if workerCount > len(tasks) {
 		workerCount = len(tasks)
 	}
-	var batchWG sync.WaitGroup
-	batchWG.Add(workerCount)
-	for w := 0; w < workerCount; w++ {
-		go func() {
-			defer batchWG.Done()
-			for item := range taskCh {
-				func() {
-					defer item.taskCancel()
-
-					result, err := p.executeTask(item.taskCtx, item.task)
-					if result == nil {
-						result = &TaskResult{
-							TaskID: item.task.ID,
-							Task:   item.task,
-							Error:  err,
-							Status: PoolTaskFailed,
-						}
+	if workerCount == 1 {
+		for i := range prepared {
+			runItem(i)
+		}
+	} else {
+		var nextIdx atomic.Int64
+		var batchWG sync.WaitGroup
+		batchWG.Add(workerCount)
+		for w := 0; w < workerCount; w++ {
+			go func() {
+				defer batchWG.Done()
+				for {
+					idx := int(nextIdx.Add(1) - 1)
+					if idx >= len(prepared) {
+						return
 					}
-					results[item.idx] = result
-				}()
-			}
-		}()
+					runItem(idx)
+				}
+			}()
+		}
+		batchWG.Wait()
 	}
-
-	batchWG.Wait()
 
 	// 收集所有错误，构建聚合错误信息
 	var taskErrors []TaskError
@@ -381,9 +382,12 @@ func (p *Pool) Dispatch(ctx context.Context, tasks []TaskConfig) ([]*TaskResult,
 }
 
 func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, error) {
+	return p.executeTaskWithPT(ctx, task, p.getTask(task.ID))
+}
+
+func (p *Pool) executeTaskWithPT(ctx context.Context, task TaskConfig, pt *poolTask) (*TaskResult, error) {
 	startTime := time.Now()
 
-	pt := p.getTask(task.ID)
 	if pt == nil {
 		return &TaskResult{
 			TaskID: task.ID,
@@ -396,9 +400,7 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 	// 获取动态信号量（仅获取一次，重试期间持有不释放）
 	if err := p.acquireSlot(ctx); err != nil {
 		if err == ctx.Err() {
-			p.mu.Lock()
 			pt.storeStatus(PoolTaskCancelled)
-			p.mu.Unlock()
 			p.queuedCount.Add(-1)
 			p.emitEvent(PoolEvent{Type: "task_cancelled", TaskID: task.ID})
 			// 修复评估报告 §四.1-④：以 %w 包装 ErrContextCanceled，
@@ -411,9 +413,7 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 				Status: PoolTaskCancelled,
 			}, cancelErr
 		}
-		p.mu.Lock()
 		pt.storeStatus(PoolTaskFailed)
-		p.mu.Unlock()
 		p.queuedCount.Add(-1)
 		p.failedCount.Add(1)
 		p.emitEvent(PoolEvent{Type: "task_failed", TaskID: task.ID, Data: "timeout"})
@@ -431,9 +431,7 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 	p.runningCount.Add(1)
 	defer p.runningCount.Add(-1)
 	for {
-		p.mu.Lock()
 		pt.storeStatus(PoolTaskRunning)
-		p.mu.Unlock()
 		p.emitEvent(PoolEvent{Type: "task_started", TaskID: task.ID, Data: task.Title})
 
 		taskCtx, cancel := context.WithTimeout(ctx, p.config.Timeout)
@@ -441,9 +439,7 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 		agt, err := p.createAgentForTask(task)
 		if err != nil {
 			cancel()
-			p.mu.Lock()
 			pt.storeStatus(PoolTaskFailed)
-			p.mu.Unlock()
 			p.failedCount.Add(1)
 			p.emitEvent(PoolEvent{Type: "task_failed", TaskID: task.ID, Data: err.Error()})
 			return &TaskResult{
@@ -462,35 +458,25 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 
 		if err != nil {
 			if taskCtxErr == context.DeadlineExceeded {
-				p.mu.Lock()
 				pt.storeStatus(PoolTaskFailed)
-				p.mu.Unlock()
 				p.failedCount.Add(1)
 				p.emitEvent(PoolEvent{Type: "task_failed", TaskID: task.ID, Data: "timeout"})
 			} else if taskCtxErr == context.Canceled || ctx.Err() != nil {
-				p.mu.Lock()
 				pt.storeStatus(PoolTaskCancelled)
-				p.mu.Unlock()
 				p.emitEvent(PoolEvent{Type: "task_cancelled", TaskID: task.ID})
 			} else {
-				p.mu.Lock()
 				pt.storeStatus(PoolTaskFailed)
-				p.mu.Unlock()
 
 				if p.isRetryable(err) && pt.retryCount < p.config.RetryPolicy.MaxRetries {
 					pt.retryCount++
 					if ctx.Err() != nil {
-						p.mu.Lock()
 						pt.storeStatus(PoolTaskCancelled)
-						p.mu.Unlock()
 						return pt.result, fmt.Errorf("%w: %w", ErrContextCanceled, ctx.Err())
 					}
 					select {
 					case <-time.After(p.config.RetryPolicy.Backoff):
 					case <-ctx.Done():
-						p.mu.Lock()
 						pt.storeStatus(PoolTaskCancelled)
-						p.mu.Unlock()
 						return pt.result, fmt.Errorf("%w: %w", ErrContextCanceled, ctx.Err())
 					}
 					continue
@@ -500,12 +486,14 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 				p.emitEvent(PoolEvent{Type: "task_failed", TaskID: task.ID, Data: err.Error()})
 			}
 		} else {
-			p.mu.Lock()
 			pt.storeStatus(PoolTaskCompleted)
-			p.mu.Unlock()
 			p.completedCount.Add(1)
 			p.emitEvent(PoolEvent{Type: "task_completed", TaskID: task.ID})
 		}
+
+		p.agentsMu.Lock()
+		delete(p.agents, task.ID)
+		p.agentsMu.Unlock()
 
 		// 竞态修复（评估报告 §三.1-①）：pt.result 与 GetTask/ListTasks 的
 		// p.mu.RLock 读并发，必须持锁写。
@@ -518,7 +506,6 @@ func (p *Pool) executeTask(ctx context.Context, task TaskConfig) (*TaskResult, e
 			Duration: duration,
 			Status:   pt.loadStatus(),
 		}
-		delete(p.agents, task.ID)
 		p.mu.Unlock()
 
 		return pt.result, err
@@ -553,9 +540,9 @@ func (p *Pool) createAgentForTask(task TaskConfig) (agent.Agent, error) {
 		}
 
 		agt := factory(factoryCfg)
-		p.mu.Lock()
+		p.agentsMu.Lock()
 		p.agents[task.ID] = agt
-		p.mu.Unlock()
+		p.agentsMu.Unlock()
 		return agt, nil
 	}
 
@@ -588,9 +575,9 @@ func (p *Pool) createAgentForTask(task TaskConfig) (agent.Agent, error) {
 		agt = reactAgt.WithToolkit(toolkit)
 	}
 
-	p.mu.Lock()
+	p.agentsMu.Lock()
 	p.agents[task.ID] = agt
-	p.mu.Unlock()
+	p.agentsMu.Unlock()
 	return agt, nil
 }
 
@@ -642,6 +629,9 @@ func (p *Pool) acquireSlot(ctx context.Context) error {
 		}
 	}()
 
+	p.semaWaiters++
+	defer func() { p.semaWaiters-- }()
+
 	for p.semaCount >= p.dynamicConcurrency.Load() {
 		// 超时优先：定时器已到期则不再等待
 		if timerExpired.Load() {
@@ -665,14 +655,23 @@ func (p *Pool) acquireSlot(ctx context.Context) error {
 func (p *Pool) releaseSlot() {
 	p.semaMu.Lock()
 	p.semaCount--
-	p.semaCond.Signal()
+	if p.semaWaiters > 0 {
+		p.semaCond.Signal()
+	}
 	p.semaMu.Unlock()
 }
 
-// generateTaskID 生成唯一任务 ID。优化（Task 8）：使用 strconv 避免 fmt.Sprintf 的反射分配。
+// generateTaskID 生成唯一任务 ID。优化（Task 8 + perf-v8）：使用栈上字节缓冲避免多次字符串拼接分配。
 var taskIDCounter atomic.Int64
 
 func generateTaskID(index int) string {
 	seq := taskIDCounter.Add(1)
-	return "task_" + strconv.FormatInt(time.Now().UnixNano(), 10) + "_" + strconv.FormatInt(int64(index), 10) + "_" + strconv.FormatInt(seq, 10)
+	var buf [64]byte
+	b := append(buf[:0], "task_"...)
+	b = strconv.AppendInt(b, time.Now().UnixNano(), 10)
+	b = append(b, '_')
+	b = strconv.AppendInt(b, int64(index), 10)
+	b = append(b, '_')
+	b = strconv.AppendInt(b, seq, 10)
+	return string(b)
 }
