@@ -39,7 +39,7 @@ func (a *ReActAgent) injectSkillGuidance(history []Message) []Message {
 		return history
 	}
 	res := matcher.Match(task)
-	if res == nil || res.Skill == nil || len(res.Skill.Steps) == 0 {
+	if res == nil || res.Skill == nil || (len(res.Skill.Steps) == 0 && strings.TrimSpace(res.Skill.Instructions) == "") {
 		return history
 	}
 	guidance := buildSkillGuidance(res.Skill, res.Confidence)
@@ -97,14 +97,24 @@ func buildSkillGuidance(skill *skills.Skill, confidence skills.ConfidenceLevel) 
 	if skill.Description != "" {
 		fmt.Fprintf(&b, "说明：%s\n", skill.Description)
 	}
-	b.WriteString("建议步骤：\n")
-	for i, step := range skill.Steps {
-		fmt.Fprintf(&b, "  %d. %s", i+1, step.ToolName)
-		if step.Description != "" {
-			fmt.Fprintf(&b, " — %s", step.Description)
+	if len(skill.AllowedTools) > 0 {
+		fmt.Fprintf(&b, "允许工具：%s\n", strings.Join(skill.AllowedTools, ", "))
+	}
+	if len(skill.Steps) > 0 {
+		b.WriteString("建议步骤：\n")
+		for i, step := range skill.Steps {
+			fmt.Fprintf(&b, "  %d. %s", i+1, step.ToolName)
+			if step.Description != "" {
+				fmt.Fprintf(&b, " — %s", step.Description)
+			}
+			b.WriteString("\n")
 		}
+	}
+	if instr := strings.TrimSpace(skill.Instructions); instr != "" {
+		b.WriteString("技能指令：\n")
+		b.WriteString(instr)
 		b.WriteString("\n")
 	}
-	b.WriteString("请在任务合适时按上述步骤执行。\n")
+	b.WriteString("请在任务合适时按上述指引执行。\n")
 	return b.String()
 }

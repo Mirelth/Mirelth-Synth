@@ -105,3 +105,36 @@ func TestSkillGuidanceIdempotent(t *testing.T) {
 		t.Errorf("技能指引应幂等注入，实际出现 %d 次", count)
 	}
 }
+
+// TestSkillGuidanceInstructionsOnly 验证仅含 SKILL.md Instructions（Steps 为空）的技能可正常注入。
+func TestSkillGuidanceInstructionsOnly(t *testing.T) {
+	store := skills.NewStore()
+	sk, err := skills.ParseSkillMarkdown([]byte("---\nname: 安全审计\ndescription: 安全审计 代码 检查\ntags: [安全审计]\nallowed-tools: [read_file, grep]\n---\n先检查硬编码密钥，再检查路径穿越。\n"))
+	if err != nil {
+		t.Fatalf("ParseSkillMarkdown 失败: %v", err)
+	}
+	store.Save(sk)
+	matcher := skills.NewMatcher(store, skills.MatcherConfig{})
+
+	mock := llm.NewMockLLM(t)
+	mock.WithResponse("done")
+
+	a, err := NewAgent("md-skill-agent", "", mock,
+		WithMaxTurns(2),
+		WithSkills(SkillsConfig{Store: store, Matcher: matcher}),
+	)
+	if err != nil {
+		t.Fatalf("NewAgent 失败: %v", err)
+	}
+	if _, err := a.Run(context.Background(), UserMessage("请帮我做安全审计检查")); err != nil {
+		t.Fatalf("Run 失败: %v", err)
+	}
+
+	req := mock.LastRequest().(*llm.CompletionRequest)
+	for _, m := range req.Messages {
+		if strings.Contains(m.Content, "先检查硬编码密钥") && strings.Contains(m.Content, "read_file, grep") {
+			return
+		}
+	}
+	t.Fatal("仅含 Instructions 的 SKILL.md 技能未注入到 LLM 上下文")
+}

@@ -69,6 +69,10 @@ type Skill struct {
 	Dependencies []string `json:"dependencies,omitempty"`
 	// Tags 标签（用于匹配）
 	Tags []string `json:"tags,omitempty"`
+	// Instructions SKILL.md 的 Markdown 指令正文
+	Instructions string `json:"instructions,omitempty"`
+	// AllowedTools 允许使用的工具白名单提示
+	AllowedTools []string `json:"allowed_tools,omitempty"`
 	// Metadata 附加元数据
 	Metadata map[string]string `json:"metadata,omitempty"`
 	// CreatedAt 创建时间
