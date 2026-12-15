@@ -43,7 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS runner 排队拥堵易在 15m 被 GitHub 自动取消；darwin 编译由 cross-compile 每次覆盖，macOS 实机测试移交 nightly
+        os: [ubuntu-latest, windows-latest]
         go-version: ['1.26.12']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
