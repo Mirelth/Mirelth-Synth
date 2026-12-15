@@ -255,6 +255,7 @@ func NewAGUIHandler(a Agent, opts ...AGUIOption) *AGUIHandler
 func NewContextCompactor(cfg AutoCompactionConfig) *ContextCompactor
 func NewEmbeddingAdapter(provider llm.Provider, dimensions int) memory.EmbeddingProvider
 func NewEventBusAdapter(bus *events.Bus) agent.EventPublisher
+func NewGraphAgent[S any](name string, graph *StateGraph[S], initFn func(Message) S, outFn func(S) string, opts ...GraphAgentOption[S]) *GraphAgent[S]
 func NewKnowledgeSearcherAdapter(store *memory.RAGStore) builtin.KnowledgeSearcher
 func NewRAGProviderAdapter(store *memory.RAGStore) agent.RAGProvider
 func NewRAGStore(memStore memory.Memory, embedder memory.EmbeddingProvider) *memory.RAGStore
@@ -288,6 +289,8 @@ func WithGRPCAuth(auth A2AGRPCAuthFunc) A2AGRPCServerOption
 func WithGRPCLogger(logger *slog.Logger) A2AGRPCServerOption
 func WithGRPCMetrics(m *A2AInterceptorMetrics) A2AGRPCServerOption
 func WithGRPCSlowRequestThreshold(d time.Duration) A2AGRPCServerOption
+func WithGraphAgentInterruptHandler[S any](fn func(StateGraphPendingInterrupt)) GraphAgentOption[S]
+func WithGraphRunIDFunc[S any](fn func(Message) string) GraphAgentOption[S]
 func WithMaxIterations(n int) AppOption
 func WithMetadata(m Metadata) AppOption
 func WithStateGraphDecision(ctx context.Context, node string, d StateGraphDecision) context.Context
@@ -489,6 +492,8 @@ type FunctionCall = llm.FunctionCall
 type FunctionDefinition = llm.FunctionDefinition
 type GeminiMultimodalProvider = llm.GeminiMultimodalProvider
 type GeminiProvider = llm.GeminiProvider
+type GraphAgentOption[S any] = agent.GraphAgentOption[S]
+type GraphAgent[S any] = agent.GraphAgent[S]
 type GroupChat = agent.GroupChat
 type GroupChatConfig = agent.GroupChatConfig
 type GroupChatResult = agent.GroupChatResult
@@ -568,6 +573,7 @@ type Memory = memory.Memory
 type MemoryAGUIStateStore = agent.MemoryAGUIStateStore
 type MemoryCapable = agent.MemoryCapable
 type MemoryConfig = agent.MemoryConfig
+type MemorySessionHistoryStore = agent.MemorySessionHistoryStore
 type MemoryStats = memory.MemoryStats
 type MemoryStore = agent.MemoryStore
 type Message = agent.Message
@@ -677,6 +683,8 @@ type RetrievalAugmentedGenerator = memory.RetrievalAugmentedGenerator
 type RetryPolicy = pool.RetryPolicy
 type Role = agent.Role
 type RunContext[Deps any] = typeddx.RunContext[Deps]
+type Runner = agent.Runner
+type RunnerOption = agent.RunnerOption
 type SQLiteCheckpointStore = persist.SQLiteCheckpointStore
 type SQLiteStore = memory.SQLiteStore
 type SQLiteTool = tools.SQLiteTool
@@ -694,6 +702,7 @@ type SensitiveWordRule = guardrail.SensitiveWordRule
 type SentimentDetailOutput = llm.SentimentDetailOutput
 type SentimentOutput = llm.SentimentOutput
 type Session = agent.Session
+type SessionHistoryStore = agent.SessionHistoryStore
 type SessionOption = agent.SessionOption
 type Shell = builtin.Shell
 type SimpleTaskExecutor = a2a.SimpleTaskExecutor
@@ -958,6 +967,7 @@ var NewManagedPlan = planning.NewManagedPlan
 var NewMemKVStore = cluster.NewMemKVStore
 var NewMemory = memory.NewMemory
 var NewMemoryAGUIStateStore = agent.NewMemoryAGUIStateStore
+var NewMemorySessionHistoryStore = agent.NewMemorySessionHistoryStore
 var NewMetrics = metrics.NewMetrics
 var NewMetricsExporter = metrics.NewMetricsExporter
 var NewMistralProvider = llm.NewMistralProvider
@@ -991,6 +1001,7 @@ var NewRemoteNode = cluster.NewRemoteNode
 var NewRequestID = agent.NewRequestID
 var NewResilientProvider = llm.NewResilientProvider
 var NewRetrievalAugmentedGenerator = memory.NewRetrievalAugmentedGenerator
+var NewRunner = agent.NewRunner
 var NewSQLiteCheckpointStore = persist.NewSQLiteCheckpointStore
 var NewSQLiteStore = memory.NewSQLiteStore
 var NewSQLiteTool = tools.NewSQLiteTool
@@ -1089,6 +1100,8 @@ var WithReflectionThreshold = agent.WithReflectionThreshold
 var WithReflector = agent.WithReflector
 var WithRequestID = agent.WithRequestID
 var WithResilience = agent.WithResilience
+var WithRunnerHistoryStore = agent.WithRunnerHistoryStore
+var WithRunnerMaxHistory = agent.WithRunnerMaxHistory
 var WithSchemaName = llm.WithSchemaName
 var WithSessionID = agent.WithSessionID
 var WithStrictMode = llm.WithStrictMode

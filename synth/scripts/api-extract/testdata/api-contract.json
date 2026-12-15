@@ -3339,6 +3339,634 @@
       ]
     },
     {
+      "name": "baseline",
+      "file": "pkg/eval/baseline.go",
+      "types": [
+        {
+          "name": "Baseline",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "SetName",
+              "type": "string",
+              "tag": "`json:\"set_name\"`"
+            },
+            {
+              "name": "PassRate",
+              "type": "float64",
+              "tag": "`json:\"pass_rate\"`"
+            },
+            {
+              "name": "CasePass",
+              "type": "map[string]bool",
+              "tag": "`json:\"case_pass\"`"
+            },
+            {
+              "name": "UpdatedAt",
+              "type": "time.Time",
+              "tag": "`json:\"updated_at\"`"
+            }
+          ],
+          "doc": "Baseline 保存一次评测通过的基线快照，用于后续版本回归检测。"
+        },
+        {
+          "name": "RegressionReport",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "Regressed",
+              "type": "bool",
+              "tag": "`json:\"regressed\"`"
+            },
+            {
+              "name": "PassRateDelta",
+              "type": "float64",
+              "tag": "`json:\"pass_rate_delta\"`"
+            },
+            {
+              "name": "RegressedCases",
+              "type": "[]string",
+              "tag": "`json:\"regressed_cases,omitempty\"`"
+            },
+            {
+              "name": "Summary",
+              "type": "string",
+              "tag": "`json:\"summary\"`"
+            }
+          ],
+          "doc": "RegressionReport 描述当前报告相对历史基线的回归情况。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "BuildBaseline",
+          "params": [
+            "r *Report"
+          ],
+          "returns": [
+            "*Baseline"
+          ],
+          "doc": "BuildBaseline 从评测报告构建基线快照。"
+        },
+        {
+          "name": "SaveBaseline",
+          "params": [
+            "path string",
+            "b *Baseline"
+          ],
+          "returns": [
+            "error"
+          ],
+          "doc": "SaveBaseline 将基线保存为 JSON 文件。"
+        },
+        {
+          "name": "LoadBaseline",
+          "params": [
+            "path string"
+          ],
+          "returns": [
+            "*Baseline",
+            "error"
+          ],
+          "doc": "LoadBaseline 从 JSON 文件读取基线。"
+        },
+        {
+          "name": "CompareBaseline",
+          "params": [
+            "r *Report",
+            "b *Baseline",
+            "maxDrop float64"
+          ],
+          "returns": [
+            "*RegressionReport"
+          ],
+          "doc": "CompareBaseline 对比当前报告与基线："
+        }
+      ]
+    },
+    {
+      "name": "evalset",
+      "file": "pkg/eval/evalset.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "EvalSet",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "Name",
+              "type": "string",
+              "tag": "`json:\"name\"`"
+            },
+            {
+              "name": "Description",
+              "type": "string",
+              "tag": "`json:\"description,omitempty\"`"
+            },
+            {
+              "name": "Version",
+              "type": "string",
+              "tag": "`json:\"version,omitempty\"`"
+            },
+            {
+              "name": "MinPassRate",
+              "type": "float64",
+              "tag": "`json:\"min_pass_rate,omitempty\"`"
+            },
+            {
+              "name": "Cases",
+              "type": "[]EvalCase",
+              "tag": "`json:\"cases\"`"
+            }
+          ],
+          "methods": [
+            "Validate"
+          ],
+          "doc": "EvalSet 定义一组可重复执行的回归评测用例。"
+        },
+        {
+          "name": "EvalCase",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "ID",
+              "type": "string",
+              "tag": "`json:\"id\"`"
+            },
+            {
+              "name": "Name",
+              "type": "string",
+              "tag": "`json:\"name,omitempty\"`"
+            },
+            {
+              "name": "Input",
+              "type": "string",
+              "tag": "`json:\"input\"`"
+            },
+            {
+              "name": "ExpectedContains",
+              "type": "[]string",
+              "tag": "`json:\"expected_contains,omitempty\"`"
+            },
+            {
+              "name": "ExpectedNotContains",
+              "type": "[]string",
+              "tag": "`json:\"expected_not_contains,omitempty\"`"
+            },
+            {
+              "name": "ExpectedRegex",
+              "type": "[]string",
+              "tag": "`json:\"expected_regex,omitempty\"`"
+            },
+            {
+              "name": "ExpectedTools",
+              "type": "[]string",
+              "tag": "`json:\"expected_tools,omitempty\"`"
+            },
+            {
+              "name": "OrderedTools",
+              "type": "bool",
+              "tag": "`json:\"ordered_tools,omitempty\"`"
+            },
+            {
+              "name": "Tags",
+              "type": "[]string",
+              "tag": "`json:\"tags,omitempty\"`"
+            },
+            {
+              "name": "Timeout",
+              "type": "time.Duration",
+              "tag": "`json:\"timeout,omitempty\"`"
+            },
+            {
+              "name": "Metadata",
+              "type": "map[string]string",
+              "tag": "`json:\"metadata,omitempty\"`"
+            }
+          ],
+          "doc": "EvalCase 定义单条评测用例及其确定性断言条件。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "ParseEvalSetJSON",
+          "params": [
+            "data []byte"
+          ],
+          "returns": [
+            "*EvalSet",
+            "error"
+          ],
+          "doc": "ParseEvalSetJSON 从 JSON 字节解析并校验 EvalSet。"
+        },
+        {
+          "name": "LoadEvalSet",
+          "params": [
+            "path string"
+          ],
+          "returns": [
+            "*EvalSet",
+            "error"
+          ],
+          "doc": "LoadEvalSet 从本地文件路径加载 EvalSet JSON。"
+        },
+        {
+          "name": "LoadEvalSetFS",
+          "params": [
+            "fsys fs.FS",
+            "path string"
+          ],
+          "returns": [
+            "*EvalSet",
+            "error"
+          ],
+          "doc": "LoadEvalSetFS 从 fs.FS（支持 embed.FS / os.DirFS）加载 EvalSet JSON。"
+        }
+      ]
+    },
+    {
+      "name": "evaluator",
+      "file": "pkg/eval/evaluator.go",
+      "types": [
+        {
+          "name": "ToolInvocation",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "Name",
+              "type": "string",
+              "tag": "`json:\"name\"`"
+            },
+            {
+              "name": "Arguments",
+              "type": "string",
+              "tag": "`json:\"arguments,omitempty\"`"
+            },
+            {
+              "name": "Output",
+              "type": "string",
+              "tag": "`json:\"output,omitempty\"`"
+            }
+          ],
+          "doc": "ToolInvocation 记录单次工具调用轨迹。"
+        },
+        {
+          "name": "Output",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "Content",
+              "type": "string",
+              "tag": "`json:\"content\"`"
+            },
+            {
+              "name": "ToolCalls",
+              "type": "[]ToolInvocation",
+              "tag": "`json:\"tool_calls,omitempty\"`"
+            },
+            {
+              "name": "Duration",
+              "type": "time.Duration",
+              "tag": "`json:\"duration\"`"
+            },
+            {
+              "name": "Tokens",
+              "type": "int",
+              "tag": "`json:\"tokens,omitempty\"`"
+            }
+          ],
+          "doc": "Output 表示被测目标对单条用例的执行输出。"
+        },
+        {
+          "name": "Target",
+          "kind": "interface",
+          "methods": [
+            "Evaluate"
+          ],
+          "doc": "Target 是被评测对象的统一执行接口。"
+        },
+        {
+          "name": "TargetFunc",
+          "kind": "alias",
+          "methods": [
+            "Evaluate"
+          ],
+          "doc": "TargetFunc 允许用普通函数直接适配 Target。"
+        },
+        {
+          "name": "GradeResult",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "Grader",
+              "type": "string",
+              "tag": "`json:\"grader\"`"
+            },
+            {
+              "name": "Passed",
+              "type": "bool",
+              "tag": "`json:\"passed\"`"
+            },
+            {
+              "name": "Score",
+              "type": "float64",
+              "tag": "`json:\"score\"`"
+            },
+            {
+              "name": "Reason",
+              "type": "string",
+              "tag": "`json:\"reason,omitempty\"`"
+            }
+          ],
+          "doc": "GradeResult 表示单个评分器对单条用例的评分结论。"
+        },
+        {
+          "name": "Grader",
+          "kind": "interface",
+          "methods": [
+            "Name",
+            "Grade"
+          ],
+          "doc": "Grader 定义可扩展的评分器接口（确定性断言或 LLM-as-Judge）。"
+        },
+        {
+          "name": "ContainsGrader",
+          "kind": "struct",
+          "methods": [
+            "Name",
+            "Grade"
+          ],
+          "doc": "ContainsGrader 校验输出包含所有 ExpectedContains 子串。"
+        },
+        {
+          "name": "NotContainsGrader",
+          "kind": "struct",
+          "methods": [
+            "Name",
+            "Grade"
+          ],
+          "doc": "NotContainsGrader 校验输出不包含任何 ExpectedNotContains 子串。"
+        },
+        {
+          "name": "RegexGrader",
+          "kind": "struct",
+          "methods": [
+            "Name",
+            "Grade"
+          ],
+          "doc": "RegexGrader 校验输出匹配所有 ExpectedRegex 正则表达式。"
+        },
+        {
+          "name": "ToolTrajectoryGrader",
+          "kind": "struct",
+          "methods": [
+            "Name",
+            "Grade"
+          ],
+          "doc": "ToolTrajectoryGrader 校验工具调用轨迹（支持集合包含与 OrderedTools 有序子序列）。"
+        },
+        {
+          "name": "FuncGrader",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "GraderName",
+              "type": "string"
+            },
+            {
+              "name": "Fn",
+              "type": "func(...)"
+            }
+          ],
+          "methods": [
+            "Name",
+            "Grade"
+          ],
+          "doc": "FuncGrader 允许注入自定义评分逻辑（如 LLM-as-Judge）。"
+        },
+        {
+          "name": "CaseReport",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "ID",
+              "type": "string",
+              "tag": "`json:\"id\"`"
+            },
+            {
+              "name": "Name",
+              "type": "string",
+              "tag": "`json:\"name,omitempty\"`"
+            },
+            {
+              "name": "Passed",
+              "type": "bool",
+              "tag": "`json:\"passed\"`"
+            },
+            {
+              "name": "Score",
+              "type": "float64",
+              "tag": "`json:\"score\"`"
+            },
+            {
+              "name": "Error",
+              "type": "string",
+              "tag": "`json:\"error,omitempty\"`"
+            },
+            {
+              "name": "Output",
+              "type": "Output",
+              "tag": "`json:\"output\"`"
+            },
+            {
+              "name": "Grades",
+              "type": "[]GradeResult",
+              "tag": "`json:\"grades,omitempty\"`"
+            },
+            {
+              "name": "Duration",
+              "type": "time.Duration",
+              "tag": "`json:\"duration\"`"
+            }
+          ],
+          "doc": "CaseReport 记录单条用例的执行与评分结果。"
+        },
+        {
+          "name": "Report",
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "SetName",
+              "type": "string",
+              "tag": "`json:\"set_name\"`"
+            },
+            {
+              "name": "Total",
+              "type": "int",
+              "tag": "`json:\"total\"`"
+            },
+            {
+              "name": "Passed",
+              "type": "int",
+              "tag": "`json:\"passed\"`"
+            },
+            {
+              "name": "Failed",
+              "type": "int",
+              "tag": "`json:\"failed\"`"
+            },
+            {
+              "name": "PassRate",
+              "type": "float64",
+              "tag": "`json:\"pass_rate\"`"
+            },
+            {
+              "name": "AvgScore",
+              "type": "float64",
+              "tag": "`json:\"avg_score\"`"
+            },
+            {
+              "name": "Duration",
+              "type": "time.Duration",
+              "tag": "`json:\"duration\"`"
+            },
+            {
+              "name": "Cases",
+              "type": "[]CaseReport",
+              "tag": "`json:\"cases\"`"
+            },
+            {
+              "name": "Regression",
+              "type": "*RegressionReport",
+              "tag": "`json:\"regression,omitempty\"`"
+            }
+          ],
+          "doc": "Report 汇总整套 EvalSet 的评测结果。"
+        },
+        {
+          "name": "RunnerOption",
+          "kind": "alias",
+          "doc": "RunnerOption 配置 SuiteRunner。"
+        },
+        {
+          "name": "SuiteRunner",
+          "kind": "struct",
+          "methods": [
+            "Run"
+          ],
+          "doc": "SuiteRunner 并发安全地执行 EvalSet 并产出汇总报告。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "AgentTarget",
+          "params": [
+            "a core.Agent"
+          ],
+          "returns": [
+            "Target"
+          ],
+          "doc": "AgentTarget 将任意 core.Agent（ReActAgent / CapabilityAgent / GraphAgent）包装为评测 Target。"
+        },
+        {
+          "name": "DefaultGraders",
+          "returns": [
+            "[]Grader"
+          ],
+          "doc": "DefaultGraders 返回默认确定性评分器链。"
+        },
+        {
+          "name": "WithGraders",
+          "params": [
+            "graders ...Grader"
+          ],
+          "returns": [
+            "RunnerOption"
+          ],
+          "doc": "WithGraders 替换默认评分器链。"
+        },
+        {
+          "name": "WithExtraGraders",
+          "params": [
+            "graders ...Grader"
+          ],
+          "returns": [
+            "RunnerOption"
+          ],
+          "doc": "WithExtraGraders 在默认评分器后追加自定义评分器。"
+        },
+        {
+          "name": "WithConcurrency",
+          "params": [
+            "n int"
+          ],
+          "returns": [
+            "RunnerOption"
+          ],
+          "doc": "WithConcurrency 设置并发 worker 数（默认 1）。"
+        },
+        {
+          "name": "WithDefaultTimeout",
+          "params": [
+            "d time.Duration"
+          ],
+          "returns": [
+            "RunnerOption"
+          ],
+          "doc": "WithDefaultTimeout 设置单条用例默认超时时间。"
+        },
+        {
+          "name": "WithBaseline",
+          "params": [
+            "b *Baseline"
+          ],
+          "returns": [
+            "RunnerOption"
+          ],
+          "doc": "WithBaseline 注入历史基线并启用回归比对。"
+        },
+        {
+          "name": "WithMaxPassRateDrop",
+          "params": [
+            "drop float64"
+          ],
+          "returns": [
+            "RunnerOption"
+          ],
+          "doc": "WithMaxPassRateDrop 设置允许的最大通过率下降幅度（0..1，默认 0 表示不允许下降）。"
+        },
+        {
+          "name": "NewSuiteRunner",
+          "params": [
+            "opts ...RunnerOption"
+          ],
+          "returns": [
+            "*SuiteRunner"
+          ],
+          "doc": "NewSuiteRunner 创建评测执行器。"
+        }
+      ]
+    },
+    {
+      "name": "testing",
+      "file": "pkg/eval/testing.go",
+      "functions": [
+        {
+          "name": "RunTest",
+          "params": [
+            "t *testing.T",
+            "target Target",
+            "set *EvalSet",
+            "opts ...RunnerOption"
+          ],
+          "returns": [
+            "*Report"
+          ],
+          "doc": "RunTest 将 EvalSet 接入标准 `go test`，为每条用例创建子测试并输出可读失败原因。"
+        }
+      ]
+    },
+    {
       "name": "events",
       "file": "pkg/events.go",
       "stability": "Stable",
@@ -5965,6 +6593,51 @@
       ]
     },
     {
+      "name": "runner",
+      "file": "pkg/runner.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "SessionHistoryStore",
+          "kind": "alias",
+          "doc": "SessionHistoryStore 管理 Runner 多轮会话消息历史。"
+        },
+        {
+          "name": "MemorySessionHistoryStore",
+          "kind": "alias",
+          "doc": "MemorySessionHistoryStore 基于内存的并发安全会话历史存储。"
+        },
+        {
+          "name": "RunnerOption",
+          "kind": "alias",
+          "doc": "RunnerOption 配置 Runner。"
+        },
+        {
+          "name": "Runner",
+          "kind": "alias",
+          "doc": "Runner 将 Agent 推理/图编排与会话状态/事件流托管解耦。"
+        }
+      ],
+      "variables": [
+        {
+          "name": "NewMemorySessionHistoryStore",
+          "doc": "NewMemorySessionHistoryStore 创建内存会话历史存储。"
+        },
+        {
+          "name": "NewRunner",
+          "doc": "NewRunner 创建会话执行器。"
+        },
+        {
+          "name": "WithRunnerHistoryStore",
+          "doc": "WithRunnerHistoryStore 注入自定义会话历史存储。"
+        },
+        {
+          "name": "WithRunnerMaxHistory",
+          "doc": "WithRunnerMaxHistory 设置最大历史消息条数。"
+        }
+      ]
+    },
+    {
       "name": "security",
       "file": "pkg/security.go",
       "stability": "Stable",
@@ -6095,6 +6768,163 @@
       ]
     },
     {
+      "name": "skills",
+      "file": "pkg/skills/skills.go",
+      "stability": "Experimental",
+      "types": [
+        {
+          "name": "Skill",
+          "kind": "alias",
+          "doc": "Skill 可复用的多步骤/指令技能抽象。"
+        },
+        {
+          "name": "Status",
+          "kind": "alias",
+          "doc": "Status 技能生命周期状态。"
+        },
+        {
+          "name": "StepDef",
+          "kind": "alias",
+          "doc": "StepDef 技能中的单个步骤定义。"
+        },
+        {
+          "name": "Store",
+          "kind": "alias",
+          "doc": "Store 技能存储库。"
+        },
+        {
+          "name": "Matcher",
+          "kind": "alias",
+          "doc": "Matcher 技能匹配器。"
+        },
+        {
+          "name": "MatcherConfig",
+          "kind": "alias",
+          "doc": "MatcherConfig 技能匹配器配置。"
+        },
+        {
+          "name": "Config",
+          "kind": "alias",
+          "doc": "Config Agent 技能能力配置。"
+        },
+        {
+          "name": "SessionTrace",
+          "kind": "alias",
+          "doc": "SessionTrace 已完成会话轨迹，用于离线提炼候选技能。"
+        },
+        {
+          "name": "ProposalStatus",
+          "kind": "alias",
+          "doc": "ProposalStatus 技能进化提案状态。"
+        },
+        {
+          "name": "EvalGateResult",
+          "kind": "alias",
+          "doc": "EvalGateResult 技能进化回归评测门结果。"
+        },
+        {
+          "name": "EvalGateFunc",
+          "kind": "alias",
+          "doc": "EvalGateFunc 技能进化回归评测门回调（可接入 synth/pkg/eval.SuiteRunner）。"
+        },
+        {
+          "name": "ApprovalFunc",
+          "kind": "alias",
+          "doc": "ApprovalFunc 技能进化人工/签名审批回调（fail-closed）。"
+        },
+        {
+          "name": "EvolutionProposal",
+          "kind": "alias",
+          "doc": "EvolutionProposal 技能进化提案（Draft SKILL.md + 评测结果 + 审批记录）。"
+        },
+        {
+          "name": "EvolutionPipeline",
+          "kind": "alias",
+          "doc": "EvolutionPipeline 受控技能自进化流水线。"
+        }
+      ],
+      "constants": [
+        {
+          "name": "StatusDraft",
+          "value": "internal.SkillDraft"
+        },
+        {
+          "name": "StatusVerified",
+          "value": "internal.SkillVerified"
+        },
+        {
+          "name": "StatusActive",
+          "value": "internal.SkillActive"
+        },
+        {
+          "name": "StatusDeprecated",
+          "value": "internal.SkillDeprecated"
+        },
+        {
+          "name": "ProposalPending",
+          "value": "internal.ProposalPending"
+        },
+        {
+          "name": "ProposalGatedPassed",
+          "value": "internal.ProposalGatedPassed"
+        },
+        {
+          "name": "ProposalGatedFailed",
+          "value": "internal.ProposalGatedFailed"
+        },
+        {
+          "name": "ProposalApproved",
+          "value": "internal.ProposalApproved"
+        },
+        {
+          "name": "ProposalRejected",
+          "value": "internal.ProposalRejected"
+        }
+      ],
+      "variables": [
+        {
+          "name": "NewSkill",
+          "doc": "NewSkill 创建技能定义。"
+        },
+        {
+          "name": "NewStore",
+          "doc": "NewStore 创建技能存储库。"
+        },
+        {
+          "name": "NewMatcher",
+          "doc": "NewMatcher 创建技能匹配器。"
+        },
+        {
+          "name": "WithSkills",
+          "doc": "WithSkills 为 Agent 注入技能库与匹配器。"
+        },
+        {
+          "name": "ParseMarkdown",
+          "doc": "ParseMarkdown 解析标准 SKILL.md（YAML frontmatter + Markdown 正文）。"
+        },
+        {
+          "name": "RenderMarkdown",
+          "doc": "RenderMarkdown 将 Skill 渲染为标准 SKILL.md。"
+        },
+        {
+          "name": "LoadFromFS",
+          "doc": "LoadFromFS 从 fs.FS（含 embed.FS / os.DirFS）递归加载 SKILL.md。"
+        },
+        {
+          "name": "LoadDir",
+          "doc": "LoadDir 从本地目录递归加载 SKILL.md。"
+        },
+        {
+          "name": "LoadIntoStore",
+          "doc": "LoadIntoStore 从 fs.FS 加载 SKILL.md 并注册到 Store。"
+        },
+        {
+          "name": "NewEvolutionPipeline",
+          "doc": "NewEvolutionPipeline 创建受控技能自进化流水线。"
+        }
+      ]
+    },
+    {
       "name": "stategraph",
       "file": "pkg/stategraph.go",
       "stability": "Experimental",
@@ -6158,6 +6988,16 @@
           "name": "StateGraphRunStatus",
           "kind": "alias",
           "doc": "StateGraphRunStatus 是运行/检查点状态。"
+        },
+        {
+          "name": "GraphAgent",
+          "kind": "alias",
+          "doc": "GraphAgent 将有环 StateGraph 包装为与 ReActAgent 平级的一等 Agent。"
+        },
+        {
+          "name": "GraphAgentOption",
+          "kind": "alias",
+          "doc": "GraphAgentOption 配置 GraphAgent。"
         }
       ],
       "functions": [
@@ -6170,6 +7010,40 @@
             "**ast.IndexExpr"
           ],
           "doc": "NewStateGraph 创建状态图；name 写入 checkpoint，Resume/Fork 时校验图身份。"
+        },
+        {
+          "name": "NewGraphAgent",
+          "params": [
+            "name string",
+            "graph **ast.IndexExpr",
+            "initFn func(...)",
+            "outFn func(...)",
+            "opts ...*ast.IndexExpr"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewGraphAgent 创建将 StateGraph 包装为一等 Agent 的适配器。"
+        },
+        {
+          "name": "WithGraphRunIDFunc",
+          "params": [
+            "fn func(...)"
+          ],
+          "returns": [
+            "*ast.IndexExpr"
+          ],
+          "doc": "WithGraphRunIDFunc 自定义 GraphAgent 每次运行的 runID。"
+        },
+        {
+          "name": "WithGraphAgentInterruptHandler",
+          "params": [
+            "fn func(...)"
+          ],
+          "returns": [
+            "*ast.IndexExpr"
+          ],
+          "doc": "WithGraphAgentInterruptHandler 设置 GraphAgent 的 HITL 中断回调。"
         },
         {
           "name": "NewStateGraphInterrupt",

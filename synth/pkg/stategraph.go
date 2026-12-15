@@ -48,6 +48,12 @@ type StateGraphCheckpoint = stategraph.CheckpointInfo
 // StateGraphRunStatus 是运行/检查点状态。
 type StateGraphRunStatus = stategraph.RunStatus
 
+// GraphAgent 将有环 StateGraph 包装为与 ReActAgent 平级的一等 Agent。
+type GraphAgent[S any] = agent.GraphAgent[S]
+
+// GraphAgentOption 配置 GraphAgent。
+type GraphAgentOption[S any] = agent.GraphAgentOption[S]
+
 const (
 	// StateGraphStatusRunning 表示运行中的超步边界检查点。
 	StateGraphStatusRunning = stategraph.RunStatusRunning
@@ -65,6 +71,27 @@ const AGUIEventStateGraphInterrupt AGUIEventType = agent.AGUIEventStateGraphInte
 // NewStateGraph 创建状态图；name 写入 checkpoint，Resume/Fork 时校验图身份。
 func NewStateGraph[S any](name string) *StateGraph[S] {
 	return stategraph.New[S](name)
+}
+
+// NewGraphAgent 创建将 StateGraph 包装为一等 Agent 的适配器。
+func NewGraphAgent[S any](
+	name string,
+	graph *StateGraph[S],
+	initFn func(Message) S,
+	outFn func(S) string,
+	opts ...GraphAgentOption[S],
+) *GraphAgent[S] {
+	return agent.NewGraphAgent[S](name, graph, initFn, outFn, opts...)
+}
+
+// WithGraphRunIDFunc 自定义 GraphAgent 每次运行的 runID。
+func WithGraphRunIDFunc[S any](fn func(Message) string) GraphAgentOption[S] {
+	return agent.WithGraphRunIDFunc[S](fn)
+}
+
+// WithGraphAgentInterruptHandler 设置 GraphAgent 的 HITL 中断回调。
+func WithGraphAgentInterruptHandler[S any](fn func(StateGraphPendingInterrupt)) GraphAgentOption[S] {
+	return agent.WithGraphAgentInterruptHandler[S](fn)
 }
 
 // NewStateGraphInterrupt 构造节点中断信号。
