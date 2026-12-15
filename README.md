@@ -5,11 +5,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26+-00ADD8.svg)](https://golang.org)
 [![Zero CGO](https://img.shields.io/badge/CGO-0%20(pure%20Go)-2ea44f.svg)](AGENTS.md)
-[![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
+[![Version](https://img.shields.io/badge/version-8.1.0-2ea44f.svg)](docs/发布说明-v8.1.0.md)
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="Latest release"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[中文说明 (README.zh-CN.md)](README.zh-CN.md) · [v8.0.0 Release Notes](synth/docs/CHANGELOG-v8.0.md) · [5-Minute Quickstart](synth/docs/getting-started/five-minutes.md) · [Architecture](docs/架构图.md)
+[中文说明 (README.zh-CN.md)](README.zh-CN.md) · [v8.1.0 Release Notes](docs/发布说明-v8.1.0.md) · [Benchmark Report](docs/benchmark-report-v8.md) · [5-Minute Quickstart](synth/docs/getting-started/five-minutes.md) · [Architecture](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">
@@ -57,15 +57,15 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ---
 
-## Core v8.0 capabilities
+## Core v8.1 capabilities
 
-- **ReAct engine & modern Go DX** — `synth.NewAgent` functional options, concurrent per-session isolation (`CloneForSession`), per-turn SQLite/etcd/Redis checkpoints, crash resume, context trimming, 30+ lifecycle hooks, and native `iter.Seq2` full-event streaming (`EventsSeq`).
-- **Standard protocols out of the box** — **MCP** client/registry (vs `internal/tools/mcp` server protocol), **A2A** cross-process delegation with atomic file persistence and `ResumePendingTasks()`, and concurrent multi-turn **AG-UI** SSE HTTP streaming (`synth.NewAGUIHandler` with `STATE_SNAPSHOT`, `THINKING_*`, streaming `TOOL_CALL_ARGS`, `WithAGUICORS`, `WithAGUIStateStore`).
-- **Hardened security & signed WASM sandbox** — ACL, shell allowlist, cross-platform path-traversal/symlink jail, in-loop guardrails, plus zero-CGO `wazero` WASM execution gated by Ed25519 signatures and `synth wasm` CLI (`keygen` / `sign` / `verify` / `inspect` / `init --lang tinygo|rust`).
-- **Modular public packages & embedded memory** — Use umbrella `synth/pkg` or import lightweight subpackages (`synth/pkg/core` with 285 deps / zero gRPC/WASM/pgx, `synth/pkg/llm` with 209 stdlib-only deps, `synth/pkg/wasm`, `synth/pkg/a2a`); pure-Go SQLite (`modernc.org/sqlite`) + FTS5 + HNSW vector index + RRF hybrid RAG (with optional `internal/memory/pgvectorstore`).
-- **10+ LLM providers at the 2026 baseline** — OpenAI (Chat Completions + Responses API `/responses`), Anthropic (Prompt Caching `CacheControl` + Extended Thinking), Gemini, Ollama (local), Azure, DeepSeek, Qwen, GLM, Mistral, Cohere — with unified `ToolStreamProvider` (`StreamWithTools`), exponential-backoff retry, fallback chain, and circuit breaker.
-- **Concurrency & orchestration** — `Pool` bounded worker scheduler with session isolation & autoscaling, plus Pipeline, Handoff, DAG, GroupChat, Debate, and MapReduce.
-- **Production observability & ops** — OpenTelemetry OTLP export (`TelemetryFromEnv`), Prometheus metrics, 35 structured error codes, and a Kubernetes `AgentDeployment` Operator.
+- **Typed Go DX & `synth/pkg/core`** — Import `synth/pkg/core` (zero `grpc`/`wazero`/`pgx`/`yaml`), build schema-validated tools with `NewTypedTool`, run structured outputs with `RunTyped[T]` + `RunContext`, and stream native Go 1.23+ `iter.Seq2` events (`EventsSeq`).
+- **Durable `StateGraph[S]`, `GraphAgent` & `Runner`** — Type-safe cyclic/HITL workflows via `StateGraph[S]`, first-class `GraphAgent`, and session-scoped `Runner` backed by `SQLiteSessionHistoryStore` (`modernc.org/sqlite`) alongside per-turn SQLite/etcd/Redis checkpoints.
+- **Modular `skills` & `eval` subpackages** — Pure-stdlib `SKILL.md` loader & controlled skill evolution (`synth/pkg/skills`) plus zero-heavy-dependency user-space evaluation & regression gates (`synth/pkg/eval`).
+- **Standard protocols (MCP HTTP + A2A + AG-UI)** — Pure-stdlib **MCP** Streamable HTTP transport with SSE & OAuth 2.1 `TokenProvider` (`NewMCPHTTPTransport`), **A2A** dual-surface (gRPC + HTTP JSON-RPC/SSE) with `ResumePendingTasks()`, and concurrent **AG-UI** SSE HTTP streaming (`NewAGUIHandler`).
+- **Pure-stdlib Cloud & 10+ LLM Providers** — Native pure-stdlib **AWS Bedrock** (SigV4 + binary EventStream) and **Google Vertex AI** (`NewBedrockProvider` / `NewVertexProvider`), plus OpenAI (Chat + Responses API), Anthropic (Prompt Caching + Extended Thinking), Gemini, Ollama, Azure, DeepSeek, Qwen, GLM, Mistral, Cohere.
+- **Hardened security, `wazero` WASM & Zero-Node `synth studio` DevUI** — Fail-closed path/symlink jail, guardrails, Ed25519-pinned `wazero` WASM sandbox (`INV-0`), and zero-Node offline `synth studio` DevUI (Playground, StateGraph & HITL, WASM Security & Ed25519, Eval Regression).
+- **Verified low-overhead performance** — In-process `Pool` cold start **543 µs**, ReAct scheduling overhead **21 µs/turn**, **12,650.22 sessions/s** (100 concurrent × 4 turns), and **21 µs** WASM sandbox instantiate+call ([Benchmark Report](docs/benchmark-report-v8.md)).
 
 ---
 
@@ -259,6 +259,7 @@ Mirelth-Synth/
 
 | Version | Theme | Highlights |
 |---|---|---|
+| **v8.1.0** | Typed DX, GraphAgent, Cloud & Pure-Go DevUI | `synth/pkg/core` (`NewTypedTool`, `RunTyped`, `RunContext`); `StateGraph[S]`, `GraphAgent` & `Runner` (`SQLiteSessionHistoryStore`); `synth/pkg/skills` & `synth/pkg/eval`; MCP Streamable HTTP + OAuth 2.1; pure-stdlib AWS Bedrock & Google Vertex AI; zero-Node `synth studio` DevUI; `Pool` cold start optimized to **543 µs** & **12,650.22 sessions/s** |
 | **v8.0.0** | API slimming & `/v8` GA | Module path `/v8`; slimmed `pkg/` (removed 13 zero-adoption peripheral re-export files & `EnhancedPlanner`, retained `pkg/wasm.go` & `pkg/otel.go`); A2A persistent task store & restart resume; Go `iter.Seq2` `EventsSeq` + standard **AG-UI** SSE adapter; single-binary `secops-audit` reference app; Go minimum toolchain relaxed to `1.26.0` |
 | **v7.9.1** | Rebrand release | `package synth`, CLI `synth`, `.synth.yaml` / `SYNTH_*`, CRD `synth.dev`, `@mirelth/synth`, automated migration script & residual-name CI gate |
 | **v7.8.0** | 7.6–7.8 cumulative | English front door, clean-room CI, API surface freeze, A2A cross-process demo, signed WASM supply-chain demo, `synth migrate` |

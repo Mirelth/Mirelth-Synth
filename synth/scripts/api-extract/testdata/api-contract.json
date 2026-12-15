@@ -1,5 +1,5 @@
 {
-  "version": "8.0.0",
+  "version": "8.1.0",
   "generated_at": "",
   "modules": [
     {
@@ -1913,7 +1913,7 @@
         },
         {
           "name": "Version",
-          "value": "\"8.0.0\"",
+          "value": "\"8.1.0\"",
           "doc": "Version 是 Synth 框架的当前版本号"
         }
       ],
@@ -4926,6 +4926,31 @@
           "name": "CircuitBreakerState",
           "kind": "alias",
           "doc": "CircuitBreakerState 断路器状态"
+        },
+        {
+          "name": "BedrockConfig",
+          "kind": "alias",
+          "doc": "BedrockConfig 是 AWS Bedrock Converse API 的配置"
+        },
+        {
+          "name": "BedrockProvider",
+          "kind": "alias",
+          "doc": "BedrockProvider 实现 AWS Bedrock Converse / ConverseStream 模型调用"
+        },
+        {
+          "name": "TokenProvider",
+          "kind": "alias",
+          "doc": "TokenProvider 动态获取 GCP OAuth2 Bearer Token 的回调函数"
+        },
+        {
+          "name": "VertexConfig",
+          "kind": "alias",
+          "doc": "VertexConfig 是 Google Vertex AI Gemini API 的配置"
+        },
+        {
+          "name": "VertexProvider",
+          "kind": "alias",
+          "doc": "VertexProvider 实现 Google Vertex AI Gemini 模型调用"
         }
       ],
       "constants": [
@@ -5184,6 +5209,71 @@
         {
           "name": "NewCircuitBreaker",
           "doc": "NewCircuitBreaker 创建断路器"
+        },
+        {
+          "name": "NewBedrockProvider",
+          "doc": "NewBedrockProvider 创建 AWS Bedrock 提供者实例"
+        },
+        {
+          "name": "NewVertexProvider",
+          "doc": "NewVertexProvider 创建 Google Vertex AI 提供者实例"
+        }
+      ]
+    },
+    {
+      "name": "cloud_providers",
+      "file": "pkg/llm/cloud_providers.go",
+      "types": [
+        {
+          "name": "BedrockConfig",
+          "kind": "alias",
+          "doc": "BedrockConfig 是 AWS Bedrock Converse API 的配置。"
+        },
+        {
+          "name": "BedrockProvider",
+          "kind": "alias",
+          "doc": "BedrockProvider 实现基于 AWS Bedrock Converse / ConverseStream API 的纯标准库 Provider。"
+        },
+        {
+          "name": "TokenProvider",
+          "kind": "alias",
+          "doc": "TokenProvider 动态获取 GCP OAuth2 Bearer Token 的回调函数。"
+        },
+        {
+          "name": "VertexConfig",
+          "kind": "alias",
+          "doc": "VertexConfig 是 Google Vertex AI Gemini API 的配置。"
+        },
+        {
+          "name": "VertexProvider",
+          "kind": "alias",
+          "doc": "VertexProvider 实现基于 Google Vertex AI Gemini REST API 的纯标准库 Provider。"
+        }
+      ],
+      "variables": [
+        {
+          "name": "NewBedrockProvider",
+          "doc": "NewBedrockProvider 创建 AWS Bedrock Provider 实例。"
+        },
+        {
+          "name": "NewVertexProvider",
+          "doc": "NewVertexProvider 创建 Google Vertex AI Provider 实例。"
+        },
+        {
+          "name": "ErrBedrockModelRequired",
+          "doc": "ErrBedrockModelRequired 表示 Bedrock 配置缺少 ModelID。"
+        },
+        {
+          "name": "ErrBedrockCredentialsRequired",
+          "doc": "ErrBedrockCredentialsRequired 表示 Bedrock 配置缺少 AWS 凭证。"
+        },
+        {
+          "name": "ErrVertexProjectRequired",
+          "doc": "ErrVertexProjectRequired 表示 Vertex AI 配置缺少 ProjectID。"
+        },
+        {
+          "name": "ErrVertexCredentialsRequired",
+          "doc": "ErrVertexCredentialsRequired 表示 Vertex AI 配置缺少 AccessToken 或 TokenProvider。"
         }
       ]
     },
@@ -6608,6 +6698,11 @@
           "doc": "MemorySessionHistoryStore 基于内存的并发安全会话历史存储。"
         },
         {
+          "name": "SQLiteSessionHistoryStore",
+          "kind": "alias",
+          "doc": "SQLiteSessionHistoryStore 基于 SQLite 的并发安全会话历史存储。"
+        },
+        {
           "name": "RunnerOption",
           "kind": "alias",
           "doc": "RunnerOption 配置 Runner。"
@@ -6622,6 +6717,10 @@
         {
           "name": "NewMemorySessionHistoryStore",
           "doc": "NewMemorySessionHistoryStore 创建内存会话历史存储。"
+        },
+        {
+          "name": "NewSQLiteSessionHistoryStore",
+          "doc": "NewSQLiteSessionHistoryStore 创建 SQLite 会话历史存储（支持 \":memory:\" 与文件路径）。"
         },
         {
           "name": "NewRunner",
@@ -7215,6 +7314,36 @@
           "doc": "MCPToolDefinition 描述 MCP 服务端提供的tool"
         },
         {
+          "name": "MCPTransport",
+          "kind": "alias",
+          "doc": "MCPTransport 定义 MCP 客户端底层传输层接口（stdio / Streamable HTTP）"
+        },
+        {
+          "name": "MCPHTTPTransport",
+          "kind": "alias",
+          "doc": "MCPHTTPTransport 实现 MCP 2025/2026 Streamable HTTP 传输层"
+        },
+        {
+          "name": "MCPHTTPTransportConfig",
+          "kind": "alias",
+          "doc": "MCPHTTPTransportConfig 配置 Streamable HTTP 传输、会话追踪、重连与认证选项"
+        },
+        {
+          "name": "MCPTokenProvider",
+          "kind": "alias",
+          "doc": "MCPTokenProvider 动态获取 Bearer 认证令牌的回调（支持 OAuth 2.1 令牌刷新）"
+        },
+        {
+          "name": "MCPProtocolConfig",
+          "kind": "alias",
+          "doc": "MCPProtocolConfig 配置底层 MCP 客户端（支持 Command stdio 与 URL/HTTP Streamable HTTP）"
+        },
+        {
+          "name": "MCPProtocolClient",
+          "kind": "alias",
+          "doc": "MCPProtocolClient 是底层 MCP 协议客户端（支持 stdio 与 Streamable HTTP）"
+        },
+        {
           "name": "ToolPlugin",
           "kind": "alias",
           "stability": "Experimental",
@@ -7341,6 +7470,18 @@
         {
           "name": "NewPluginLoader",
           "doc": "NewPluginLoader 创建插件加载器"
+        },
+        {
+          "name": "NewMCPHTTPTransport",
+          "doc": "NewMCPHTTPTransport 创建 MCP Streamable HTTP 传输层实例"
+        },
+        {
+          "name": "NewMCPStaticTokenProvider",
+          "doc": "NewMCPStaticTokenProvider 创建返回静态 Bearer Token 的 MCPTokenProvider"
+        },
+        {
+          "name": "NewMCPProtocolClient",
+          "doc": "NewMCPProtocolClient 创建支持 stdio / Streamable HTTP 的底层 MCP 客户端"
         },
         {
           "name": "NewJSONTool",

@@ -684,7 +684,7 @@ var NewConfigLoader = config.New
 
 // Version 是 Synth 框架的当前版本号
 // 与 版本规范.md 和 Release Notes 保持一致（当前 8.0.0）
-const Version = "8.0.0"
+const Version = "8.1.0"
 
 // Metadata 是消息的元数据，包含时间戳、跟踪 ID 和扩展键值对
 type Metadata = agent.Metadata

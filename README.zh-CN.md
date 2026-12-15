@@ -5,11 +5,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26+-00ADD8.svg)](https://golang.org)
 [![Zero CGO](https://img.shields.io/badge/CGO-0%20(%E7%BA%AF%20Go)-2ea44f.svg)](AGENTS.md)
-[![Version](https://img.shields.io/badge/version-8.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v8.0.md)
+[![Version](https://img.shields.io/badge/version-8.1.0-2ea44f.svg)](docs/发布说明-v8.1.0.md)
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="最新发布"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[English (README.md)](README.md) · [v8.0.0 变更日志](synth/docs/CHANGELOG-v8.0.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
+[English (README.md)](README.md) · [v8.1.0 发布说明](docs/发布说明-v8.1.0.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">
@@ -57,15 +57,15 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ---
 
-## v8.0 核心能力
+## v8.1 核心能力
 
-- **ReAct 引擎与现代 Go 体验**：`synth.NewAgent` 函数式选项构造、基于 `CloneForSession` 的并发请求会话隔离、每轮 SQLite/etcd/Redis 检查点与崩溃恢复、上下文裁剪、30+ 生命周期钩子，以及 Go 1.23+ `iter.Seq2` 全事件流迭代器（`EventsSeq`）。
-- **原生开放协议**：**MCP** 生产客户端/注册表（与 `internal/tools/mcp` 服务端低层协议解耦）、支持持久化断点恢复的 **A2A** 双协议面（`A2AFileTaskStore` + `ResumePendingTasks()`），以及支持并发多轮对话的 **AG-UI** SSE 适配器（`synth.NewAGUIHandler`，内置 `STATE_SNAPSHOT`、`THINKING_*`、流式 `TOOL_CALL_ARGS` 增量、`WithAGUICORS` 与 `WithAGUIStateStore`）。
-- **纵深安全与签名 WASM 沙箱**：ACL、Shell 命令白名单、跨平台路径穿越与符号链接逃逸防护、循环内护栏、Ed25519 验签门控的 `wazero` WASM 沙箱（修复并发实例化与真实内存页/超时限制），以及 `synth wasm` 工具链（`keygen` / `sign` / `verify` / `inspect` / `init --lang tinygo|rust`）。
-- **模块化按需引入与三层嵌入式记忆**：既可一键导入汇总包 `synth/pkg`，也可按需导入轻量子包（`synth/pkg/core` 仅 285 个传递依赖、零 `grpc`/`wazero`/`pgx`/`yaml`；`synth/pkg/llm` 仅 209 个纯标准库传递依赖；`synth/pkg/wasm`、`synth/pkg/a2a`）；内置纯 Go SQLite（`modernc.org/sqlite`）+ FTS5 + HNSW + RRF 混合检索（pgvector 已拆分为独立子包 `internal/memory/pgvectorstore`）。
-- **10+ LLM Provider（对齐 2026 基线）**：OpenAI（支持 Chat Completions 与 Responses API `/responses`）、Anthropic（Prompt Caching `CacheControl` + Extended Thinking）、Gemini、Ollama（本地）、Azure、DeepSeek、通义千问、智谱 GLM、Mistral、Cohere；全线支持 `ToolStreamProvider`（`StreamWithTools`）流式工具增量、思考链透传、指数退避重试、降级链与熔断器。
-- **高并发调度与多模式编排**：`Pool` 有界并发调度器（会话隔离 + 自动扩缩），以及 Pipeline、Handoff、DAG、GroupChat、Debate、MapReduce 编排。
-- **生产可观测与云原生运维**：OpenTelemetry OTLP 导出（`TelemetryFromEnv`）、Prometheus 指标、35 个结构化错误码，以及 Kubernetes `AgentDeployment` Operator。
+- **类型安全 Go DX 与 `synth/pkg/core`**：按需引入轻量核心子包 `synth/pkg/core`（零 `grpc`/`wazero`/`pgx`/`yaml`），提供泛型 `NewTypedTool`、`RunTyped[T]` 结构化输出、`RunContext` 上下文注入，以及 Go 1.23+ 原生 `iter.Seq2` 全事件流（`EventsSeq`）。
+- **持久化 `StateGraph[S]`、`GraphAgent` 与 `Runner`**：类型安全的状态图编排 `StateGraph[S]`（支持环路与 HITL 人工审批断点）、一等公民 `GraphAgent`，以及基于 `SQLiteSessionHistoryStore`（`modernc.org/sqlite`）与每轮检查点的会话级 `Runner`。
+- **模块化 `skills` 与 `eval` 子包**：纯标准库 `SKILL.md` 加载器与受控技能自进化流水线（`synth/pkg/skills`），以及零重依赖用户态评测与回归门子包（`synth/pkg/eval`）。
+- **原生开放协议（MCP HTTP + A2A + AG-UI）**：纯标准库 **MCP** 2025/2026 Streamable HTTP 传输（含 SSE 与 OAuth 2.1 `TokenProvider` 自动刷新重试，`NewMCPHTTPTransport`）、支持 `ResumePendingTasks()` 的 **A2A** 双协议面，以及并发多轮 **AG-UI** SSE 适配器（`NewAGUIHandler`）。
+- **纯标准库云原厂与 10+ LLM Provider**：内置纯标准库 **AWS Bedrock**（SigV4 签名 + 二进制 EventStream）与 **Google Vertex AI**（`NewBedrockProvider` / `NewVertexProvider`），并覆盖 OpenAI（Chat + Responses API）、Anthropic（Prompt Caching + Extended Thinking）、Gemini、Ollama、Azure、DeepSeek、通义千问、智谱 GLM、Mistral、Cohere。
+- **纵深安全、签名 WASM 与零 Node `synth studio` DevUI**：跨平台路径/符号链接禁锢、循环内护栏、Ed25519 验签门控的 `wazero` WASM 沙箱（`INV-0`），以及纯 Go `embed.FS` 零 Node 离线 `synth studio` DevUI（Playground、StateGraph & HITL、WASM Security & Ed25519、Eval Regression 四大面板）。
+- **同机实测低开销性能**：进程内 `Pool` 冷启动 **543 µs**、每轮 ReAct 调度开销 **21 µs**、并发吞吐 **12,650.22 sessions/s**（100 并发 × 4 轮）、WASM 沙箱实例化+调用 **21 µs**（详见 [基准实测报告](docs/benchmark-report-v8.md)）。
 
 ---
 
@@ -259,6 +259,7 @@ Mirelth-Synth/
 
 | 版本 | 主题 | 核心亮点 |
 |---|---|---|
+| **v8.1.0** | 类型安全 DX、GraphAgent、云原厂与纯 Go DevUI | `synth/pkg/core`（`NewTypedTool`、`RunTyped`、`RunContext`）；`StateGraph[S]`、`GraphAgent` 与 `Runner`（`SQLiteSessionHistoryStore`）；`synth/pkg/skills` 与 `synth/pkg/eval`；MCP Streamable HTTP + OAuth 2.1；纯标准库 AWS Bedrock 与 Google Vertex AI；零 Node `synth studio` DevUI；`Pool` 冷启动优化至 **543 µs**、吞吐 **12,650.22 sessions/s** |
 | **v8.0.0** | 公共面瘦身与 `/v8` 大版 | SIV 升级 `/v8`；`pkg/` 瘦身（移除 13 个零采用外围导出与 `EnhancedPlanner`，转正保留 `pkg/wasm.go` 与 `pkg/otel.go`）；A2A 任务持久化与重启恢复；Go `iter.Seq2` `EventsSeq` + 标准 **AG-UI** SSE 适配器；单二进制 `secops-audit` 标杆应用；Go 最低版本放宽至 `1.26.0` |
 | **v7.9.1** | 品牌更名发布 | `package synth`、CLI `synth`、`.synth.yaml` / `SYNTH_*`、CRD `synth.dev`、`@mirelth/synth`、迁移脚本与残留名门禁 |
 | **v7.8.0** | 7.6–7.8 累计发布 | 英文前门、clean-room CI、API 表面冻结、A2A 跨进程演示、签名 WASM 供应链演示、`synth migrate` |
