@@ -345,3 +345,27 @@ const (
 	// CircuitHalfOpen 断路器半开（试探）
 	CircuitHalfOpen = resilience.StateHalfOpen
 )
+
+// ===== 云厂商托管 LLM Provider（AWS Bedrock / Google Vertex AI） =====
+
+// BedrockConfig 是 AWS Bedrock Converse API 的配置
+type BedrockConfig = llm.BedrockConfig
+
+// BedrockProvider 实现 AWS Bedrock Converse / ConverseStream 模型调用
+type BedrockProvider = llm.BedrockProvider
+
+// TokenProvider 动态获取 GCP OAuth2 Bearer Token 的回调函数
+type TokenProvider = llm.TokenProvider
+
+// VertexConfig 是 Google Vertex AI Gemini API 的配置
+type VertexConfig = llm.VertexConfig
+
+// VertexProvider 实现 Google Vertex AI Gemini 模型调用
+type VertexProvider = llm.VertexProvider
+
+var (
+	// NewBedrockProvider 创建 AWS Bedrock 提供者实例
+	NewBedrockProvider = llm.NewBedrockProvider
+	// NewVertexProvider 创建 Google Vertex AI 提供者实例
+	NewVertexProvider = llm.NewVertexProvider
+)
