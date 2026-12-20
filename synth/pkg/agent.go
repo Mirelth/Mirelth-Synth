@@ -39,7 +39,7 @@ type (
 )
 
 // Version 是 Synth 框架当前语义化版本号（版本真值链唯一事实来源，由 version_gate_test.go 与 synth-check 对账）。
-const Version = "9.0.0"
+const Version = "9.0.1"
 
 const (
 	RoleSystem    = agent.RoleSystem

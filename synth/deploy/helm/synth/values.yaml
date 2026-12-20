@@ -4,7 +4,7 @@ replicaCount: 3
 
 image:
   repository: ghcr.io/mirelth/mirelth-synth
-  tag: "v9.0.0"
+  tag: "v9.0.1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -76,7 +76,7 @@ studio:
   replicaCount: 1
   image:
     repository: ghcr.io/mirelth/mirelth-synth
-    tag: "v9.0.0"
+    tag: "v9.0.1"
   service:
     type: ClusterIP
     port: 8090
@@ -93,7 +93,7 @@ operator:
   enabled: false
   image:
     repository: ghcr.io/mirelth/mirelth-synth-operator
-    tag: "v9.0.0"
+    tag: "v9.0.1"
 
 # ─── 可观测性 ─────────────────────────────────────────────────
 metrics:

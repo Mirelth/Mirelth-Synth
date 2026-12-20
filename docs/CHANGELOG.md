@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [9.0.1] - 2026-12-21
+
+> 补丁发布：修复 `internal/concurrency` 协程池 `Wait()` 丢失唤醒死锁与 worker 扩缩容计数缺陷。
+
+### Fixed
+
+- **`GoroutinePool.Wait()` 丢失唤醒死锁与出队空窗**（`synth/internal/concurrency/pool.go`）：引入原子 `pending` 计数并在 `decPending()` 与 `Stop()` 中持 `waitMu` 调用 `waitCond.Broadcast()`，消除 `Wait()` 在高并发/上下文取消场景下的永久阻塞风险。
+- **协程池扩缩容计数越界**：修复 `tryScaleUp()` 与 `startWorker()` 对 `workers` 的双重累加缺陷，空闲退出改用 CAS 保护，确保活跃 worker 数严格落在 `[MinWorkers, MaxWorkers]` 内；补充 200 轮 `-race` 压力回归测试 `TestGoroutinePool_WaitNoLostWakeupAndWorkerBound`。
+
 ## [9.0.0] - 2026-12-20
 
 > 主版本切版与大瘦身收官：SIV 模块路径 `/v8` → `/v9`，9 个重型外围包（含 `worldmodel/`）迁至独立 `contrib/`，`synth/internal/agent/` 直接子目录 36 → **12**，伞包 `synth/pkg` 导出面收敛至 **143** 符号，清理 8 个低价值覆盖率补强测试，归档 38 篇历史文档并固化 4 项架构防膨胀预算门禁。

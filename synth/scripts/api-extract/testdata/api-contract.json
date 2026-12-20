@@ -1,5 +1,5 @@
 {
-  "version": "9.0.0",
+  "version": "9.0.1",
   "generated_at": "",
   "modules": [
     {
@@ -269,7 +269,7 @@
       "constants": [
         {
           "name": "Version",
-          "value": "\"9.0.0\"",
+          "value": "\"9.0.1\"",
           "doc": "Version 是 Synth 框架当前语义化版本号（版本真值链唯一事实来源，由 version_gate_test.go 与 synth-check 对账）。"
         },
         {

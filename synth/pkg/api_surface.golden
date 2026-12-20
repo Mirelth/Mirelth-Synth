@@ -37,7 +37,7 @@ const StreamEventToken = agent.StreamEventToken
 const StreamEventToolCall = agent.StreamEventToolCall
 const StreamEventToolCallDelta = agent.StreamEventToolCallDelta
 const StreamEventToolResult = agent.StreamEventToolResult
-const Version = "9.0.0"
+const Version = "9.0.1"
 func (e *CodeError) Error() string
 func (e *CodeError) GetCode() string
 func GetErrorCode(err error) string
