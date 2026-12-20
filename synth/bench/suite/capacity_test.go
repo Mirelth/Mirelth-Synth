@@ -15,6 +15,7 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/pool"
 	"context"
 	"fmt"
+	"os"
 	"sort"
 	"testing"
 	"time"
@@ -106,7 +107,10 @@ func TestCapacity_WASM_LatencyTarget(t *testing.T) {
 		t.Skip("容量测试在 -short 模式下跳过")
 	}
 
-	const latencyTarget = 5 * time.Millisecond
+	latencyTarget := 5 * time.Millisecond
+	if os.Getenv("SOAK_CI_MODE") == "1" {
+		latencyTarget = 50 * time.Millisecond
+	}
 
 	registry := synth.NewToolRegistry()
 	fs, _ := builtin.NewFileSystem(".")

@@ -4,6 +4,17 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v9.0.0)"
+        required: true
+        type: string
 
 # 安全基线：不再使用工作流级 permissions（原为 contents:write + packages:write 全 job 继承，
 # 过宽）。改为每个 job 按最小权限精确声明，见各 job 的 permissions 字段。
@@ -32,6 +43,8 @@ jobs:
             goarch: arm64
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
@@ -61,7 +74,8 @@ jobs:
           CGO_ENABLED: 0
         run: |
           set -euo pipefail
-          VERSION=${GITHUB_REF_NAME#v}
+          TAG=${{ inputs.tag || github.ref_name }}
+          VERSION=${TAG#v}
           BINARY=synth-${{ matrix.goos }}-${{ matrix.goarch }}
           if [ "${{ matrix.goos }}" = "windows" ]; then
             BINARY=${BINARY}.exe
@@ -86,6 +100,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
@@ -174,6 +190,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
@@ -197,7 +215,8 @@ jobs:
             echo "gate=skipped" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          VERSION=${GITHUB_REF_NAME#v}
+          TAG=${{ inputs.tag || github.ref_name }}
+          VERSION=${TAG#v}
           if go run ./bench/llm-bench --provider openai --model gpt-4o-mini \
                --version ${VERSION} --threshold 0.8 --retries 1 \
                --out llm-bench-report.json; then
@@ -241,6 +260,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -294,6 +315,7 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: release-files/*
           generate_release_notes: true
 
@@ -308,6 +330,8 @@ jobs:
       id-token: write  # keyless cosign 镜像签名必需（对照 supply-chain.yml build-and-sign）
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -325,8 +349,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ inputs.tag || github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag || github.ref_name }}
             type=sha
 
       - name: Build and push
@@ -341,7 +365,7 @@ jobs:
           # 注入版本号：Dockerfile.prod 原先用 `git describe`，但 .dockerignore 排除了
           # .git，容器内必然回退为 "dev" —— 镜像内 synth-studio 版本号恒为 dev。
           build-args: |
-            VERSION=${{ github.ref_name }}
+            VERSION=${{ inputs.tag || github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

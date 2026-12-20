@@ -15,6 +15,9 @@ ARG VERSION=dev
 ARG REVISION=unknown
 
 WORKDIR /build
+
+# 忽略仓库根 go.work，严格按根 go.mod/go.sum 缓存层构建
+ENV GOWORK=off
 COPY go.mod go.sum ./
 RUN go mod download
 

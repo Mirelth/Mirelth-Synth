@@ -24,6 +24,9 @@ FROM golang:1.26.12-alpine AS go-builder
 
 WORKDIR /build
 
+# 忽略仓库根 go.work，严格按根 go.mod/go.sum 缓存层构建
+ENV GOWORK=off
+
 # 先拷依赖以利用层缓存
 COPY go.mod go.sum ./
 RUN go mod download
