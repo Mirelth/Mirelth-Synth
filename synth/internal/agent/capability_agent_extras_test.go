@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/lifecycle"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/logger"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/lifecycle"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/logger"
 )
 
 // stubPlanner 是 planning.Planner 的最小实现，仅用于验证 WithPlanner 注入语义。

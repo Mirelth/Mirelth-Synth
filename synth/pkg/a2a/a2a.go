@@ -3,7 +3,7 @@
 package a2a
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/a2a"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/a2a"
 )
 
 type (

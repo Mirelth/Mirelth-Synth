@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // ===== 集群状态夹具（全部为合成数据，不含真实集群信息） =====

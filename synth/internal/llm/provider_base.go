@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/jsonutil"
 )
 
 // ===== 泛型 Provider 基础设施（v2.0 #3） =====

@@ -1,7 +1,7 @@
 # Synth v8.1.0 Changelog
 
 > **版本**：`v8.1.0` · **模块路径**：`github.com/Mirelth/Mirelth-Synth/v8`  
-> 完整发布摘要另见 [`docs/发布说明-v8.1.0.md`](../../docs/发布说明-v8.1.0.md)。
+> 完整发布摘要另见 [`docs/发布说明-v8.1.0.md`](../../docs/archive/发布说明-v8.1.0.md)。
 
 ## 新增与增强
 - **类型安全 Go DX & `synth/pkg/core`**：新增 `NewTypedTool`、`RunTyped[T]`、`RunContext`，以及轻量化核心子包 `synth/pkg/core`（零 `grpc`/`wazero`/`pgx`/`yaml`）。

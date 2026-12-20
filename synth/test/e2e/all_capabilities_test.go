@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"io"
 	"net/http"
@@ -11,9 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/studio"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/studio"
 )
 
 // allCapDistiller 全能力链路技能提炼器（确定性）。
@@ -57,16 +57,16 @@ func TestE2E_AllCapabilities(t *testing.T) {
 	}
 
 	// 2. a2a：开放协议委托任务
-	card := synth.OpenAgentCard{Name: "e2e-agent", Version: "2.0.0", URL: "http://e2e"}
-	srv := synth.NewOpenInteropServer(card, synth.DefaultInteropConfig())
+	card := a2a.OpenAgentCard{Name: "e2e-agent", Version: "2.0.0", URL: "http://e2e"}
+	srv := a2a.NewOpenInteropServer(card, a2a.DefaultInteropConfig())
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
-	client := synth.NewOpenInteropClient(ts.URL)
+	client := a2a.NewOpenInteropClient(ts.URL)
 	discovered, err := client.FetchAgentCard(ctx)
 	if err != nil || discovered.Name != "e2e-agent" {
 		t.Fatalf("a2a 发现失败: %v", err)
 	}
-	task, err := client.SendTask(ctx, synth.NewTextMessage("user", "处理数据"))
+	task, err := client.SendTask(ctx, a2a.NewTextMessage("user", "处理数据"))
 	if err != nil || task.ID == "" {
 		t.Fatalf("a2a 委托失败: %v", err)
 	}

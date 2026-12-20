@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 // TestE2E_ReActAgent_SimpleConversation 验证最基本的 Agent 对话流程：

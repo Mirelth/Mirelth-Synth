@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 // TestPool_AutoCleanupTaskMap 验证 M8 修复：当 MaxRetainedTasks > 0 时，

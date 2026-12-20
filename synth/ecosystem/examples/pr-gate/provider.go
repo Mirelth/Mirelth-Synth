@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // gateCheckToolNames 映射检查项到 Agent 工具名。

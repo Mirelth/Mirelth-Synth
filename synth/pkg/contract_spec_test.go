@@ -275,15 +275,8 @@ func TestContractGetErrorCode(t *testing.T) {
 		{"ToolExecution", ErrToolExecution, "TOOL_002"},
 		{"LLMCallFailed", ErrLLMCallFailed, "LLM_001"},
 		{"CircuitOpen", ErrCircuitOpen, "LLM_003"},
-		{"PoolFull", ErrPoolFull, "POOL_001"},
-		{"Timeout", ErrTimeout, "POOL_003"},
 		{"EpisodeNotFound", ErrEpisodeNotFound, "MEM_001"},
 		{"DimensionMismatch", ErrDimensionMismatch, "MEM_007"},
-		{"CommandBlocked", ErrCommandBlocked, "SEC_001"},
-		{"PathTraversal", ErrPathTraversal, "SEC_004"},
-		{"BusClosed", ErrBusClosed, "EVT_001"},
-		{"CheckpointNotFound", ErrCheckpointNotFound, "PST_001"},
-		{"WriteConflict", ErrGlobalWriteConflict, "CON_001"},
 		{"nil error", nil, "UNKNOWN"},
 	}
 

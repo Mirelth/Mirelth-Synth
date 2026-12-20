@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/skills"
 )
 
 // v3.3-v3.6 Studio 面板后端端点测试：路由注册 + demo 数据源标注 + skills 真实引擎注入。

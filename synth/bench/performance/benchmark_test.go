@@ -10,13 +10,14 @@
 package performance
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"fmt"
 	"runtime"
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // BenchmarkStartupTime 测试 agent 启动时间
@@ -121,7 +122,7 @@ func BenchmarkConcurrentRequests(b *testing.B) {
 func BenchmarkA2ADiscovery(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		// 创建 Agent Card
-		card := synth.OpenAgentCard{
+		card := a2a.OpenAgentCard{
 			Name:               "bench-agent",
 			Description:        "benchmark agent",
 			URL:                "http://localhost:9999",
@@ -131,10 +132,10 @@ func BenchmarkA2ADiscovery(b *testing.B) {
 		}
 
 		// 创建 interop config
-		cfg := synth.DefaultInteropConfig()
+		cfg := a2a.DefaultInteropConfig()
 
 		// 创建 server
-		server := synth.NewOpenInteropServer(card, cfg)
+		server := a2a.NewOpenInteropServer(card, cfg)
 
 		// 防止编译器优化
 		runtime.KeepAlive(server)

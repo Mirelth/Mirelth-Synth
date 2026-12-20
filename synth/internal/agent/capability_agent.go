@@ -2,14 +2,13 @@ package agent
 
 import (
 	"context"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // CapabilityAgent 是可组合能力的 Agent 包装器。
@@ -50,9 +49,6 @@ type CapabilityAgent struct {
 	auditLogger  AuditLogger
 	// v3.5-4：全链路关联存储（trace → 指标 → 审计 闭环）
 	observability *observability.CorrelationStore
-
-	// v6.1：世界模型（opt-in，提案 §2.1）
-	worldModel *worldmodel.WorldModelTracker
 
 	// v3.4：技能能力
 	skillStore *skills.Store
@@ -128,7 +124,6 @@ func cloneCapabilityAgentWithInner(src *CapabilityAgent, clonedInner *ReActAgent
 		inputGuard:      src.inputGuard,
 		auditLogger:     src.auditLogger,
 		observability: src.observability,
-		worldModel:    src.worldModel,
 		skillStore:    src.skillStore,
 		skillMatch:    src.skillMatch,
 	}
@@ -377,17 +372,6 @@ func (c *CapabilityAgent) WithPlanner(p planning.Planner) *CapabilityAgent {
 // GetPlanner 返回任务规划器
 func (c *CapabilityAgent) GetPlanner() planning.Planner {
 	return c.planner
-}
-
-// WithWorldModel 注入世界模型跟踪器（v6.1 opt-in，提案 §2.1）
-func (c *CapabilityAgent) WithWorldModel(t *worldmodel.WorldModelTracker) *CapabilityAgent {
-	c.worldModel = t
-	return c
-}
-
-// GetWorldModelTracker 返回世界模型跟踪器（WorldModelCapable 接口实现）
-func (c *CapabilityAgent) GetWorldModelTracker() *worldmodel.WorldModelTracker {
-	return c.worldModel
 }
 
 // WithReflector 注入反思器

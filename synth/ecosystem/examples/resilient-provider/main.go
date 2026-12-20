@@ -1,14 +1,15 @@
 package main
 
 import (
+	synthllm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm"
 	"context"
 	"fmt"
 	"log"
 	"os"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -43,7 +44,7 @@ func demonstrateBasicResilience() {
 		return
 	}
 
-	resilient, err := synth.NewResilientProvider(primary, synth.DefaultResilientConfig())
+	resilient, err := synthllm.NewResilientProvider(primary, synthllm.DefaultResilientConfig())
 	if err != nil {
 		fmt.Printf("❌ 创建 ResilientProvider 失败: %v\n", err)
 		return
@@ -70,7 +71,7 @@ func demonstrateBasicResilience() {
 
 func demoBasicResilience() {
 	mockPrimary := demo.NewDemoLLM("来自主 Provider 的响应")
-	resilient, err := synth.NewResilientProvider(mockPrimary, synth.DefaultResilientConfig())
+	resilient, err := synthllm.NewResilientProvider(mockPrimary, synthllm.DefaultResilientConfig())
 	if err != nil {
 		fmt.Printf("❌ 创建 ResilientProvider 失败: %v\n", err)
 		return
@@ -111,7 +112,7 @@ func demonstrateFallbackChain() {
 
 	fallback2 := demo.NewDemoLLM("这是最后的兜底响应")
 
-	resilient, err := synth.NewResilientProvider(primary, synth.DefaultResilientConfig())
+	resilient, err := synthllm.NewResilientProvider(primary, synthllm.DefaultResilientConfig())
 	if err != nil {
 		fmt.Printf("❌ 创建 ResilientProvider 失败: %v\n", err)
 		return
@@ -138,7 +139,7 @@ func demoFallbackChain() {
 	fallback1 := demo.NewDemoLLM("备选 Provider 响应")
 	fallback2 := demo.NewDemoLLM("兜底 Provider 响应")
 
-	resilient, err := synth.NewResilientProvider(primary, synth.ResilientConfig{
+	resilient, err := synthllm.NewResilientProvider(primary, synthllm.ResilientConfig{
 		MaxRetries:   2,
 		RetryBackoff: 100 * time.Millisecond,
 	})
@@ -170,14 +171,14 @@ func demonstrateCircuitBreaker() {
 	fmt.Println("⚡ 熔断器机制演示")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	config := synth.ResilientConfig{
+	config := synthllm.ResilientConfig{
 		MaxRetries:          0,
 		CircuitThreshold:    3,
 		CircuitRecoverAfter: 5 * time.Second,
 	}
 
 	failingProvider := demo.NewDemoLLM("失败响应").WithError(synth.ErrLLMCallFailed)
-	resilient, err := synth.NewResilientProvider(failingProvider, config)
+	resilient, err := synthllm.NewResilientProvider(failingProvider, config)
 	if err != nil {
 		fmt.Printf("❌ 创建 ResilientProvider 失败: %v\n", err)
 		return
@@ -217,7 +218,7 @@ func demonstrateCustomConfig() {
 	fmt.Println("⚙️  自定义配置演示")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	customConfig := synth.ResilientConfig{
+	customConfig := synthllm.ResilientConfig{
 		MaxRetries:          5,
 		RetryBackoff:        500 * time.Millisecond,
 		MaxBackoff:          10 * time.Second,

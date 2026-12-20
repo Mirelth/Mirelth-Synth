@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
 )
 
 func TestCoreStateGraphGraphAgentAndRunner(t *testing.T) {

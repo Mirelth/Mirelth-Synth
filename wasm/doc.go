@@ -3,7 +3,7 @@
 // # 职责边界（M3 收口，见 docs/项目评估与纯Go转型追赶计划.md §3.2 L3）
 //
 // 本包是 WASM 执行面的**唯一事实源**，只依赖 Go 标准库与 wazero，不依赖主模块
-// （github.com/Mirelth/Mirelth-Synth/v8）的任何包，因此可被外部嵌入方单独引入：
+// （github.com/Mirelth/Mirelth-Synth/v9）的任何包，因此可被外部嵌入方单独引入：
 //
 //   - 运行时：Runtime（编译缓存 + 按模块名调用）、Sandbox（导入段白名单 +
 //     匿名实例化 + 内存 ABI 执行）——wazero 的唯一使用点；
@@ -15,7 +15,7 @@
 //
 // # 与主模块 synth/wasm 的分工
 //
-// 主模块的 github.com/Mirelth/Mirelth-Synth/v8/synth/wasm 是**宿主集成层**：
+// 主模块的 github.com/Mirelth/Mirelth-Synth/v9/synth/wasm 是**宿主集成层**：
 // 它在本包之上实现签名门控的注册表（WASMToolAdapter，A6）、工具元数据与
 // tools.Tool 桥接，并把本包的 Sandbox/Signing/InspectWASM 以薄封装形式对外
 // 保持原 API。注册策略（哪些模块可进注册表、公钥如何钉扎）不在本包实现——

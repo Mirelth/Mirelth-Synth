@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"log"
 
-	emailplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/email"
-	jsonplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/json"
-	kvplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/kv"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	emailplugin "github.com/Mirelth/Mirelth-Synth/v9/synth/ecosystem/plugins/email"
+	jsonplugin "github.com/Mirelth/Mirelth-Synth/v9/synth/ecosystem/plugins/json"
+	kvplugin "github.com/Mirelth/Mirelth-Synth/v9/synth/ecosystem/plugins/kv"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // MockLLM 是示例用的模拟 LLM
@@ -40,7 +41,7 @@ func main() {
 	registry := synth.NewToolRegistry()
 
 	// 加载官方插件
-	loader := synth.NewPluginLoader(registry)
+	loader := tools.NewPluginLoader(registry)
 
 	// JSON 插件 — 无需配置
 	jsonPlugin := jsonplugin.New()

@@ -136,7 +136,7 @@ marketing table:
   ([docs/降级豁免登记-V7弧线.md](../docs/降级豁免登记-V7弧线.md), E-1).
 - **`EnhancedPlanner` is not a selling point.** Its recursive decomposition measured
   **−47.8pp (p=0.001)** on short-horizon ReAct tasks in the v7.2 acceptance campaign
-  ([docs/v7.2-验收实验报告.md](../docs/v7.2-验收实验报告.md)). It ships as `Experimental`
+  ([docs/v7.2-验收实验报告.md](../docs/archive/v7.2-验收实验报告.md)). It ships as `Experimental`
   behind planning-budget guardrails, not as a headline feature.
 - **Agent-authored tools are research-blocked.** The sandbox half is real — agent-generated
   artifacts execute only inside the signed wazero WASM sandbox, and the host never compiles
@@ -265,7 +265,7 @@ go run ./ecosystem/examples/resilient-provider/# retry / fallback / circuit brea
 - **Guides & cookbook** — [guides/](docs/guides/) · [cookbook/](docs/cookbook/) (RAG / multi-agent / code-review bot / K8s / WASM sandbox)
 - **API reference** — [api-reference/](docs/api-reference/)
 - **Compatibility & stability tiers** — [版本规范.md](docs/版本规范.md)
-- **Roadmaps & changelogs** — [V7路线图.md](../docs/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v7.8.md](docs/CHANGELOG-v7.8.md)
+- **Roadmaps & changelogs** — [V7路线图.md](../docs/archive/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v7.8.md](docs/CHANGELOG-v7.8.md)
 - **Performance & deployment** — [benchmarks/](docs/benchmarks/) · [部署指南.md](../docs/部署指南.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
 
 ---

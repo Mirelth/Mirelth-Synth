@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/bench/competitors"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/bench/competitors"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"

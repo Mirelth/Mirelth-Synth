@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/eval"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/eval"
 )
 
 // ===== Interactive Playground =====

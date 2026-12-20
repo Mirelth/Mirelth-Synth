@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // ===== MCPToolAdapter 测试 =====

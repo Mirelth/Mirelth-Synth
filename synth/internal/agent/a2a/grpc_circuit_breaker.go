@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/resilience"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/resilience"
 	"google.golang.org/grpc"
 )
 

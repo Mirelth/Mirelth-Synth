@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
-	synthllm "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
+	synthllm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm"
 )
 
 type noopProvider struct{}

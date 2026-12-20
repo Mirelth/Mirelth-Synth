@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // ===== 支持流式 tool_calls 的 Mock =====

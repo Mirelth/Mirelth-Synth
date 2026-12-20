@@ -20,9 +20,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 // stubCreator 测试用基础生成器：返回预设工件。

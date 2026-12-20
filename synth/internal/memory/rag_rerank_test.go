@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 // ===== MMR Reranker 测试 =====
@@ -411,7 +412,7 @@ func TestMinMaxNormalizer_EqualRange(t *testing.T) {
 // ===== recencyScore 测试 =====
 
 func TestRecencyScore_RecentTimestamp(t *testing.T) {
-	score := recencyScore("2026-05-30T12:00:00Z")
+	score := recencyScore(time.Now().UTC().Add(-1 * time.Hour).Format(time.RFC3339))
 	if score <= 0.01 {
 		t.Errorf("近期时间戳的新鲜度分数应较高，实际 %.4f", score)
 	}

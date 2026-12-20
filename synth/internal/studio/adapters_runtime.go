@@ -26,10 +26,10 @@ import (
 	"sync"
 	"time"
 
-	agentcost "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cost"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/events"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/lifecycle"
+	agentcost "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/cost"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/events"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/lifecycle"
 )
 
 // ===== 事件总线记录器 =====

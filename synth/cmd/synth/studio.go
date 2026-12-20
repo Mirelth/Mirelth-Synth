@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/studio"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/studio"
 )
 
 func runStudio(args []string) error {

@@ -1,7 +1,8 @@
 package main
 
 import (
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 const (
@@ -18,17 +19,17 @@ const (
 // buildCard 构造 server 对外暴露的开放协议 Agent Card。
 // server 与 report 两个子命令共用同一构造函数，保证入库的符合性报告
 // 与在线发现到的 card 完全一致。
-func buildCard(addr string) synth.OpenAgentCard {
-	return synth.OpenAgentCard{
+func buildCard(addr string) a2a.OpenAgentCard {
+	return a2a.OpenAgentCard{
 		Name:        demoAgentName,
 		Description: "经开放 A2A 协议提供问答与任务委托能力的 synth Agent（Demo 模式，零凭据可跑）",
 		URL:         "http://" + addr,
 		Version:     synth.Version,
-		Capabilities: synth.OpenCapabilities{
+		Capabilities: a2a.OpenCapabilities{
 			Streaming:              true,
 			StateTransitionHistory: true,
 		},
-		Skills: []synth.OpenSkillDecl{
+		Skills: []a2a.OpenSkillDecl{
 			{
 				ID:          "a2a-explainer",
 				Name:        "A2A 协议讲解",

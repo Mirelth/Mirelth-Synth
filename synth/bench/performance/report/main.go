@@ -6,13 +6,14 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"fmt"
 	"os"
 	"runtime"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -133,7 +134,7 @@ func main() {
 	fmt.Println("5. A2A 通信延迟测试")
 	fmt.Println("   目标: < 100ms（本地通信）")
 	// 创建 Agent Card
-	card := synth.OpenAgentCard{
+	card := a2a.OpenAgentCard{
 		Name:               "bench-agent",
 		Description:        "benchmark agent",
 		URL:                "http://localhost:9999",
@@ -141,11 +142,11 @@ func main() {
 		DefaultInputModes:  []string{"text"},
 		DefaultOutputModes: []string{"text"},
 	}
-	cfg := synth.DefaultInteropConfig()
+	cfg := a2a.DefaultInteropConfig()
 
 	a2aStart := time.Now()
 	for i := 0; i < 100; i++ {
-		server := synth.NewOpenInteropServer(card, cfg)
+		server := a2a.NewOpenInteropServer(card, cfg)
 		_ = server
 	}
 	a2aTime := time.Since(a2aStart)

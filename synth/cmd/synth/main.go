@@ -61,7 +61,7 @@ Commands:
   profile      display agent growth profile
   a2a          A2A protocol interop (interop-check)
   wasm         WASM plugin supply-chain & Guest SDK toolchain (keygen/sign/verify/inspect/init)
-  migrate      rewrite module import paths for the next major (v7 -> v8)
+  migrate      rewrite module import paths for the next major (v8 -> v9)
   create-edge-agent  create an Edge Agent project
   doctor       health check
   completion   generate shell completion scripts

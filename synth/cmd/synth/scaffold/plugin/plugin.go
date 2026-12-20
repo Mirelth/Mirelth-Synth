@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"sync"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // Plugin 是 {{.ProjectName}} 插件实现。

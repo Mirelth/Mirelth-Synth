@@ -5,11 +5,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26+-00ADD8.svg)](https://golang.org)
 [![Zero CGO](https://img.shields.io/badge/CGO-0%20(pure%20Go)-2ea44f.svg)](AGENTS.md)
-[![Version](https://img.shields.io/badge/version-8.1.1-2ea44f.svg)](docs/发布说明-v8.1.0.md)
+[![Version](https://img.shields.io/badge/version-9.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v9.0.md)
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="Latest release"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[中文说明 (README.zh-CN.md)](README.zh-CN.md) · [v8.1.0 Release Notes](docs/发布说明-v8.1.0.md) · [Benchmark Report](docs/benchmark-report-v8.md) · [5-Minute Quickstart](synth/docs/getting-started/five-minutes.md) · [Architecture](docs/架构图.md)
+[中文说明 (README.zh-CN.md)](README.zh-CN.md) · [v8.1.0 Release Notes](docs/archive/发布说明-v8.1.0.md) · [Benchmark Report](docs/benchmark-report-v8.md) · [5-Minute Quickstart](synth/docs/getting-started/five-minutes.md) · [Architecture](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">
@@ -24,7 +24,7 @@
 
 ```bash
 # Install the CLI straight from GOPROXY — no clone, no replace directive
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 
 # Scaffold and run your first agent (Demo mode runs the real ReAct loop with zero tokens)
 synth init my-agent --template quickstart
@@ -71,13 +71,13 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ## Code examples (v8.1 public API)
 
-Import the recommended lightweight core package `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"` (zero `grpc` / `wazero` / `pgx` / `yaml`), or pick focused subpackages as needed:
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 transitive packages, zero third-party heavy deps (stdlib only)
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core` — 291 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml` (includes `StateGraph[S]`, `GraphAgent[S]`, `Runner`, `EventsSeq`, `AG-UI`)
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/wasm` — 270 transitive packages (`wazero` sandbox + Ed25519 signature verification)
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/a2a` — 360 transitive packages (A2A HTTP JSON-RPC + gRPC transport)
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/studio` — embeddable zero-Node offline DevUI
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg` — full compatibility umbrella package (490 transitive packages)
+Import the recommended lightweight core package `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"` (zero `grpc` / `wazero` / `pgx` / `yaml`), or pick focused subpackages as needed:
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm` — 209 transitive packages, zero third-party heavy deps (stdlib only)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core` — 291 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml` (includes `StateGraph[S]`, `GraphAgent[S]`, `Runner`, `EventsSeq`, `AG-UI`)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm` — 270 transitive packages (`wazero` sandbox + Ed25519 signature verification)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a` — 360 transitive packages (A2A HTTP JSON-RPC + gRPC transport)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/studio` — embeddable zero-Node offline DevUI
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg` — full compatibility umbrella package (490 transitive packages)
 
 ### 1. Minimal agent (`synth/pkg/core`)
 
@@ -208,7 +208,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // register directly into synth.ToolR
 Honesty is part of the API surface. Three capabilities are intentionally kept off the selling points:
 
 - **The world model stays opt-in.** `synth.WithWorldModel()` remains disabled by default: the pre-registered A/B experiment ran 112 pairs (A 89/112 vs B 95/112, +5.4pp, McNemar p=0.1796) and missed the +15pp & p<0.05 gate, so flipping the default was formally rejected ([docs/降级豁免登记-V7弧线.md](docs/降级豁免登记-V7弧线.md), E-1).
-- **`EnhancedPlanner` was removed from `pkg/` in v8.0.0.** Its recursive decomposition measured **−47.8pp (p=0.001)** on short-horizon ReAct tasks ([docs/v7.2-验收实验报告.md](docs/v7.2-验收实验报告.md)). Rather than keeping a proven-negative feature on the public surface, v8.0.0 removed its public exports and locked an anti-resurrection guard in `pkg/v8_cut_scope_test.go`.
+- **`EnhancedPlanner` was removed from `pkg/` in v8.0.0.** Its recursive decomposition measured **−47.8pp (p=0.001)** on short-horizon ReAct tasks ([docs/archive/v7.2-验收实验报告.md](docs/archive/v7.2-验收实验报告.md)). Rather than keeping a proven-negative feature on the public surface, v8.0.0 removed its public exports and locked an anti-resurrection guard in `pkg/v8_cut_scope_test.go`.
 - **Agent-authored tools are research-blocked.** The isolation half is production-real — untrusted WASM tools only run inside the Ed25519-verified `wazero` sandbox and the host never compiles or loads agent code — while autonomous code generation of production-grade WASM tools remains research-stage.
 
 ---
@@ -232,7 +232,7 @@ Run from the repository root (`cd synth` or direct path as shown):
 
 ```text
 Mirelth-Synth/
-├── synth/                  # Core Go framework module (github.com/Mirelth/Mirelth-Synth/v8)
+├── synth/                  # Core Go framework module (github.com/Mirelth/Mirelth-Synth/v9)
 │   ├── pkg/                # Slimmed v8.0 public API surface (single import point)
 │   ├── internal/           # ReAct microkernel, A2A, memory, tools, pool, security, OTel
 │   ├── cmd/synth/          # CLI (init / run / migrate / a2a / doctor / profile / mcp / ...)

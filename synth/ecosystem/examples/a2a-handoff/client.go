@@ -1,12 +1,11 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"fmt"
 	"strings"
 	"time"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // pollInterval 轮询间隔；pollTimeout 轮询总超时（防止对端异常时死等）。
@@ -23,7 +22,7 @@ const (
 func runClient() error {
 	addr := envOr("SYNTH_A2A_HANDOFF_ADDR", "127.0.0.1:9797")
 	baseURL := "http://" + addr
-	client := synth.NewOpenInteropClient(baseURL)
+	client := a2a.NewOpenInteropClient(baseURL)
 	ctx := context.Background()
 
 	fmt.Println("=== A2A 跨进程委托 Demo（client 进程）===")
@@ -38,7 +37,7 @@ func runClient() error {
 		card.Name, card.Version, len(card.Skills))
 
 	// 2. 委托：SendTask 返回 send 时刻快照（server 异步执行，故为 working）
-	task, err := client.SendTask(ctx, synth.NewTextMessage("user", demoPrompt))
+	task, err := client.SendTask(ctx, a2a.NewTextMessage("user", demoPrompt))
 	if err != nil {
 		return fmt.Errorf("委托任务失败: %w", err)
 	}
@@ -73,7 +72,7 @@ func runClient() error {
 	fmt.Printf("[5/5] 取消演示: id=%s state=%s\n", canceled.ID, canceled.Status.State)
 
 	// 协议符合性：基于在线发现到的真实 card 生成报告
-	report := synth.GenerateInteropReport(*card, synth.DefaultInteropConfig())
+	report := a2a.GenerateInteropReport(*card, a2a.DefaultInteropConfig())
 	fmt.Printf("\n协议符合性: %.0f%%（%d/%d 项检查通过）\n",
 		report.Score*100, len(report.Checks)-len(report.FailedChecks()), len(report.Checks))
 
@@ -82,7 +81,7 @@ func runClient() error {
 }
 
 // pollToTerminal 轮询任务直至终态，返回终态快照与轮询次数。
-func pollToTerminal(ctx context.Context, client *synth.OpenInteropClient, taskID string) (*synth.OpenTask, int, error) {
+func pollToTerminal(ctx context.Context, client *a2a.OpenInteropClient, taskID string) (*a2a.OpenTask, int, error) {
 	deadline := time.Now().Add(pollTimeout)
 	polls := 0
 	for {
@@ -106,8 +105,8 @@ func pollToTerminal(ctx context.Context, client *synth.OpenInteropClient, taskID
 // 口径说明：对已完成任务调用取消，验证的是取消 RPC 面可达与状态回读
 // （a2a-interop 参照 demo 同款情节）；执行中取消会被执行完成后的状态写覆盖，
 // 不具备可断言性，故不纳入演示。
-func demoCancel(ctx context.Context, client *synth.OpenInteropClient) (*synth.OpenTask, error) {
-	task, err := client.SendTask(ctx, synth.NewTextMessage("user", "这是一条将被取消的任务"))
+func demoCancel(ctx context.Context, client *a2a.OpenInteropClient) (*a2a.OpenTask, error) {
+	task, err := client.SendTask(ctx, a2a.NewTextMessage("user", "这是一条将被取消的任务"))
 	if err != nil {
 		return nil, fmt.Errorf("委托任务失败: %w", err)
 	}
@@ -115,7 +114,7 @@ func demoCancel(ctx context.Context, client *synth.OpenInteropClient) (*synth.Op
 	if err != nil {
 		return nil, err
 	}
-	if final.Status.State != synth.OpenTaskCompleted {
+	if final.Status.State != a2a.OpenTaskCompleted {
 		return nil, fmt.Errorf("任务 %s 未完成（state=%s），取消演示中止", task.ID, final.Status.State)
 	}
 	if err := client.CancelTask(ctx, task.ID); err != nil {
@@ -125,8 +124,8 @@ func demoCancel(ctx context.Context, client *synth.OpenInteropClient) (*synth.Op
 	if err != nil {
 		return nil, fmt.Errorf("取消后查询失败: %w", err)
 	}
-	if canceled.Status.State != synth.OpenTaskCanceled {
-		return nil, fmt.Errorf("取消后状态应为 %s，实际 %s", synth.OpenTaskCanceled, canceled.Status.State)
+	if canceled.Status.State != a2a.OpenTaskCanceled {
+		return nil, fmt.Errorf("取消后状态应为 %s，实际 %s", a2a.OpenTaskCanceled, canceled.Status.State)
 	}
 	return canceled, nil
 }

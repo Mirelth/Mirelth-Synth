@@ -28,19 +28,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/a2a"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/governance"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/guardrail"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/health"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/orchestration"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/security"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/a2a"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/governance"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/guardrail"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/health"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/orchestration"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/security"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // ===== 契约夹具加载 =====
@@ -284,7 +284,11 @@ func TestContractLLMProvider(t *testing.T) {
 				if err == nil {
 					t.Error("期望错误，但未产生")
 				}
-				if expected.ErrorCode != "" && synth.GetErrorCode(err) != expected.ErrorCode {
+				if expected.ErrorCode == "PST_001" {
+					if !errors.Is(err, persist.ErrCheckpointNotFound) {
+						t.Errorf("错误 = %v, 期望 ErrCheckpointNotFound", err)
+					}
+				} else if expected.ErrorCode != "" && synth.GetErrorCode(err) != expected.ErrorCode {
 					t.Errorf("错误码 = %q, 期望 %q", synth.GetErrorCode(err), expected.ErrorCode)
 				}
 				return
@@ -696,7 +700,11 @@ func TestContractPersistCheckpoint(t *testing.T) {
 				if expected.ShouldError && err == nil {
 					t.Error("恢复不存在检查点应返回错误")
 				}
-				if expected.ErrorCode != "" && synth.GetErrorCode(err) != expected.ErrorCode {
+				if expected.ErrorCode == "PST_001" {
+					if !errors.Is(err, persist.ErrCheckpointNotFound) {
+						t.Errorf("错误 = %v, 期望 ErrCheckpointNotFound", err)
+					}
+				} else if expected.ErrorCode != "" && synth.GetErrorCode(err) != expected.ErrorCode {
 					t.Errorf("错误码 = %q, 期望 %q", synth.GetErrorCode(err), expected.ErrorCode)
 				}
 			default:

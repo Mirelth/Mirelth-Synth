@@ -6,11 +6,10 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"fmt"
 	"net/http/httptest"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func main() {
@@ -18,30 +17,30 @@ func main() {
 	fmt.Println()
 
 	// 1. 部署开放协议兼容服务器（synth Agent 侧）
-	card := synth.OpenAgentCard{
+	card := a2a.OpenAgentCard{
 		Name:        "synth-data-agent",
 		Description: "提供数据修复能力的 synth Agent",
 		URL:         "http://synth-agent",
 		Version:     "3.5.0",
-		Capabilities: synth.OpenCapabilities{
+		Capabilities: a2a.OpenCapabilities{
 			Streaming:              true,
 			StateTransitionHistory: true,
 		},
-		Skills: []synth.OpenSkillDecl{
+		Skills: []a2a.OpenSkillDecl{
 			{ID: "data-fix", Name: "数据修复", Description: "检测并修复异常数据", Tags: []string{"data"}},
 		},
 		DefaultInputModes:  []string{"text"},
 		DefaultOutputModes: []string{"text"},
 	}
-	srv := synth.NewOpenInteropServer(card, synth.DefaultInteropConfig())
+	srv := a2a.NewOpenInteropServer(card, a2a.DefaultInteropConfig())
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 	fmt.Printf("🌐 开放协议服务器已启动: %s\n", ts.URL)
-	fmt.Printf("   Agent Card: %s%s\n", ts.URL, synth.DefaultInteropConfig().AgentCardPath)
+	fmt.Printf("   Agent Card: %s%s\n", ts.URL, a2a.DefaultInteropConfig().AgentCardPath)
 	fmt.Println()
 
 	// 2. 第三方生态客户端接入
-	client := synth.NewOpenInteropClient(ts.URL)
+	client := a2a.NewOpenInteropClient(ts.URL)
 	ctx := context.Background()
 
 	// 发现 Agent Card
@@ -53,7 +52,7 @@ func main() {
 	fmt.Printf("🔍 生态客户端发现 Agent: %s (skills=%d)\n", discovered.Name, len(discovered.Skills))
 
 	// 委托任务
-	task, err := client.SendTask(ctx, synth.NewTextMessage("user", "请修复昨天的异常数据"))
+	task, err := client.SendTask(ctx, a2a.NewTextMessage("user", "请修复昨天的异常数据"))
 	if err != nil {
 		fmt.Printf("   ❌ 委托失败: %v\n", err)
 		return
@@ -84,7 +83,7 @@ func main() {
 	fmt.Println()
 
 	// 3. 兼容性报告
-	report := synth.GenerateInteropReport(card, synth.DefaultInteropConfig())
+	report := a2a.GenerateInteropReport(card, a2a.DefaultInteropConfig())
 	fmt.Printf("📋 协议符合性得分: %.0f%% (%d 项检查)\n", report.Score*100, len(report.Checks))
 	if failed := report.FailedChecks(); len(failed) == 0 {
 		fmt.Println("   ✅ 完全符合开放 A2A 协议规范")

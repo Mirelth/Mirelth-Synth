@@ -11,13 +11,15 @@ package suite
 // 本文件聚焦可在 CI 单机环境验证的目标。
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/pool"
 	"context"
 	"fmt"
 	"sort"
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // TestCapacity_SingleNode_100ConcurrentAgents 容量：单节点 100+ Agent 并发
@@ -33,20 +35,20 @@ func TestCapacity_SingleNode_100ConcurrentAgents(t *testing.T) {
 		p99Target        = 500 * time.Millisecond
 	)
 
-	pool := synth.NewPool(synth.PoolConfig{
+	p := pool.NewPool(pool.PoolConfig{
 		MaxConcurrency: concurrentAgents,
-		DefaultAgent: synth.ReActAgentConfig{
+		DefaultAgent: pool.ReActAgentConfig{
 			SystemPrompt: "你是助手",
 			MaxTurns:     1,
 		},
 	})
-	defer pool.Close()
-	pool.SetModel(&benchMockLLM{})
+	defer p.Close()
+	p.SetModel(&benchMockLLM{})
 
 	// 构造 100 个并发任务
-	tasks := make([]synth.TaskConfig, concurrentAgents)
+	tasks := make([]pool.TaskConfig, concurrentAgents)
 	for i := range tasks {
-		tasks[i] = synth.TaskConfig{
+		tasks[i] = pool.TaskConfig{
 			ID:     fmt.Sprintf("capacity-%d", i),
 			Title:  "容量测试任务",
 			Prompt: fmt.Sprintf("处理任务 %d", i),
@@ -57,7 +59,7 @@ func TestCapacity_SingleNode_100ConcurrentAgents(t *testing.T) {
 	latencies := make([]time.Duration, 0, concurrentAgents)
 	start := time.Now()
 
-	results, err := pool.Dispatch(context.Background(), tasks)
+	results, err := p.Dispatch(context.Background(), tasks)
 	if err != nil {
 		t.Fatalf("Dispatch failed: %v", err)
 	}
@@ -107,7 +109,7 @@ func TestCapacity_WASM_LatencyTarget(t *testing.T) {
 	const latencyTarget = 5 * time.Millisecond
 
 	registry := synth.NewToolRegistry()
-	fs, _ := synth.NewFileSystem(".")
+	fs, _ := builtin.NewFileSystem(".")
 	_ = registry.Register(fs)
 
 	agent, err := synth.NewAgent("CapacityAgent", "你是助手", &benchMockLLM{},

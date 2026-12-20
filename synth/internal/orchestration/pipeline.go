@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/stategraph"
 )
 
 const (

@@ -3,7 +3,7 @@ package a2a
 import (
 	"time"
 
-	a2av1 "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/a2a/proto/a2a/v1"
+	a2av1 "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/a2a/proto/a2a/v1"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 )

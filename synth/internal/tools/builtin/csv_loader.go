@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // CSVData 表示加载后的 CSV 数据

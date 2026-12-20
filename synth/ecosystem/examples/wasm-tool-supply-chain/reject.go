@@ -5,13 +5,12 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // shellArtifact 是被故意当作「非 WASM 工件」的 shell 脚本（拒绝分支 C）。
@@ -53,10 +52,10 @@ func tamperOffset(artifact []byte) int { return tamperIndex(artifact) }
 func registerUnsigned(ctx context.Context, artifact []byte) error {
 	sandbox := newSandbox()
 	defer func() { _ = sandbox.Close() }()
-	adapter := synth.NewWASMToolAdapter(sandbox)
+	adapter := wasm.NewWASMToolAdapter(sandbox)
 
 	// 故意不带 Signature/PublicKey。
-	meta := synth.WASMToolMetadata{
+	meta := wasm.ToolMetadata{
 		Name:        "unsigned-tool",
 		Description: "未签名工件（应被拒绝）",
 		ExecuteFunc: exportExecute,
@@ -72,7 +71,7 @@ func registerUnsigned(ctx context.Context, artifact []byte) error {
 // 签名门管「谁造的」，沙箱门管「这是什么」。
 func registerNonWASM(ctx context.Context, gate *pinnedGate, priv ed25519.PrivateKey, pub ed25519.PublicKey) error {
 	artifact := []byte(shellArtifact)
-	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	sig, _, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		return fmt.Errorf("签名 shell 工件失败: %w", err)
 	}
@@ -83,9 +82,9 @@ func registerNonWASM(ctx context.Context, gate *pinnedGate, priv ed25519.Private
 
 	sandbox := newSandbox()
 	defer func() { _ = sandbox.Close() }()
-	adapter := synth.NewWASMToolAdapter(sandbox)
+	adapter := wasm.NewWASMToolAdapter(sandbox)
 
-	meta := synth.WASMToolMetadata{
+	meta := wasm.ToolMetadata{
 		Name:        "shell-tool",
 		Description: "非 WASM 工件（应被沙箱拦下）",
 		Parameters:  json.RawMessage(`{"type":"object"}`),

@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	agentcost "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cost"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/events"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/lifecycle"
+	agentcost "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/cost"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/events"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/lifecycle"
 )
 
 // waitForRecorder 等待记录器消费到 n 条事件（订阅消费是异步的）。

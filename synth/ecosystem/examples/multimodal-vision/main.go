@@ -1,6 +1,7 @@
 package main
 
 import (
+	synthllm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -8,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -72,17 +73,17 @@ func runDemoWithMockData() {
 func showExampleCode() {
 	example := `
 // 创建 OpenAI 多模态 Provider
-provider, _ := synth.NewOpenAIMultimodalProvider(synth.Config{
+provider, _ := synthllm.NewOpenAIMultimodalProvider(synth.Config{
     APIKey: "your-api-key",
     Model:  "gpt-4o",
 })
 
 // 构建多模态请求（文本 + 图片）
-req := &synth.CompletionRequestExt{
-    Messages: []*synth.ChatMessageExt{
-        synth.NewUserMultimodalMessage(
-            synth.NewTextContent("请描述这张图片："),
-            synth.NewImageB64Content(base64Image, "image/png"),
+req := &synthllm.CompletionRequestExt{
+    Messages: []*synthllm.ChatMessageExt{
+        synthllm.NewUserMultimodalMessage(
+            synthllm.NewTextContent("请描述这张图片："),
+            synthllm.NewImageB64Content(base64Image, "image/png"),
         ),
     },
 }
@@ -128,11 +129,11 @@ func demonstrateMultimodalCapabilities(base64Image string, mimeType string) {
 
 		startTime := time.Now()
 
-		req := &synth.CompletionRequestExt{
-			Messages: []*synth.ChatMessageExt{
-				synth.NewUserMultimodalMessage(
-					synth.NewTextContent("请用中文描述这张图片的内容、颜色和主要元素："),
-					synth.NewImageB64Content(base64Image, mimeType),
+		req := &synthllm.CompletionRequestExt{
+			Messages: []*synthllm.ChatMessageExt{
+				synthllm.NewUserMultimodalMessage(
+					synthllm.NewTextContent("请用中文描述这张图片的内容、颜色和主要元素："),
+					synthllm.NewImageB64Content(base64Image, mimeType),
 				),
 			},
 		}
@@ -169,7 +170,7 @@ func createOpenAIProvider() interface{} {
 	if apiKey == "" {
 		return nil
 	}
-	provider, _ := synth.NewOpenAIMultimodalProvider(synth.Config{
+	provider, _ := synthllm.NewOpenAIMultimodalProvider(synth.Config{
 		APIKey: apiKey,
 		Model:  "gpt-4o",
 	})
@@ -181,7 +182,7 @@ func createAnthropicProvider() interface{} {
 	if apiKey == "" {
 		return nil
 	}
-	provider, _ := synth.NewAnthropicVisionProvider(synth.Config{
+	provider, _ := synthllm.NewAnthropicVisionProvider(synth.Config{
 		APIKey: apiKey,
 		Model:  "claude-sonnet-4-20250514",
 	})
@@ -193,7 +194,7 @@ func createGeminiProvider() interface{} {
 	if apiKey == "" {
 		return nil
 	}
-	provider, _ := synth.NewGeminiMultimodalProvider(synth.Config{
+	provider, _ := synthllm.NewGeminiMultimodalProvider(synth.Config{
 		APIKey: apiKey,
 		Model:  "gemini-2.0-flash",
 	})
@@ -224,9 +225,9 @@ func createGLMProvider() interface{} {
 	return provider
 }
 
-func callMultimodalComplete(provider interface{}, req *synth.CompletionRequestExt) (*synth.CompletionResponse, error) {
+func callMultimodalComplete(provider interface{}, req *synthllm.CompletionRequestExt) (*synth.CompletionResponse, error) {
 	if mp, ok := provider.(interface {
-		CompleteMultimodal(ctx context.Context, req *synth.CompletionRequestExt) (*synth.CompletionResponse, error)
+		CompleteMultimodal(ctx context.Context, req *synthllm.CompletionRequestExt) (*synth.CompletionResponse, error)
 	}); ok {
 		return mp.CompleteMultimodal(context.Background(), req)
 	}

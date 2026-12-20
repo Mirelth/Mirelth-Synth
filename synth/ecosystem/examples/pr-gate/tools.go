@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // rawOutputLimit 限制回传给 Agent 的原始工具链输出长度。

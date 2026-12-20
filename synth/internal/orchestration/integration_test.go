@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/stategraph"
 )
 
 // TestMultiAgentSystem_Integration 测试完整的Multi-Agent系统集成

@@ -1,13 +1,12 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func runMCP(args []string) error {
@@ -209,8 +208,8 @@ func mcpStart(args []string) error {
 		return fmt.Errorf("MCP server %q not found", name)
 	}
 
-	registry := synth.NewMCPRegistry()
-	registry.Register(synth.MCPClientConfig{
+	registry := tools.NewMCPRegistry()
+	registry.Register(tools.MCPClientConfig{
 		Name:    name,
 		Command: srvCfg.Command,
 		Args:    srvCfg.Args,
@@ -249,8 +248,8 @@ func mcpStop(args []string) error {
 	// 注意：由于 synth 是 CLI 工具，mcpStart 启动的进程的 registry 引用在进程退出时已丢失。
 	// 此处重新创建 registry 并注册配置后尝试 Stop，对 URL 类型 server 会关闭客户端连接，
 	// 对 command 类型 server 由于缺少进程句柄可能无法真正终止。
-	registry := synth.NewMCPRegistry()
-	registry.Register(synth.MCPClientConfig{
+	registry := tools.NewMCPRegistry()
+	registry.Register(tools.MCPClientConfig{
 		Name:    name,
 		Command: srvCfg.Command,
 		Args:    srvCfg.Args,
@@ -301,7 +300,7 @@ func mcpTest(args []string) error {
 		return fmt.Errorf("MCP server %q has no URL configured, cannot test", name)
 	}
 
-	client := synth.NewMCPClient(srvCfg.BaseURL)
+	client := tools.NewMCPClient(srvCfg.BaseURL)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -337,7 +336,7 @@ func mcpTools(args []string) error {
 		return fmt.Errorf("MCP server %q has no URL, please start it first", name)
 	}
 
-	client := synth.NewMCPClient(srvCfg.BaseURL)
+	client := tools.NewMCPClient(srvCfg.BaseURL)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

@@ -5,11 +5,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26+-00ADD8.svg)](https://golang.org)
 [![Zero CGO](https://img.shields.io/badge/CGO-0%20(%E7%BA%AF%20Go)-2ea44f.svg)](AGENTS.md)
-[![Version](https://img.shields.io/badge/version-8.1.1-2ea44f.svg)](docs/发布说明-v8.1.0.md)
+[![Version](https://img.shields.io/badge/version-9.0.0-2ea44f.svg)](synth/docs/CHANGELOG-v9.0.md)
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="最新发布"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[English (README.md)](README.md) · [v8.1.0 发布说明](docs/发布说明-v8.1.0.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
+[English (README.md)](README.md) · [v8.1.0 发布说明](docs/archive/发布说明-v8.1.0.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">
@@ -24,7 +24,7 @@
 
 ```bash
 # 从 GOPROXY 直接安装 CLI — 无需克隆仓库、无需本地 replace
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 
 # 创建并运行第一个 Agent（未设 API Key 时自动进入 Demo 模式，零 Token 跑通真实 ReAct 循环）
 synth init my-agent --template quickstart
@@ -71,11 +71,11 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ## 代码示例（v8.1 公共 API）
 
-既可一键导入完整汇总入口 `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`（484 个传递依赖），也可按场景单独导入轻量模块化公共子包以大幅收敛依赖体积：
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 个传递依赖，零第三方重依赖（纯标准库 + 多厂商 2026 LLM 能力）
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core` — 285 个传递依赖，不含 `grpc` / `wazero` / `pgx` / `yaml`
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/wasm` — 270 个传递依赖（`wazero` 沙箱与 Ed25519 验签）
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/a2a` — 360 个传递依赖（A2A HTTP JSON-RPC 与 gRPC 跨节点传输）
+既可一键导入完整汇总入口 `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"`（484 个传递依赖），也可按场景单独导入轻量模块化公共子包以大幅收敛依赖体积：
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm` — 209 个传递依赖，零第三方重依赖（纯标准库 + 多厂商 2026 LLM 能力）
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core` — 285 个传递依赖，不含 `grpc` / `wazero` / `pgx` / `yaml`
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm` — 270 个传递依赖（`wazero` 沙箱与 Ed25519 验签）
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a` — 360 个传递依赖（A2A HTTP JSON-RPC 与 gRPC 跨节点传输）
 
 ### 1. 最简 Agent
 
@@ -206,7 +206,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // 直接注册进 synth.ToolRegistry
 诚实是 API 表面的一部分，以下三项明确不上卖点表：
 
 - **世界模型维持 opt-in**：`synth.WithWorldModel()` 默认关闭——预注册 A/B 实验跑完 112 对（A 89/112 vs B 95/112，+5.4pp，McNemar p=0.1796），未达到 +15pp 且 p<0.05 的预设门槛，翻默认已正式否决（[docs/降级豁免登记-V7弧线.md](docs/降级豁免登记-V7弧线.md) E-1）。
-- **`EnhancedPlanner` 已于 v8.0.0 从公共 `pkg/` 移除**：其递归分解策略在短程 ReAct 任务上实测**反向显著 −47.8pp（p=0.001）**（[docs/v7.2-验收实验报告.md](docs/v7.2-验收实验报告.md)）。v8.0.0 已正式切除其公共导出，并通过 `pkg/v8_cut_scope_test.go` 锁死防复辟回归门。
+- **`EnhancedPlanner` 已于 v8.0.0 从公共 `pkg/` 移除**：其递归分解策略在短程 ReAct 任务上实测**反向显著 −47.8pp（p=0.001）**（[docs/archive/v7.2-验收实验报告.md](docs/archive/v7.2-验收实验报告.md)）。v8.0.0 已正式切除其公共导出，并通过 `pkg/v8_cut_scope_test.go` 锁死防复辟回归门。
 - **Agent 自写工具仍属研究阻塞**：安全沙箱这一半是真实可运行的——WASM 工具必须在 Ed25519 验签通过后于 `wazero` 沙箱内隔离执行、宿主零编译零加载；但“让 Agent 自主产出生产级 WASM 工具”的生成器尚未生产化。
 
 ---
@@ -230,7 +230,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // 直接注册进 synth.ToolRegistry
 
 ```text
 Mirelth-Synth/
-├── synth/                  # 核心 Go 框架主模块（github.com/Mirelth/Mirelth-Synth/v8）
+├── synth/                  # 核心 Go 框架主模块（github.com/Mirelth/Mirelth-Synth/v9）
 │   ├── pkg/                # v8.0 瘦身后的唯一公共 API 入口
 │   ├── internal/           # ReAct 微内核、A2A、记忆、工具、Pool、安全、OTel
 │   ├── cmd/synth/          # CLI（init / run / migrate / a2a / doctor / profile / mcp / ...）

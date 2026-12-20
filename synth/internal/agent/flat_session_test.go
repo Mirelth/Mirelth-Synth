@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 // mockAgent 用于测试的模拟 Agent
@@ -29,6 +29,18 @@ func (m *mockAgent) Run(ctx context.Context, msg Message) (*Response, error) {
 	}
 	return m.response, nil
 }
+
+func (m *mockAgent) StreamRun(_ context.Context, _ Message) (<-chan StreamEvent, error) {
+	ch := make(chan StreamEvent)
+	close(ch)
+	return ch, nil
+}
+
+func (m *mockAgent) Stop() {}
+
+func (m *mockAgent) Stats() AgentStats { return AgentStats{} }
+
+func (m *mockAgent) Name() string { return "mock-agent" }
 
 // TestUserMessage 测试创建用户消息
 func TestUserMessage(t *testing.T) {

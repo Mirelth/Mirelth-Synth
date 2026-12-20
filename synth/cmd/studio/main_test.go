@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
 )
 
 // TestBuildStudioHandlerReal 生产路径回归：默认装配必须注入真实服务。

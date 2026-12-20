@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/metrics"
-	obsotel "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability/export/otel"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/metrics"
+	obsotel "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability/export/otel"
 )
 
 // DefaultServiceVersion 是轻量入口（pkg/core）使用的服务版本占位。

@@ -2,7 +2,7 @@
 // 本包零第三方重依赖（无 sqlite/grpc/wazero/pgx/yaml），适合只需要统一 LLM 调用与流式工具增量的 Go 项目按需引入。
 package llm
 
-import "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+import "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 
 type (
 	Provider           = llm.Provider
@@ -31,6 +31,11 @@ type (
 	ResilientConfig    = llm.ResilientConfig
 	ResilientProvider  = llm.ResilientProvider
 	AzureConfig        = llm.AzureConfig
+
+	InMemoryCacheFullConfig = llm.InMemoryCacheFullConfig
+	CompletionRequestExt    = llm.CompletionRequestExt
+	ChatMessageExt          = llm.ChatMessageExt
+	MultimodalContent       = llm.MultimodalContent
 
 	OpenAIProvider           = llm.OpenAIProvider
 	AnthropicProvider        = llm.AnthropicProvider
@@ -68,6 +73,14 @@ var (
 	ConfigFromEnv          = llm.ConfigFromEnv
 	Float64Ptr             = llm.Float64Ptr
 	ResolveTemperature     = llm.ResolveTemperature
+
+	NewInMemoryCacheWithFullConfig = llm.NewInMemoryCacheWithFullConfig
+	NewOpenAIMultimodalProvider    = llm.NewOpenAIMultimodalProvider
+	NewAnthropicVisionProvider     = llm.NewAnthropicVisionProvider
+	NewGeminiMultimodalProvider    = llm.NewGeminiMultimodalProvider
+	NewUserMultimodalMessage       = llm.NewUserMultimodalMessage
+	NewTextContent                 = llm.NewTextContent
+	NewImageB64Content             = llm.NewImageB64Content
 
 	ErrNotSupported        = llm.ErrNotSupported
 	ErrAPIKeyRequired      = llm.ErrAPIKeyRequired

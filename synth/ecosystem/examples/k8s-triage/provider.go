@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // plannedToolCall 是离线编排计划中的一步只读采样。

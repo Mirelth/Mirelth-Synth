@@ -18,24 +18,11 @@ import (
 // documentedStableModules 对应 docs/版本规范.md「稳定 API（Stable）」表中的模块文件。
 // 新增 Stable 模块时：1) 在 pkg/ 源文件加 `// Stability: Stable`；2) 同步更新本列表与 版本规范.md。
 var documentedStableModules = []string{
-	"a2a.go",
 	"agent.go",
-	"adapters.go",
-	"pool.go",
 	"tools.go",
 	"llm.go",
 	"memory.go",
-	"persist.go",
-	"pipeline.go",
-	"metrics.go",
-	"events.go",
-	"hooks.go",
-	"options.go",
 	"errors.go",
-	"guardrail.go",
-	"security.go",
-	"logger.go",
-	"otel.go",
 }
 
 var (

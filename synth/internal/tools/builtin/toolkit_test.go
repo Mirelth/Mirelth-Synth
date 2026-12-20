@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/concurrency"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/concurrency"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 func TestDefaultToolkit_AllTools(t *testing.T) {

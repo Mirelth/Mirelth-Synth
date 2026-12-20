@@ -4,55 +4,80 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sync"
+	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	core "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
 )
+
+type task struct {
+	id        string
+	title     string
+	prompt    string
+	sessionID string
+}
+
+type taskResult struct {
+	id       string
+	title    string
+	duration time.Duration
+	err      error
+}
 
 func main() {
 	fmt.Println("=== {{.ProjectName}}: 多 Agent 协作 ===")
 
-	// 从环境变量读取 LLM 配置
-	cfg := synth.ConfigFromEnv("")
+	cfg := core.ConfigFromEnv("")
 	if cfg.APIKey == "" {
 		log.Fatal("set SYNTH_LLM_API_KEY env var, e.g.: set SYNTH_LLM_API_KEY=sk-xxx")
 	}
-
-	provider, err := synth.NewOpenAIProvider(cfg)
+	provider, err := core.NewOpenAIProvider(cfg)
 	if err != nil {
 		log.Fatalf("create provider failed: %v", err)
 	}
 
-	// 使用 Pool 进行多 Agent 调度
-	pool := synth.NewPool(synth.PoolConfig{
-		MaxConcurrency: 3,
-		DefaultAgent: synth.ReActAgentConfig{
-			SystemPrompt: "you are a task processing assistant",
-			MaxTurns:     5,
-		},
-	})
-	defer pool.Close()
-
-	pool.SetModel(provider)
-
-	tasks := []synth.TaskConfig{
-		{ID: "task-1", Title: "data collection", Prompt: "collect relevant data", SessionID: "session-001"},
-		{ID: "task-2", Title: "analysis", Prompt: "analyze collected data", SessionID: "session-001"},
-		{ID: "task-3", Title: "report generation", Prompt: "generate analysis report", SessionID: "session-001"},
-	}
-
-	results, err := pool.Dispatch(context.Background(), tasks)
+	baseAgent, err := core.NewAgent("{{.ProjectName}}", "you are a task processing assistant", provider,
+		core.WithMaxTurns(5),
+	)
 	if err != nil {
-		log.Fatalf("pool dispatch failed: %v", err)
+		log.Fatalf("create agent failed: %v", err)
 	}
 
+	tasks := []task{
+		{id: "task-1", title: "data collection", prompt: "collect relevant data", sessionID: "session-001"},
+		{id: "task-2", title: "analysis", prompt: "analyze collected data", sessionID: "session-001"},
+		{id: "task-3", title: "report generation", prompt: "generate analysis report", sessionID: "session-001"},
+	}
+
+	results := make([]taskResult, len(tasks))
+	var wg sync.WaitGroup
+	for i, tk := range tasks {
+		wg.Add(1)
+		go func(idx int, item task) {
+			defer wg.Done()
+			start := time.Now()
+			cloned := baseAgent.CloneForSession(item.sessionID)
+			_, runErr := cloned.Run(context.Background(), core.UserMessage(item.prompt))
+			results[idx] = taskResult{
+				id:       item.id,
+				title:    item.title,
+				duration: time.Since(start),
+				err:      runErr,
+			}
+		}(i, tk)
+	}
+	wg.Wait()
+
+	completed, failed := 0, 0
 	for _, r := range results {
 		status := "成功"
-		if r.Error != nil {
-			status = r.Error.Error()
+		if r.err != nil {
+			status = r.err.Error()
+			failed++
+		} else {
+			completed++
 		}
-		fmt.Printf("任务 [%s] %s: %s (耗时 %v)\n", r.TaskID, r.Task.Title, status, r.Duration)
+		fmt.Printf("任务 [%s] %s: %s (耗时 %v)\n", r.id, r.title, status, r.duration)
 	}
-
-	stats := pool.Stats()
-	fmt.Printf("\nStats: completed=%d, failed=%d\n", stats.CompletedTasks, stats.FailedTasks)
+	fmt.Printf("\nStats: completed=%d, failed=%d\n", completed, failed)
 }

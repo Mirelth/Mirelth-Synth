@@ -4,12 +4,12 @@ go 1.26.11
 
 replace (
 	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0 => ../../../../pgvector
-	github.com/Mirelth/Mirelth-Synth/v8 => ../../../..
+	github.com/Mirelth/Mirelth-Synth/v9 => ../../../..
 	github.com/Mirelth/Mirelth-Synth/wasm => ../../../../wasm
 )
 
 require (
-	github.com/Mirelth/Mirelth-Synth/v8 v8.0.0
+	github.com/Mirelth/Mirelth-Synth/v9 v9.0.0
 	github.com/cloudwego/eino v0.9.23
 	github.com/firebase/genkit/go v1.14.0
 	google.golang.org/adk v1.11.0

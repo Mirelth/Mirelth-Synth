@@ -1,11 +1,13 @@
 package suite
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/pool"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 	"context"
 	"fmt"
 	"testing"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // BenchmarkLatency 基准：Agent 延迟
@@ -23,19 +25,19 @@ func BenchmarkLatency(b *testing.B) {
 
 // BenchmarkConcurrent 基准：并发 Agent 吞吐量
 func BenchmarkConcurrent(b *testing.B) {
-	pool := synth.NewPool(synth.PoolConfig{
+	p := pool.NewPool(pool.PoolConfig{
 		MaxConcurrency: 10,
-		DefaultAgent: synth.ReActAgentConfig{
+		DefaultAgent: pool.ReActAgentConfig{
 			SystemPrompt: "你是助手",
 			MaxTurns:     3,
 		},
 	})
-	defer pool.Close()
-	pool.SetModel(&benchMockLLM{})
+	defer p.Close()
+	p.SetModel(&benchMockLLM{})
 
-	tasks := make([]synth.TaskConfig, 10)
+	tasks := make([]pool.TaskConfig, 10)
 	for i := range tasks {
-		tasks[i] = synth.TaskConfig{
+		tasks[i] = pool.TaskConfig{
 			ID:     fmt.Sprintf("bench-%d", i),
 			Title:  "基准测试",
 			Prompt: "处理任务",
@@ -44,7 +46,7 @@ func BenchmarkConcurrent(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = pool.Dispatch(context.Background(), tasks)
+		_, _ = p.Dispatch(context.Background(), tasks)
 	}
 }
 
@@ -90,7 +92,7 @@ func BenchmarkMemoryLatency(b *testing.B) {
 // BenchmarkVectorSearch 基准：向量搜索延迟
 func BenchmarkVectorSearch(b *testing.B) {
 	ctx := context.Background()
-	store := synth.NewVectorStore(128)
+	store := memory.NewVectorStore(128)
 	vectors := make([][]float32, 10000)
 	for i := range vectors {
 		v := make([]float32, 128)

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
 )
 
 func main() {

@@ -1,7 +1,7 @@
 // adapters_devui.go — Studio 离线开发者面板（Playground / StateGraph & HITL /
 // WASM 安全 / Eval 回归）的真实运行时适配器。
 //
-// 安全边界（INV-0 A1）：本文件仅通过主模块薄封装 github.com/Mirelth/Mirelth-Synth/v8/synth/wasm
+// 安全边界（INV-0 A1）：本文件仅通过主模块薄封装 github.com/Mirelth/Mirelth-Synth/v9/synth/wasm
 // 做静态审计与验签，禁止直接 import github.com/tetratelabs/wazero。
 package studio
 
@@ -20,11 +20,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/eval"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/eval"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 // ===== 1. Interactive Playground 真实 Agent 适配器 =====

@@ -1,5 +1,5 @@
 // {{.ProjectName}} — Agent with RAG template
-// 展示如何在 Agent 上启用知识库检索 (RAG),让 Agent 在回答前
+// 展示如何在 Agent 上启用知识库检索 (RAG)，让 Agent 在回答前
 // 自动查询相关文档并注入上下文。
 //
 // 前置条件：
@@ -21,15 +21,15 @@ import (
 	"os"
 	"path/filepath"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	core "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
 )
 
 func main() {
-	cfg := synth.ConfigFromEnv("")
+	cfg := core.ConfigFromEnv("")
 	if cfg.APIKey == "" {
 		log.Fatal("set SYNTH_LLM_API_KEY env var")
 	}
-	provider, err := synth.NewOpenAIProvider(cfg)
+	provider, err := core.NewOpenAIProvider(cfg)
 	if err != nil {
 		log.Fatalf("create provider failed: %v", err)
 	}
@@ -43,16 +43,16 @@ func main() {
 	fmt.Printf("Loaded %d knowledge documents\n", len(docs))
 
 	// 构造 RAG 配置
-	ragConfig := synth.RAGConfig{
+	ragConfig := core.RAGConfig{
 		Provider: newSimpleRAG(docs),
-		Mode:     synth.RAGModeAuto, // 每一轮都检索
+		Mode:     core.RAGModeAuto, // 每一轮都检索
 		TopK:     3,
 		MinScore: 0.3,
 	}
 
-	agent, err := synth.NewAgent("{{.ProjectName}}", "你是一个基于知识库回答问题的助手", provider,
-		synth.WithMaxTurns(10),
-		synth.WithRAG(ragConfig),
+	agt, err := core.NewAgent("{{.ProjectName}}", "你是一个基于知识库回答问题的助手", provider,
+		core.WithMaxTurns(10),
+		core.WithRAG(ragConfig),
 	)
 	if err != nil {
 		log.Fatalf("create agent failed: %v", err)
@@ -62,8 +62,7 @@ func main() {
 	question := "知识库里有什么内容?"
 	fmt.Printf("\nQuestion: %s\n", question)
 
-	resp, err := agent.Run(context.Background(),
-		synth.UserMessage(question))
+	resp, err := agt.Run(context.Background(), core.UserMessage(question))
 	if err != nil {
 		log.Fatalf("call failed: %v", err)
 	}
@@ -77,14 +76,10 @@ func loadKnowledge(dir string) ([]string, error) {
 		return nil, err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".txt" {
 			continue
 		}
-		if filepath.Ext(entry.Name()) != ".txt" {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
 		if err != nil {
 			return nil, err
 		}
@@ -93,8 +88,7 @@ func loadKnowledge(dir string) ([]string, error) {
 	return docs, nil
 }
 
-// simpleRAG 是个极简的 RAG provider,基于子串匹配。
-// 生产环境应替换为向量检索 (VectorStore)。
+// simpleRAG 是极简 RAG provider 演示；生产环境可替换为向量检索。
 type simpleRAG struct {
 	docs []string
 }
@@ -103,11 +97,10 @@ func newSimpleRAG(docs []string) *simpleRAG {
 	return &simpleRAG{docs: docs}
 }
 
-func (r *simpleRAG) Search(ctx context.Context, query string, topK int) ([]*synth.RAGDocument, error) {
-	var results []*synth.RAGDocument
+func (r *simpleRAG) Search(_ context.Context, _ string, topK int) ([]*core.RAGDocument, error) {
+	var results []*core.RAGDocument
 	for i, doc := range r.docs {
-		// 简化版：文档 ID 用索引
-		results = append(results, &synth.RAGDocument{
+		results = append(results, &core.RAGDocument{
 			ID:      fmt.Sprintf("doc-%d", i),
 			Content: doc,
 			Score:   1.0,

@@ -1,4 +1,4 @@
-module github.com/Mirelth/Mirelth-Synth/v8/synth/operator
+module github.com/Mirelth/Mirelth-Synth/v9/synth/operator
 
 go 1.26.0
 

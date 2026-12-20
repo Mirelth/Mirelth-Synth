@@ -1,6 +1,6 @@
 package llm
 
-import "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+import "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 
 // ===== 云厂商托管 LLM Provider（AWS Bedrock / Google Vertex AI） =====
 

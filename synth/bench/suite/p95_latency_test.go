@@ -1,6 +1,7 @@
 package suite
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
 	"context"
 	"fmt"
 	"io"
@@ -10,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // TestMain 抑制基准期间的 Agent INFO 日志，避免干扰输出解析。
@@ -103,7 +104,7 @@ func BenchmarkP95AgentRun(b *testing.B) {
 
 // BenchmarkP95ToolCall 关键路径二：工具调用延迟分布（MockLLM + 文件系统工具）。
 func BenchmarkP95ToolCall(b *testing.B) {
-	fs, err := synth.NewFileSystem("/")
+	fs, err := builtin.NewFileSystem("/")
 	if err != nil {
 		b.Fatal(err)
 	}

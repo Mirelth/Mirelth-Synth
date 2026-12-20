@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/bench/competitors"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/bench/competitors"
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 )

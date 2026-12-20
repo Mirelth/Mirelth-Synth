@@ -4,8 +4,8 @@
 package skills
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	internal "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	internal "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/skills"
 )
 
 // Skill 可复用的多步骤/指令技能抽象。

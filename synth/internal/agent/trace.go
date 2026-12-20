@@ -1,7 +1,7 @@
 package agent
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/trace"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/trace"
 )
 
 // SpanKind Span 类型

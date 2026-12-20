@@ -1,7 +1,7 @@
 // pr-gate — 代码安全与合规门禁单二进制（Synth v8 参考应用）。
 //
 // 设计要点：
-//  1. 零依赖：仅使用 Go 标准库 + github.com/Mirelth/Mirelth-Synth/v8/synth/pkg 公共 API。
+//  1. 零依赖：仅使用 Go 标准库 + github.com/Mirelth/Mirelth-Synth/v9/synth/pkg 公共 API。
 //  2. 四项确定性检查：go vet、go test、正则规则集、策略合规基线，全部本地执行，无网络。
 //  3. 零凭据可跑：未配置模型时由确定性离线编排器依次驱动四个真实检查工具并给出判定。
 //  4. CI 语义：退出码 0 通过 / 2 阻断 / 1 执行错误，可直接作为 PR 合并门禁。
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // 退出码语义固定，供 CI 直接消费。

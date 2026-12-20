@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
 )
 
 // deployNode 模拟高危工具节点：未获得人工批准则中断。

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/transport"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/bus"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/transport"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"

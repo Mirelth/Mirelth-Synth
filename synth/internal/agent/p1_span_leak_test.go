@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // recordingSpan 记录自身是否已闭合的 Span 实现（测试专用）。

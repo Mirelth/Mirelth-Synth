@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"fmt"
 	"os"
@@ -8,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // demoExecutor 把开放协议任务桥接到 synth Agent（Demo 模式 provider）。
@@ -78,7 +79,7 @@ func execDelayFromEnv() time.Duration {
 }
 
 // Execute 执行任务：提取 user 消息文本 → 调 synth Agent → 结果写入 Status.Message。
-func (e *demoExecutor) Execute(ctx context.Context, task *synth.OpenTask) (*synth.OpenTask, error) {
+func (e *demoExecutor) Execute(ctx context.Context, task *a2a.OpenTask) (*a2a.OpenTask, error) {
 	text := userTextOf(task)
 
 	// 串行化：Demo Agent 不保证并发 Run 安全
@@ -97,14 +98,14 @@ func (e *demoExecutor) Execute(ctx context.Context, task *synth.OpenTask) (*synt
 	}
 
 	// 构造新任务返回（不写共享 task，锁内拷回由 server 完成）
-	out := &synth.OpenTask{
+	out := &a2a.OpenTask{
 		ID:        task.ID,
 		ContextID: task.ContextID,
 		Messages:  task.Messages,
 	}
-	out.Status.State = synth.OpenTaskCompleted
+	out.Status.State = a2a.OpenTaskCompleted
 	out.Status.Timestamp = time.Now()
-	resultMsg := synth.NewTextMessage("agent", resp.Content)
+	resultMsg := a2a.NewTextMessage("agent", resp.Content)
 	out.Status.Message = &resultMsg
 	out.Metadata = map[string]any{
 		"agent_name": demoAgentName,
@@ -121,7 +122,7 @@ func (e *demoExecutor) Cancel(ctx context.Context, taskID string) error {
 }
 
 // userTextOf 提取任务消息中的 user 文本（取第一条 user 消息的全部 text part）。
-func userTextOf(task *synth.OpenTask) string {
+func userTextOf(task *a2a.OpenTask) string {
 	for _, msg := range task.Messages {
 		if msg.Role != "user" {
 			continue

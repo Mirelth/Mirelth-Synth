@@ -11,6 +11,7 @@
 package soak
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
 	"context"
 	"fmt"
 	"os"
@@ -20,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm/soak"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm/soak"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // mixedProvider 确定性混合流量 Provider：Complete 给结论（QA 轮收尾），
@@ -133,7 +134,7 @@ func TestSoak_MixedTraffic(t *testing.T) {
 
 	workdir := t.TempDir()
 	registry := synth.NewToolRegistry()
-	fsTool, err := synth.NewFileSystem(workdir)
+	fsTool, err := builtin.NewFileSystem(workdir)
 	if err != nil {
 		t.Fatalf("NewFileSystem: %v", err)
 	}

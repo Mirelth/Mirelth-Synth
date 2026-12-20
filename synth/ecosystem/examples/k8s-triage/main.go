@@ -1,7 +1,7 @@
 // k8s-triage — 只读 Kubernetes 集群故障巡检单二进制（Synth v8 参考应用）。
 //
 // 设计要点：
-//  1. 零依赖：仅使用 Go 标准库 + github.com/Mirelth/Mirelth-Synth/v8/synth/pkg 公共 API，
+//  1. 零依赖：仅使用 Go 标准库 + github.com/Mirelth/Mirelth-Synth/v9/synth/pkg 公共 API，
 //     不引入 k8s.io/client-go 等第三方包；集群访问全部通过 os/exec 调用 kubectl。
 //  2. 只读边界：子命令白名单 + 写操作参数黑名单 + argv 直exec（不经 shell），
 //     任何 apply/delete/patch/exec/port-forward 等请求在调用 kubectl 前即被拒绝。
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // 退出码语义固定，供 CI 直接消费。

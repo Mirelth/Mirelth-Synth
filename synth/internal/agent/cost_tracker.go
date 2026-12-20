@@ -2,8 +2,8 @@
 package agent
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cost"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/cost"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 // CostRecord 单次成本记录

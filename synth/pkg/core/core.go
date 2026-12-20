@@ -5,11 +5,11 @@
 package core
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
 )
 
 type (
@@ -28,6 +28,9 @@ type (
 	StreamEventType = agent.StreamEventType
 	Session         = agent.Session
 	SessionOption   = agent.SessionOption
+	MetricsRecorder = agent.MetricsRecorder
+	RAGConfig       = agent.RAGConfig
+	RAGDocument     = agent.RAGDocument
 
 	AGUIHandler    = agent.AGUIHandler
 	AGUIEvent      = agent.AGUIEvent
@@ -66,6 +69,8 @@ const (
 	RoleAssistant = agent.RoleAssistant
 	RoleTool      = agent.RoleTool
 
+	RAGModeAuto = agent.RAGModeAuto
+
 	StreamEventToken         = agent.StreamEventToken
 	StreamEventThought       = agent.StreamEventThought
 	StreamEventThinking      = agent.StreamEventThinking
@@ -101,6 +106,9 @@ var (
 	WithSessionID   = agent.WithSessionID
 	WithToolkit     = agent.WithToolkit
 	WithMemory      = agent.WithMemory
+	WithCache       = agent.WithCache
+	WithRAG         = agent.WithRAG
+	WithMetrics     = agent.WithMetrics
 	WithFileScope   = agent.WithFileScope
 	WithInputGuard  = agent.WithInputGuard
 	UserMessage     = agent.UserMessage

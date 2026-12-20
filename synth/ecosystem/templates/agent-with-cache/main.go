@@ -17,28 +17,29 @@ import (
 	"fmt"
 	"log"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	core "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
+	synthllm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm"
 )
 
 func main() {
-	cfg := synth.ConfigFromEnv("")
+	cfg := core.ConfigFromEnv("")
 	if cfg.APIKey == "" {
 		log.Fatal("set SYNTH_LLM_API_KEY env var")
 	}
-	provider, err := synth.NewOpenAIProvider(cfg)
+	provider, err := core.NewOpenAIProvider(cfg)
 	if err != nil {
 		log.Fatalf("create provider failed: %v", err)
 	}
 
 	// 启用 LLM 缓存（简化配置：仅 maxSize + minScore，无 embedding）
-	cache := synth.NewInMemoryCacheWithFullConfig(synth.InMemoryCacheFullConfig{
+	cache := synthllm.NewInMemoryCacheWithFullConfig(synthllm.InMemoryCacheFullConfig{
 		MaxSize:  1000,
 		MinScore: 0.8,
 	})
 
-	agent, err := synth.NewAgent("{{.ProjectName}}", "you are a helpful assistant", provider,
-		synth.WithMaxTurns(10),
-		synth.WithCache(cache),
+	agt, err := core.NewAgent("{{.ProjectName}}", "you are a helpful assistant", provider,
+		core.WithMaxTurns(10),
+		core.WithCache(cache),
 	)
 	if err != nil {
 		log.Fatalf("create agent failed: %v", err)
@@ -46,8 +47,7 @@ func main() {
 
 	// 第一次调用 — 真实请求 LLM
 	fmt.Println("=== First call ===")
-	resp1, err := agent.Run(context.Background(),
-		synth.UserMessage("用一句话介绍 Go 语言"))
+	resp1, err := agt.Run(context.Background(), core.UserMessage("用一句话介绍 Go 语言"))
 	if err != nil {
 		log.Fatalf("call failed: %v", err)
 	}
@@ -55,8 +55,7 @@ func main() {
 
 	// 第二次相同调用 — 应命中缓存
 	fmt.Println("\n=== Second call ===")
-	resp2, err := agent.Run(context.Background(),
-		synth.UserMessage("用一句话介绍 Go 语言"))
+	resp2, err := agt.Run(context.Background(), core.UserMessage("用一句话介绍 Go 语言"))
 	if err != nil {
 		log.Fatalf("call failed: %v", err)
 	}

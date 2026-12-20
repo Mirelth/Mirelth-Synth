@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/bench/competitors"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/bench/competitors"
 	"google.golang.org/adk/agent"
 	"google.golang.org/adk/agent/llmagent"
 	"google.golang.org/adk/model"

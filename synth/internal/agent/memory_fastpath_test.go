@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 // memoryCapableMock 实现 MemoryCapable + Agent。

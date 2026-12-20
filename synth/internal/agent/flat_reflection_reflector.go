@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 // Reflector 定义自我反思和纠错接口

@@ -1,14 +1,15 @@
 package main
 
 import (
+	synthllm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm"
 	"context"
 	"fmt"
 	"log"
 	"os"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -33,7 +34,7 @@ func runGeminiProvider(apiKey string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	provider, err := synth.NewGeminiMultimodalProvider(synth.Config{
+	provider, err := synthllm.NewGeminiMultimodalProvider(synth.Config{
 		APIKey: apiKey,
 		Model:  "gemini-2.0-flash",
 	})

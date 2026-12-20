@@ -1,7 +1,7 @@
 package core
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
 )
 
 // SessionHistoryStore 管理 Runner 多轮会话消息历史。

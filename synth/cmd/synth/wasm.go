@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	synthwasm "github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+	synthwasm "github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 const wasmUsage = `Usage: synth wasm <subcommand> [arguments]

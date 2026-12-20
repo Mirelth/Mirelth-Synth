@@ -4,6 +4,25 @@
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-20
+
+> 主版本切版与大瘦身收官：SIV 模块路径 `/v8` → `/v9`，9 个重型外围包（含 `worldmodel/`）迁至独立 `contrib/`，`synth/internal/agent/` 直接子目录 36 → **12**，伞包 `synth/pkg` 导出面收敛至 **143** 符号，清理 8 个低价值覆盖率补强测试，归档 38 篇历史文档并固化 4 项架构防膨胀预算门禁。
+> 版本真值：`synth/pkg/agent.go` `const Version` = 9.0.0；完整发版记录见 [`synth/docs/CHANGELOG-v9.0.md`](../synth/docs/CHANGELOG-v9.0.md)。
+
+### Changed — 破坏性变更（breaking）
+
+- **SIV 模块路径升级**：主模块路径由 `github.com/Mirelth/Mirelth-Synth/v8` 升级为 `github.com/Mirelth/Mirelth-Synth/v9`（`synth/operator` 同步为 `/v9/synth/operator`）；`synth migrate` 默认前缀更新为 `/v8` → `/v9`。
+- **外围重包迁至 `contrib/`（共 9 个，不加入默认 `go.work`/`go test`）**：`cluster`、`chaos`、`debugger`、`learning`、`autonomy`、`realtime`、`marketplace`、`admin`、`worldmodel`（2026-12-20 维护者批准 Option C）。
+- **伞包瘦身与编排栈收敛**：`synth/pkg` 导出符号由 ~1,069 降至 **143**；移除 `dag`/`workflow`/`strategy`/`collaboration`/`self_bootstrap` 与 legacy MCP/A2A 重复栈，拍平 12 个 `agent` 子包进 `package agent`。
+
+### Added
+
+- `synth studio` 离线 DevUI + `synth/pkg/studio` 四大后端适配器、`RunMiddleware`/`TurnMiddleware`/`ToolMiddleware` 中间件层、`synth/cmd/synth-check` 四项架构防膨胀预算门禁。
+
+### Fixed & Removed
+
+- 完成 6 项核心源码缺陷修复；清理 8 个冗余 `coverage_boost*`/`*_api_full_test.go` 文件（-2,567 行）；归档 38 篇历史文档至 `docs/archive/`（`docs/` 一级保留 18 篇）。
+
 ## [8.1.1] - 2026-12-16
 
 > 补丁发布：全面修复 GitHub Actions（CI / Supply Chain / Release）全线绿灯，并完成文档体系与纯 Go `v8.1` 口径对齐。
@@ -16,7 +35,7 @@
 ## [8.1.0] - 2026-12-15
 
 > 纯 Go 终极收官与能力全面对齐：`CGO_ENABLED=0` 零 Python CI 工具链、现代 Go 泛型 DX、`StateGraph[S]` / `GraphAgent` / `Runner`（含 SQLite 持久化与无泄漏锁）、`synth/pkg/skills` & `synth/pkg/eval`、MCP Streamable HTTP + OAuth 2.1、纯标准库 AWS Bedrock & Google Vertex AI、零 Node 离线 `synth studio` DevUI 四大面板，以及 `Pool` 冷启动优化（14,078 µs → 543 µs）。
-> 版本真值：`synth/pkg/agent.go` `const Version` = 8.1.0；完整发版说明见 [`docs/发布说明-v8.1.0.md`](发布说明-v8.1.0.md)。
+> 版本真值：`synth/pkg/agent.go` `const Version` = 8.1.0；完整发版说明见 [`docs/发布说明-v8.1.0.md`](archive/发布说明-v8.1.0.md)。
 
 ### Added
 
@@ -76,7 +95,7 @@
 > 改名发布：AgentPrimordia → Synth。破坏性变更集中在「路径与命名」，框架能力与行为契约未变。
 > 版本真值：`pkg/agent.go` `const Version` = 7.9.1。
 > 面向下游的迁移步骤见 [`迁移到-Synth.md`](迁移到-Synth.md)，发版摘要见
-> [`发布说明-v7.9.1.md`](发布说明-v7.9.1.md)。
+> [`发布说明-v7.9.1.md`](archive/发布说明-v7.9.1.md)。
 
 ### Changed — 行为变更（breaking，发布需通告）
 
@@ -112,7 +131,7 @@
 
 > 本版本累计发布 v7.6 / v7.7 / v7.8 三批工作与 2026-10-26 加固批次。
 > v7.6、v7.7 未单独发布（提交交错，无法回溯成独立 semver tag）；批次定位见
-> [`batch/v7.6` / `batch/v7.7` / `batch/v7.8`](版本状态-v7.6-v7.8.md)（非发布 tag，不入 Go proxy）。
+> [`batch/v7.6` / `batch/v7.7` / `batch/v7.8`](archive/版本状态-v7.6-v7.8.md)（非发布 tag，不入 Go proxy）。
 > 版本真值：`pkg/agent.go` `const Version` = 7.8.0。
 
 ### Changed — 行为变更（breaking，发布需通告）

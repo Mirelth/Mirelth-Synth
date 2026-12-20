@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
 )
 
 // defaultCheckpointDB 返回默认的 checkpoint 数据库路径

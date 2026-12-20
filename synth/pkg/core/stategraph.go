@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/stategraph"
 )
 
 // StateGraph 是有环状态图：静态边 + 条件边 + 循环边 + 并发扇出，支持 HITL 中断恢复与 Time-Travel。

@@ -145,3 +145,17 @@ NewWorkflowExecution
 # ---- agent.go（worldmodel 阴性实验 → contrib/worldmodel）----
 WithWorldModel
 WorldModelTracker
+
+# ---- A3 伞包退场代表符号（统一迁移至 synth/pkg/{core,llm,a2a,wasm,skills,eval,studio,logger}）----
+NewOpenInteropServer
+NewWASMSandbox
+NewPool
+NewGuardrailEngine
+NewMetrics
+NewBus
+NewHookManager
+NewACL
+NewPipeline
+NewHandoff
+NewGroupChat
+NewTelemetryProvider

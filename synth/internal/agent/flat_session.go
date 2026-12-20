@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 // SessionOption 是 NewSession 的函数式选项。

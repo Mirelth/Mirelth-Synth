@@ -245,6 +245,6 @@ Synth 在 `v8.0.0` 完成公共 API 瘦身与 SIV 模块升级（`/v7` → `/v8`
 | **Batch 6（L3 架构收口）** | ✅ 已完成 | 重复包收敛至 canonical 包；`wasm/` 与 `synth/wasm/` 边界统一；Workflow / DAG / Pipeline 全部收敛到 `StateGraph` 单一内核并刷新 API 契约基线 |
 | **Phase 1（现代 Go 泛型 DX）** | ✅ 已完成 | `NewTypedTool`、`RunTyped`、`RunContext` 导出至 `synth/pkg/core` 与 `synth/pkg`；Quickstart 切换至轻量 `synth/pkg/core` |
 | **Phase 2（核心能力与标杆应用）** | ✅ 已完成 | `StateGraph[S]` + SQLite Checkpoint + HITL Interrupt/Resume + `Fork` Time-Travel；自动 `ContextCompaction` + 隔离 Subagent；`synth studio` 运行时面板；`k8s-triage` 与 `pr-gate` 标杆应用 |
-| **Phase 3.1（可复现横向 Benchmark）** | ✅ 已完成 | 独立子模块 `synth/bench/competitors/runners/` 接入 Eino (`v0.9.23`)、ADK-Go (`v1.11.0`)、Genkit Go (`v1.14.0`) 并完成同机 4 臂实测与静态二进制体积对比（见 [`benchmark-report-v8.md`](benchmark-report-v8.md)） |
-| **Phase 3.2（技术传播材料）** | ✅ 已完成 | 发布 [`zero-cgo-single-binary-agent-runtime.md`](articles/zero-cgo-single-binary-agent-runtime.md) 与 [`ADOPTERS.md`](../ADOPTERS.md) 参考应用引导 |
+| **Phase 3.1（可复现横向 Benchmark）** | ✅ 已完成 | 独立子模块 `synth/bench/competitors/runners/` 接入 Eino (`v0.9.23`)、ADK-Go (`v1.11.0`)、Genkit Go (`v1.14.0`) 并完成同机 4 臂实测与静态二进制体积对比（见 [`benchmark-report-v8.md`](../benchmark-report-v8.md)） |
+| **Phase 3.2（技术传播材料）** | ✅ 已完成 | 发布 [`zero-cgo-single-binary-agent-runtime.md`](../articles/zero-cgo-single-binary-agent-runtime.md) 与 [`ADOPTERS.md`](../../ADOPTERS.md) 参考应用引导 |
 | **Phase 3.3（外部采用破零）** | 🟡 待社区推进 | 工程侧材料已齐备；`ADOPTERS.md` 当前仍为 0 家外部采用者，后续随社区发布与 issue 响应持续推进 |

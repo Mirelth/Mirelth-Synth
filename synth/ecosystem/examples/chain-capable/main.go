@@ -1,11 +1,12 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
 	"context"
 	"fmt"
 	"log"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // MockLLM 是示例用的模拟 LLM
@@ -50,12 +51,12 @@ func main() {
 	}
 	defer mem.Close()
 
-	hooks := synth.NewHookManager()
-	hooks.Register(synth.HookBeforeRun, func(ctx context.Context, hctx *synth.HookContext) error {
+	hooks := agent.NewHookManager()
+	hooks.Register(agent.HookBeforeRun, func(ctx context.Context, hctx *agent.HookContext) error {
 		fmt.Printf("[Hook] Agent 开始运行\n")
 		return nil
 	})
-	hooks.Register(synth.HookAfterRun, func(ctx context.Context, hctx *synth.HookContext) error {
+	hooks.Register(agent.HookAfterRun, func(ctx context.Context, hctx *agent.HookContext) error {
 		fmt.Printf("[Hook] Agent 运行完成\n")
 		return nil
 	})
@@ -65,7 +66,7 @@ func main() {
 		synth.WithMaxTurns(5),
 		synth.WithToolkit(registry),
 		synth.WithMemory(mem),
-		synth.WithHooks(hooks),
+		agent.WithHooks(hooks),
 	)
 	if err != nil {
 		log.Fatalf("创建 Agent 失败: %v", err)

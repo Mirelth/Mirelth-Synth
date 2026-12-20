@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {

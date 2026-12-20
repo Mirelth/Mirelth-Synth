@@ -479,15 +479,15 @@ func TestRunMigrateMissingFlagValue(t *testing.T) {
 	}
 }
 
-// TestDefaultMigratePrefixes 默认前缀必须是本仓库的 /v7 → /v8 模块路径。
+// TestDefaultMigratePrefixes 默认前缀必须是本仓库的 /v8 → /v9 模块路径。
 func TestDefaultMigratePrefixes(t *testing.T) {
-	if defaultMigrateFrom != "github.com/Mirelth/Mirelth-Synth/v7" {
-		t.Errorf("默认 from 应为 v7 模块路径，实际 %q", defaultMigrateFrom)
+	if defaultMigrateFrom != "github.com/Mirelth/Mirelth-Synth/v8" {
+		t.Errorf("默认 from 应为 v8 模块路径，实际 %q", defaultMigrateFrom)
 	}
-	if defaultMigrateTo != "github.com/Mirelth/Mirelth-Synth/v8" {
-		t.Errorf("默认 to 应为 v8 模块路径，实际 %q", defaultMigrateTo)
+	if defaultMigrateTo != "github.com/Mirelth/Mirelth-Synth/v9" {
+		t.Errorf("默认 to 应为 v9 模块路径，实际 %q", defaultMigrateTo)
 	}
-	if !strings.HasSuffix(defaultMigrateFrom, "/v7") || !strings.HasSuffix(defaultMigrateTo, "/v8") {
-		t.Error("默认前缀应体现 /v7 → /v8 的主版本迁移")
+	if !strings.HasSuffix(defaultMigrateFrom, "/v8") || !strings.HasSuffix(defaultMigrateTo, "/v9") {
+		t.Error("默认前缀应体现 /v8 → /v9 的主版本迁移")
 	}
 }

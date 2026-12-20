@@ -1,12 +1,13 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
 	"context"
 	"fmt"
 	"log"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // MockLLM 是示例用的模拟 LLM
@@ -33,8 +34,8 @@ func (m *MockLLM) Info() synth.ModelInfo {
 // mockRAGProvider 是示例用的模拟 RAG 提供者
 type mockRAGProvider struct{}
 
-func (m *mockRAGProvider) Search(ctx context.Context, query string, topK int) ([]*synth.RAGDocument, error) {
-	return []*synth.RAGDocument{
+func (m *mockRAGProvider) Search(ctx context.Context, query string, topK int) ([]*agent.RAGDocument, error) {
+	return []*agent.RAGDocument{
 		{ID: "doc-1", Content: "Go 1.22 新特性：range over func", Score: 0.95, Source: "release-notes"},
 		{ID: "doc-2", Content: "Go 1.22 改进了 PGO 优化", Score: 0.82, Source: "performance-guide"},
 	}, nil
@@ -65,23 +66,23 @@ func main() {
 	fmt.Println()
 
 	// 创建 Agent 并注入多种能力
-	agent, err := synth.NewAgent("rag-agent", "你是一个知识库问答助手，根据检索到的信息回答用户问题。", &MockLLM{},
+	agt, err := synth.NewAgent("rag-agent", "你是一个知识库问答助手，根据检索到的信息回答用户问题。", &MockLLM{},
 		synth.WithMaxTurns(5),
-		synth.WithRAG(synth.RAGConfig{
-			Mode:     synth.RAGModeAuto,
+		agent.WithRAG(agent.RAGConfig{
+			Mode:     agent.RAGModeAuto,
 			Provider: &mockRAGProvider{},
 			TopK:     3,
 			MinScore: 0.5,
 		}),
-		synth.WithEvents(&mockEventPublisher{}),
-		synth.WithMetrics(&mockMetricsRecorder{}),
+		agent.WithEvents(&mockEventPublisher{}),
+		agent.WithMetrics(&mockMetricsRecorder{}),
 	)
 	if err != nil {
 		log.Fatalf("创建 Agent 失败: %v", err)
 	}
 
 	// 运行
-	resp, err := agent.Run(context.Background(), synth.UserMessage("Go 1.22 有什么新特性？"))
+	resp, err := agt.Run(context.Background(), synth.UserMessage("Go 1.22 有什么新特性？"))
 	if err != nil {
 		log.Fatalf("运行失败: %v", err)
 	}
@@ -90,13 +91,13 @@ func main() {
 	fmt.Printf("轮数: %d\n", resp.Metrics.TotalTurns)
 
 	// 验证 Capable 接口发现
-	if _, ok := any(agent).(synth.RAGCapable); ok {
+	if _, ok := any(agt).(agent.RAGCapable); ok {
 		fmt.Println("✓ RAG 能力已启用")
 	}
-	if _, ok := any(agent).(synth.EventCapable); ok {
+	if _, ok := any(agt).(agent.EventCapable); ok {
 		fmt.Println("✓ 事件发布能力已启用")
 	}
-	if _, ok := any(agent).(synth.MetricsCapable); ok {
+	if _, ok := any(agt).(agent.MetricsCapable); ok {
 		fmt.Println("✓ 指标记录能力已启用")
 	}
 }

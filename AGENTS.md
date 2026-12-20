@@ -24,7 +24,7 @@ Synth 是从 CodeCast 生产验证的 Agent 架构中提炼出的 **通用 Go Ag
 - `google.golang.org/grpc` + `google.golang.org/protobuf` + 间接依赖 `google.golang.org/genproto/googleapis/rpc` — **仅限 `internal/agent/a2a/` 及其子包，以及 `internal/agent/cluster/`（`grpc_bus.go`，跨节点消息复用 A2A gRPC 基础设施，见 V3.1 计划 3.2）与 `internal/agent/transport/`（`grpc.go`）** 使用；另允许 `pkg/a2a.go` 作为公共 API re-export 层引用 grpc 选项类型（§4.2 规定的 pkg 导出职责，v4.0-3 评审已确认）。用于实现 Agent2Agent 协议与跨节点传输（gRPC + protobuf 是该协议的事实标准）。
 - `go.etcd.io/etcd/client/v3` — etcd 客户端（G2-3 分布式检查点后端）。**仅限 `internal/persist/` 与 `internal/agent/cluster/` 下带 `etcd` build tag 的文件** 使用（persist 为检查点后端，cluster 为分布式 KV/服务发现）。etcd 是分布式强一致协调的行业标准协议，其客户端无 Go 标准库等价实现，符合 §2.2 硬性需求豁免。
 - `github.com/redis/go-redis/v9` — Redis 客户端（G2-3 分布式检查点后端）。**仅限 `internal/persist/` 下带 `redis` build tag 的文件** 使用。Redis 线协议客户端属行业标准实现，无法用标准库合理复现，符合 §2.2 硬性需求豁免。
-- `github.com/tetratelabs/wazero` — 纯 Go（CGO-free）WebAssembly 运行时（G3-3 WASM 执行）。**仅限工作区根 `wasm/` 模块（`github.com/Mirelth/Mirelth-Synth/wasm`）与主模块内 `wasm/` 包（`github.com/Mirelth/Mirelth-Synth/v8/synth/wasm/`）** 使用。WASM 运行时无标准库等价实现，wazero 为 CGO-free 纯 Go 实现，符合 §2.2 硬性需求豁免。该依赖同时是 code 层「沙箱受控释放」（§2.3）的隔离底座：除上述两处外任何包不得 import wazero（CI 断言 A1 强制）。
+- `github.com/tetratelabs/wazero` — 纯 Go（CGO-free）WebAssembly 运行时（G3-3 WASM 执行）。**仅限工作区根 `wasm/` 模块（`github.com/Mirelth/Mirelth-Synth/wasm`）与主模块内 `wasm/` 包（`github.com/Mirelth/Mirelth-Synth/v9/synth/wasm/`）** 使用。WASM 运行时无标准库等价实现，wazero 为 CGO-free 纯 Go 实现，符合 §2.2 硬性需求豁免。该依赖同时是 code 层「沙箱受控释放」（§2.3）的隔离底座：除上述两处外任何包不得 import wazero（CI 断言 A1 强制）。
 - `github.com/jackc/pgx/v5` + `pgvector/` 模块（`github.com/Mirelth/Mirelth-Synth/pgvector`，go.mod `replace => ../pgvector`）— PostgreSQL/pgvector 向量存储（`internal/memory/pgvector_store.go`）。pgx 为 PostgreSQL 事实标准驱动，无标准库等价实现，符合 §2.2 硬性需求豁免。**边界：pgx 仅由 pgvector 模块直接 require，内部代码不得直接 import pgx**。
 
 ### 2.2 依赖扩展的审批流程
@@ -44,7 +44,7 @@ Synth 是从 CodeCast 生产验证的 Agent 架构中提炼出的 **通用 Go Ag
 ### 2.3 code 层安全边界（宿主永久拒绝 + 沙箱受控释放）
 
 - INV-0：宿主进程运行期零写入、零编译、零加载任何 agent 生成的代码；
-  agent 生成代码唯一合法执行位置是 wazero WASM 沙箱（github.com/Mirelth/Mirelth-Synth/v8/synth/wasm/、
+  agent 生成代码唯一合法执行位置是 wazero WASM 沙箱（github.com/Mirelth/Mirelth-Synth/v9/synth/wasm/、
   工作区根 wasm/ 模块），且必须经签名验证与对抗测试后方可注册为工具。
 - 宿主边界由确定性断言 A1–A8 保证（定义见 docs/提案-code层沙箱受控释放.md §二），
   断言测试全部进 CI、失败即红；本边界属于确定性安全不变式，允许 100%/0 容忍
@@ -85,7 +85,6 @@ internal/
 │   ├── a2a/        — Agent2Agent 协议实现（JSON-RPC / SSE / 任务管理）
 │   ├── planning/   — 任务规划器
 │   ├── reflection/ — Agent 自反思能力
-│   ├── worldmodel/ — 世界模型（实体/关系/因果算子状态图；自 v6.1 起经 WithWorldModel() opt-in，**默认仍关闭**——v6.1 命题 1 已跑完 112 对未达标（+5.4pp, p=0.1796（官方）/ 0.2379（独立复算）；门 +15pp 且 p<0.05），**翻默认否决（D1 关闭，2026-10-12 登记）**；证据见 docs/降级豁免登记-V7弧线.md E-1、docs/E-1-世界模型最终报告.md、docs/实验性能力清单.md）
 │   └── tool_learning/ — 工具学习/自动发现
 ├── concurrency/    — 文件锁等并发原语
 ├── config/         — 配置热加载
@@ -139,7 +138,7 @@ pgvector/           — pgvector 向量存储扩展
   - **当前状态**：部分示例与插件仍直接依赖 `internal/*`，属于已知的技术债务，需逐步迁移至公共 API。
 - **`operator/`、`pgvector/`**：独立模块，与 `internal/` 通过 `pkg/` 或 CRD 解耦。
 - **code 层生成工具通道（v6.3 起）**：agent 生成工具的生成/彩排/注册链路位于
-  internal/tools/lifecycle/（生命周期框架）与 github.com/Mirelth/Mirelth-Synth/v8/synth/wasm/（沙箱执行），
+  internal/tools/lifecycle/（生命周期框架）与 github.com/Mirelth/Mirelth-Synth/v9/synth/wasm/（沙箱执行），
   依赖方向同上层规则；生成工件（WASM 字节码+清单）是数据不是代码——宿主编译
   与加载边界由 §2.3 INV-0 与断言 A1–A8 强制。沙箱执行 Go-only；跨语言消费通过
   A2A / MCP / AG-UI 网络协议接入（多语言 SDK 已归档，见 docs/archive/）。
@@ -151,7 +150,7 @@ pgvector/           — pgvector 向量存储扩展
 - Shell/Web 工具测试用 `httptest.Server` 或模拟，不需要真实网络
 - Memory 测试用 `WithInMemory()` 创建内存数据库
 - MockLLM 用于 agent/pool 层测试；DemoLLM 用于示例应用
-- 世界模型（internal/agent/worldmodel/）状态更新必须带断言一致性测试：同一任务轨迹上，状态图断言与消息序列回放结果逐条对账，不一致即测试失败（V7 路线图 §三随行项；回放断言准确率验收口径见 V7 §三命题 2；门落点 internal/agent/worldmodel_consistency_test.go）
+- 世界模型（原 `internal/agent/worldmodel/`）已于 v9.0（2026-12-20，维护者选择 Option C 批准修订本条）迁出主仓至 `contrib/worldmodel/`，主仓不再挂载 `worldmodel_consistency_test.go` 门禁。
 
 ## 6. 提交粒度
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 // ExampleNewAgent 演示创建一个基本的 ReAct Agent 并运行对话。
@@ -99,13 +99,4 @@ func ExampleGetErrorCode() {
 	code := synth.GetErrorCode(synth.ErrToolNotFound)
 	fmt.Println(code)
 	// Output: TOOL_001
-}
-
-// ExampleIsRetryable 演示判断错误是否可重试。
-func ExampleIsRetryable() {
-	fmt.Println(synth.IsRetryable(synth.ErrProviderTimeout))
-	fmt.Println(synth.IsRetryable(synth.ErrToolNotFound))
-	// Output:
-	// true
-	// false
 }

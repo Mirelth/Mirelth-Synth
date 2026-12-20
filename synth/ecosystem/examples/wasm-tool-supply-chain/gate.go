@@ -11,11 +11,10 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // pinnedGate 钉扎公钥集合上的工件验签门。
@@ -57,7 +56,7 @@ func (g *pinnedGate) Verify(artifact, signature, publicKey []byte) error {
 		return fmt.Errorf("签名公钥未在钉扎集合中（指纹 %s）", fingerprint(publicKey))
 	}
 	digest := sha256.Sum256(artifact)
-	if err := synth.WASMVerifySignature(artifact, signature, publicKey); err != nil {
+	if err := wasm.VerifySignature(artifact, signature, publicKey); err != nil {
 		return fmt.Errorf("验签失败（sha256=%s）: %w", hex.EncodeToString(digest[:8]), err)
 	}
 	return nil
@@ -65,7 +64,7 @@ func (g *pinnedGate) Verify(artifact, signature, publicKey []byte) error {
 
 // fingerprint 公钥指纹（SHA-256(公钥) 前 4 字节十六进制，与
 // wasm.KeyFingerprint 同口径；经 pkg 公共 API 计算）。
-func fingerprint(publicKey []byte) string { return synth.WASMKeyFingerprint(publicKey) }
+func fingerprint(publicKey []byte) string { return wasm.KeyFingerprint(publicKey) }
 
 // sha256Hex 工件摘要的十六进制（前 8 字节，供输出对账）。
 func sha256Hex(artifact []byte) string {

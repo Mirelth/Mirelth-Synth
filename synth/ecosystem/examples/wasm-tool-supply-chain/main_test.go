@@ -6,30 +6,31 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // newTestSandboxAdapter 构造独立沙箱 + 适配器（每个用例一份，避免互相污染）。
-func newTestSandboxAdapter(t *testing.T) (*synth.WASMSandbox, *synth.WASMToolAdapter) {
+func newTestSandboxAdapter(t *testing.T) (*wasm.Sandbox, *wasm.WASMToolAdapter) {
 	t.Helper()
 	sandbox := newSandbox()
 	t.Cleanup(func() { _ = sandbox.Close() })
-	return sandbox, synth.NewWASMToolAdapter(sandbox)
+	return sandbox, wasm.NewWASMToolAdapter(sandbox)
 }
 
 // signForTest 用新生成的 ed25519 密钥对签名工件，返回 (sig, pub)。
 func signForTest(t *testing.T, artifact []byte) ([]byte, []byte) {
 	t.Helper()
-	priv, _, err := synth.WASMGenerateKeyPair()
+	priv, _, err := wasm.GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("生成密钥对失败: %v", err)
 	}
-	sig, pub, err := synth.WASMSignWASM(artifact, priv)
+	sig, pub, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		t.Fatalf("签名工件失败: %v", err)
 	}
@@ -108,7 +109,7 @@ func TestWASMToolExecutesAndReconciles(t *testing.T) {
 func TestRejectUnsignedArtifact(t *testing.T) {
 	ctx := context.Background()
 	_, adapter := newTestSandboxAdapter(t)
-	err := adapter.RegisterTool(ctx, synth.WASMToolMetadata{
+	err := adapter.RegisterTool(ctx, wasm.ToolMetadata{
 		Name:        "unsigned-tool",
 		ExecuteFunc: exportExecute,
 		Version:     toolVersion,
@@ -141,11 +142,11 @@ func TestRejectUnpinnedKey(t *testing.T) {
 func TestRejectNonWASMArtifact(t *testing.T) {
 	ctx := context.Background()
 	artifact := []byte(shellArtifact)
-	priv, pub, err := synth.WASMGenerateKeyPair()
+	priv, pub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("生成密钥对失败: %v", err)
 	}
-	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	sig, _, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		t.Fatalf("签名失败: %v", err)
 	}
@@ -155,7 +156,7 @@ func TestRejectNonWASMArtifact(t *testing.T) {
 	}
 
 	_, adapter := newTestSandboxAdapter(t)
-	err = adapter.RegisterTool(ctx, synth.WASMToolMetadata{
+	err = adapter.RegisterTool(ctx, wasm.ToolMetadata{
 		Name:        "shell-tool",
 		ExecuteFunc: exportExecute,
 		Version:     toolVersion,
@@ -186,7 +187,7 @@ func TestRejectTamperedArtifact(t *testing.T) {
 		t.Fatalf("拒绝原因应为验签失败: %v", err)
 	}
 	// 直接调 pkg 验签 API 亦应失败（双重证据）。
-	if err := synth.WASMVerifySignature(tampered, sig, pub); err == nil {
+	if err := wasm.VerifySignature(tampered, sig, pub); err == nil {
 		t.Fatal("篡改工件经 pkg 验签 API 亦应失败")
 	}
 	// 原工件不得被篡改函数改动（副本语义）。

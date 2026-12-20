@@ -1,13 +1,14 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -24,7 +25,7 @@ func demonstrateCalculatorTool() {
 	fmt.Println("🔢 Calculator 计算器工具演示")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	calc := synth.NewCalculator()
+	calc := builtin.NewCalculator()
 
 	testCases := []struct {
 		name string
@@ -89,7 +90,7 @@ func demonstrateDateTimeTool() {
 	fmt.Println("📅 DateTime 日期时间工具演示")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	dt := synth.NewDateTime()
+	dt := builtin.NewDateTime()
 
 	testCases := []struct {
 		name string

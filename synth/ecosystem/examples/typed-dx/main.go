@@ -16,8 +16,8 @@ import (
 	"fmt"
 	"log"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 // WeatherInput 是工具入参：json tag 决定字段名，jsonschema tag 补充约束。

@@ -1,11 +1,12 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"strings"
 	"testing"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // TestDemoExecutorExecute Demo 模式执行器：委托任务后应完成并经 Status.Message
@@ -17,8 +18,8 @@ func TestDemoExecutorExecute(t *testing.T) {
 		t.Fatalf("newDemoExecutor: %v", err)
 	}
 
-	task := &synth.OpenTask{ID: "task-unit-1"}
-	task.Messages = []synth.OpenMessage{synth.NewTextMessage("user", demoPrompt)}
+	task := &a2a.OpenTask{ID: "task-unit-1"}
+	task.Messages = []a2a.OpenMessage{a2a.NewTextMessage("user", demoPrompt)}
 
 	out, err := exec.Execute(context.Background(), task)
 	if err != nil {
@@ -27,8 +28,8 @@ func TestDemoExecutorExecute(t *testing.T) {
 	if out.ID != task.ID {
 		t.Errorf("任务 ID 应保持 %q，实际 %q", task.ID, out.ID)
 	}
-	if out.Status.State != synth.OpenTaskCompleted {
-		t.Fatalf("终态应为 %s，实际 %s", synth.OpenTaskCompleted, out.Status.State)
+	if out.Status.State != a2a.OpenTaskCompleted {
+		t.Fatalf("终态应为 %s，实际 %s", a2a.OpenTaskCompleted, out.Status.State)
 	}
 	if out.Status.Message == nil {
 		t.Fatal("结果应经 Status.Message 回传（pkg 未导出 OpenArtifact 构造面）")
@@ -42,7 +43,7 @@ func TestDemoExecutorExecute(t *testing.T) {
 	}
 
 	// 原任务不得被执行器改写（锁内拷回由 server 负责）
-	if task.Status.State == synth.OpenTaskCompleted {
+	if task.Status.State == a2a.OpenTaskCompleted {
 		t.Error("Execute 不应就地改写入参 task 的状态")
 	}
 }
@@ -60,17 +61,17 @@ func TestDemoExecutorCancel(t *testing.T) {
 
 // TestUserTextOf 提取 user 消息文本；无 user 消息时返回空串。
 func TestUserTextOf(t *testing.T) {
-	task := &synth.OpenTask{ID: "t"}
-	task.Messages = []synth.OpenMessage{
-		synth.NewTextMessage("agent", "忽略我"),
-		synth.NewTextMessage("user", "委托内容"),
+	task := &a2a.OpenTask{ID: "t"}
+	task.Messages = []a2a.OpenMessage{
+		a2a.NewTextMessage("agent", "忽略我"),
+		a2a.NewTextMessage("user", "委托内容"),
 	}
 	if got := userTextOf(task); got != "委托内容" {
 		t.Errorf("userTextOf = %q，期望 %q", got, "委托内容")
 	}
 
-	empty := &synth.OpenTask{ID: "t2"}
-	empty.Messages = []synth.OpenMessage{synth.NewTextMessage("agent", "无用户消息")}
+	empty := &a2a.OpenTask{ID: "t2"}
+	empty.Messages = []a2a.OpenMessage{a2a.NewTextMessage("agent", "无用户消息")}
 	if got := userTextOf(empty); got != "" {
 		t.Errorf("无 user 消息应返回空串，实际 %q", got)
 	}
@@ -83,7 +84,7 @@ func TestBuildCardPassesInteropChecks(t *testing.T) {
 	if card.Version != synth.Version {
 		t.Errorf("card 版本应为框架真值 %q，实际 %q", synth.Version, card.Version)
 	}
-	report := synth.GenerateInteropReport(card, synth.DefaultInteropConfig())
+	report := a2a.GenerateInteropReport(card, a2a.DefaultInteropConfig())
 	if len(report.Checks) != 8 {
 		t.Fatalf("检查项应为 8 个，实际 %d", len(report.Checks))
 	}

@@ -24,15 +24,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/builtin"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence/create"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence/optimize"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence/create"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence/optimize"
 )
 
 // taskItem 题面

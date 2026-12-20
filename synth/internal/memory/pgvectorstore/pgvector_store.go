@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	agentpgvector "github.com/Mirelth/Mirelth-Synth/pgvector"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 const defaultTopK = 10

@@ -1,12 +1,13 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
 	"context"
 	"fmt"
 	"log"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // MockLLM 是示例用的模拟 LLM
@@ -71,25 +72,25 @@ func main() {
 	defer mem.Close()
 
 	// 创建 Hook 管理器
-	hooks := synth.NewHookManager()
-	hooks.Register(synth.HookBeforeRun, func(ctx context.Context, hctx *synth.HookContext) error {
+	hooks := agent.NewHookManager()
+	hooks.Register(agent.HookBeforeRun, func(ctx context.Context, hctx *agent.HookContext) error {
 		fmt.Printf("[Hook] Agent %s 开始运行\n", hctx.AgentID)
 		return nil
 	})
-	hooks.Register(synth.HookAfterRun, func(ctx context.Context, hctx *synth.HookContext) error {
+	hooks.Register(agent.HookAfterRun, func(ctx context.Context, hctx *agent.HookContext) error {
 		fmt.Printf("[Hook] Agent %s 运行完成\n", hctx.AgentID)
 		return nil
 	})
 
 	// 创建生产级 Agent：一次性注入全部能力
-	agent, err := synth.NewAgent("production-agent", "你是一个代码审查助手，负责检查代码质量并提出改进建议。", &MockLLM{},
+	agt, err := synth.NewAgent("production-agent", "你是一个代码审查助手，负责检查代码质量并提出改进建议。", &MockLLM{},
 		synth.WithMaxTurns(10),
 		synth.WithSessionID("prod-session-001"),
 		synth.WithToolkit(registry),
 		synth.WithMemory(mem),
-		synth.WithHooks(hooks),
-		synth.WithEvents(&mockEventPublisher{}),
-		synth.WithMetrics(&mockMetricsRecorder{}),
+		agent.WithHooks(hooks),
+		agent.WithEvents(&mockEventPublisher{}),
+		agent.WithMetrics(&mockMetricsRecorder{}),
 		synth.WithFileScope([]string{"./src", "./test"}),
 	)
 	if err != nil {
@@ -97,7 +98,7 @@ func main() {
 	}
 
 	// 运行
-	resp, err := agent.Run(context.Background(), synth.UserMessage("审查 src/main.go 的代码质量"))
+	resp, err := agt.Run(context.Background(), synth.UserMessage("审查 src/main.go 的代码质量"))
 	if err != nil {
 		log.Fatalf("运行失败: %v", err)
 	}
@@ -107,19 +108,19 @@ func main() {
 
 	// 验证所有能力
 	fmt.Println("\n能力检查:")
-	if _, ok := any(agent).(synth.MemoryCapable); ok {
+	if _, ok := any(agt).(agent.MemoryCapable); ok {
 		fmt.Println("  ✓ 记忆存储")
 	}
-	if _, ok := any(agent).(synth.HookCapable); ok {
+	if _, ok := any(agt).(agent.HookCapable); ok {
 		fmt.Println("  ✓ Hook 系统")
 	}
-	if _, ok := any(agent).(synth.EventCapable); ok {
+	if _, ok := any(agt).(agent.EventCapable); ok {
 		fmt.Println("  ✓ 事件发布")
 	}
-	if _, ok := any(agent).(synth.MetricsCapable); ok {
+	if _, ok := any(agt).(agent.MetricsCapable); ok {
 		fmt.Println("  ✓ 指标记录")
 	}
-	if _, ok := any(agent).(synth.FileScopeCapable); ok {
+	if _, ok := any(agt).(agent.FileScopeCapable); ok {
 		fmt.Println("  ✓ 文件作用域")
 	}
 }

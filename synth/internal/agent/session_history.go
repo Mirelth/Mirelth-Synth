@@ -10,7 +10,7 @@ import (
 	"context"
 	"sort"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 // maxSessionHistoryMessages 会话历史回读上限（条）。

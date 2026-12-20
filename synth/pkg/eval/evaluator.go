@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/core"
 )
 
 // ToolInvocation 记录单次工具调用轨迹。

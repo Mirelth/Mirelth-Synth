@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/studio"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/studio"
 )
 
 func TestPkgStudioDefaultHandlerWiresDevUI(t *testing.T) {

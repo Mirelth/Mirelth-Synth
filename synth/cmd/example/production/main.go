@@ -10,15 +10,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/events"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/metrics"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/builtin"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/events"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/metrics"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
 )
 
 func main() {
@@ -93,8 +92,8 @@ func main() {
 	}
 
 	// 创建 RAG Store (无 Embedding，使用 FTS 模式)
-	ragStore := synth.NewRAGStore(memStore, nil)
-	ragProvider := synth.NewRAGProviderAdapter(ragStore)
+	ragStore := memory.NewRAGStore(memStore, nil)
+	ragProvider := &localRAGProvider{store: ragStore}
 
 	fmt.Printf("  ✓ 已加载 %d 条知识文档\n", len(knowledgeDocs))
 	fmt.Println("  ✓ RAG Store 已创建 (FTS 模式)")
@@ -113,7 +112,7 @@ func main() {
 	_ = toolRegistry.Register(builtin.NewShell())
 
 	// 注册知识库搜索工具（RAG on_demand 模式）
-	knowledgeSearcher := synth.NewKnowledgeSearcherAdapter(ragStore)
+	knowledgeSearcher := &localKnowledgeSearcher{store: ragStore}
 	_ = toolRegistry.Register(builtin.NewKnowledgeSearch(knowledgeSearcher))
 
 	fmt.Printf("  ✓ 已注册 %d 个工具: %v\n", toolRegistry.Count(), toolRegistry.List())
@@ -209,7 +208,7 @@ func main() {
 			MinScore: 0.1,
 		}),
 		agent.WithCheckpointStore(checkpointStore),
-		agent.WithEvents(synth.NewEventBusAdapter(eventBus)),
+		agent.WithEvents(&localEventBus{bus: eventBus}),
 		agent.WithMetrics(agentMetrics),
 	)
 	if err != nil {
@@ -390,4 +389,48 @@ func truncate(s string, maxLen int) string {
 		maxLen--
 	}
 	return s[:maxLen] + "..."
+}
+
+type localRAGProvider struct{ store *memory.RAGStore }
+
+func (a *localRAGProvider) Search(ctx context.Context, query string, topK int) ([]*agent.RAGDocument, error) {
+	results, err := a.store.Query(ctx, query, topK)
+	if err != nil {
+		return nil, err
+	}
+	docs := make([]*agent.RAGDocument, 0, len(results))
+	for _, r := range results {
+		docs = append(docs, &agent.RAGDocument{
+			ID:      r.Episode.ID,
+			Content: r.Episode.Content,
+			Score:   r.Score,
+			Source:  strings.Join(r.Sources, ","),
+		})
+	}
+	return docs, nil
+}
+
+type localKnowledgeSearcher struct{ store *memory.RAGStore }
+
+func (a *localKnowledgeSearcher) SearchKnowledge(ctx context.Context, query string, topK int) ([]*builtin.KnowledgeDoc, error) {
+	results, err := a.store.Query(ctx, query, topK)
+	if err != nil {
+		return nil, err
+	}
+	docs := make([]*builtin.KnowledgeDoc, 0, len(results))
+	for _, r := range results {
+		docs = append(docs, &builtin.KnowledgeDoc{
+			ID:      r.Episode.ID,
+			Content: r.Episode.Content,
+			Score:   r.Score,
+			Source:  strings.Join(r.Sources, ","),
+		})
+	}
+	return docs, nil
+}
+
+type localEventBus struct{ bus *events.Bus }
+
+func (a *localEventBus) PublishAsync(eventType, source string, payload any) error {
+	return a.bus.PublishAsync(events.Event{Type: events.EventType(eventType), Source: source, Payload: payload})
 }

@@ -6,8 +6,10 @@ import (
 	"log"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/pool"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -47,10 +49,10 @@ func main() {
 	fmt.Println("🔄 模式1: Pipeline 流水线（顺序协作）")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	pipeline := synth.NewPipeline(
-		synth.PipelineStep{Name: "需求分析", Agent: researcher},
-		synth.PipelineStep{Name: "编码实现", Agent: coder},
-		synth.PipelineStep{Name: "质量测试", Agent: tester},
+	pipeline := agent.NewPipeline(
+		agent.PipelineStep{Name: "需求分析", Agent: researcher},
+		agent.PipelineStep{Name: "编码实现", Agent: coder},
+		agent.PipelineStep{Name: "质量测试", Agent: tester},
 	)
 
 	pipelineResult, err := pipeline.Run(ctx, "开发一个用户登录功能")
@@ -75,7 +77,7 @@ func main() {
 	fmt.Println("🚀 模式2: Pool 并发调度（并行协作）")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	p := synth.NewPool(synth.PoolConfig{
+	p := pool.NewPool(pool.PoolConfig{
 		MaxConcurrency: 3,
 		Timeout:        30 * time.Second,
 	})
@@ -88,7 +90,7 @@ func main() {
 	)
 	p.SetModel(demoLLM)
 
-	tasks := []synth.TaskConfig{
+	tasks := []pool.TaskConfig{
 		{ID: "t1", Title: "分析需求A", Prompt: "分析登录功能需求"},
 		{ID: "t2", Title: "开发模块B", Prompt: "开发认证模块"},
 		{ID: "t3", Title: "测试接口C", Prompt: "测试API接口"},
@@ -118,7 +120,7 @@ func main() {
 	fmt.Println("🎯 模式3: Handoff 动态交接（智能路由）")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	handoff := synth.NewHandoff(synth.HandoffConfig{
+	handoff := agent.NewHandoff(agent.HandoffConfig{
 		Agents: []synth.Agent{researcher, coder, tester},
 		Router: func(ctx context.Context, input string) int {
 			if containsAny(input, "bug", "错误", "问题") {
@@ -143,31 +145,7 @@ func main() {
 	fmt.Printf("🔄 交接次数: %d\n", handoffResult.Handoffs)
 	fmt.Printf("⏱️  耗时: %v\n\n", time.Since(handoffStart))
 
-	// ===== 模式4: GroupChat 群组讨论 =====
-	fmt.Println("💬 模式4: GroupChat 群组讨论（团队会议）")
-	fmt.Println("-" + string(make([]byte, 40)))
-
-	group, err := synth.NewGroupChat(synth.GroupChatConfig{
-		Agents:    []synth.Agent{researcher, coder, tester},
-		MaxRounds: 3,
-	})
-	if err != nil {
-		log.Fatalf("创建 GroupChat 失败: %v", err)
-	}
-
-	groupStart := time.Now()
-	groupResult, err := group.Run(ctx, synth.UserMessage("讨论如何优化登录性能"))
-	if err != nil {
-		log.Fatalf("GroupChat 执行失败: %v", err)
-	}
-
-	fmt.Printf("👥 参与者: %d 个 Agent\n", 3)
-	if len(groupResult.Messages) > 0 {
-		lastMsg := groupResult.Messages[len(groupResult.Messages)-1]
-		fmt.Printf("📝 最后发言: %s\n", lastMsg.Content)
-	}
-	fmt.Printf("🔄 讨论轮次: %d\n", groupResult.Rounds)
-	fmt.Printf("⏱️  耗时: %v\n\n", time.Since(groupStart))
+	// GroupChat 已于 v9 移除，统一由 StateGraph / Pool / Pipeline / Handoff 承接。
 
 	// ===== 总结 =====
 	fmt.Println("=" + string(make([]byte, 60)))
@@ -177,13 +155,11 @@ func main() {
 	fmt.Printf("  Pipeline (顺序):    %v\n", pipelineResult.Duration)
 	fmt.Printf("  Pool (并行):       %v  ← 最快！\n", poolDuration)
 	fmt.Printf("  Handoff (路由):    %v\n", time.Since(handoffStart))
-	fmt.Printf("  GroupChat (讨论):  %v\n", time.Since(groupStart))
 	fmt.Println()
 	fmt.Println("💡 选择建议:")
-	fmt.Println("  • 依赖关系强 → Pipeline")
+	fmt.Println("  • 依赖关系强 → Pipeline / StateGraph")
 	fmt.Println("  • 任务独立   → Pool (推荐)")
 	fmt.Println("  • 需要分类   → Handoff")
-	fmt.Println("  • 团队决策   → GroupChat")
 }
 
 func containsAny(s string, substrs ...string) bool {

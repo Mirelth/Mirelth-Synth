@@ -30,12 +30,13 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // 演示用的工具身份与参数（固定，保证输出可断言）。
@@ -75,23 +76,23 @@ func run() error {
 	// [2/7] 开发者签名：ed25519 over SHA-256(工件)
 	// ============================================================
 	step(2, 7, "开发者签名（ed25519 over SHA-256(工件)）")
-	priv, pub, err := synth.WASMGenerateKeyPair()
+	priv, pub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		return fmt.Errorf("生成密钥对失败: %w", err)
 	}
-	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	sig, _, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		return fmt.Errorf("签名工件失败: %w", err)
 	}
 	fmt.Printf("  算法: Ed25519（公钥 %d 字节 / 签名 %d 字节 / 哈希 SHA-256）\n", len(pub), len(sig))
-	fmt.Printf("  公钥指纹: %s（SHA-256(公钥) 前 4 字节十六进制）\n", synth.WASMKeyFingerprint(pub))
+	fmt.Printf("  公钥指纹: %s（SHA-256(公钥) 前 4 字节十六进制）\n", wasm.KeyFingerprint(pub))
 	fmt.Printf("  签名(前16字节): %s...\n", shortHex(sig, 16))
-	if err := synth.WASMVerifySignature(artifact, sig, pub); err != nil {
+	if err := wasm.VerifySignature(artifact, sig, pub); err != nil {
 		return fmt.Errorf("原始工件验签应通过: %w", err)
 	}
 	fmt.Printf("  验签 · 原始工件: 通过\n")
 	tampered := tamperArtifact(artifact)
-	tamperErr := synth.WASMVerifySignature(tampered, sig, pub)
+	tamperErr := wasm.VerifySignature(tampered, sig, pub)
 	if tamperErr == nil {
 		return fmt.Errorf("篡改 1 字节后验签应失败（安全回归）")
 	}
@@ -105,7 +106,7 @@ func run() error {
 	fmt.Printf("  空钉扎集合: %d 个受信公钥 → %v\n",
 		emptyGate.count(), errText(emptyGate.Verify(artifact, sig, pub)))
 	gate := newPinnedGate(pub)
-	fmt.Printf("  钉扎集合: %d 个受信公钥（指纹 %s）\n", gate.count(), synth.WASMKeyFingerprint(pub))
+	fmt.Printf("  钉扎集合: %d 个受信公钥（指纹 %s）\n", gate.count(), wasm.KeyFingerprint(pub))
 	if err := gate.Verify(artifact, sig, pub); err != nil {
 		return fmt.Errorf("已签名且已钉扎的工件应通过验签门: %w", err)
 	}
@@ -125,17 +126,17 @@ func run() error {
 	// [5/7] 拒绝分支 B：签名公钥未钉扎
 	// ============================================================
 	step(5, 7, "拒绝分支 B · 签名公钥未钉扎")
-	roguePriv, roguePub, err := synth.WASMGenerateKeyPair()
+	roguePriv, roguePub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		return fmt.Errorf("生成非受信密钥对失败: %w", err)
 	}
-	rogueSig, _, err := synth.WASMSignWASM(artifact, roguePriv)
+	rogueSig, _, err := wasm.SignWASM(artifact, roguePriv)
 	if err != nil {
 		return fmt.Errorf("非受信方签名失败: %w", err)
 	}
 	if err := gate.Verify(artifact, rogueSig, roguePub); err != nil {
 		fmt.Printf("  ✗ 拒绝: %v\n", err)
-		fmt.Printf("    （签名本身有效——只是签名方指纹 %s 不在钉扎集合中）\n", synth.WASMKeyFingerprint(roguePub))
+		fmt.Printf("    （签名本身有效——只是签名方指纹 %s 不在钉扎集合中）\n", wasm.KeyFingerprint(roguePub))
 	} else {
 		return fmt.Errorf("未钉扎公钥的签名竟然通过验签门（安全回归）")
 	}
@@ -189,7 +190,7 @@ func runSuccessPath(ctx context.Context, gate *pinnedGate, artifact, sig, pub []
 			fmt.Fprintf(os.Stderr, "警告: 关闭沙箱失败: %v\n", err)
 		}
 	}()
-	adapter := synth.NewWASMToolAdapter(sandbox)
+	adapter := wasm.NewWASMToolAdapter(sandbox)
 
 	meta := toolMetadata(sig, pub)
 	if err := adapter.RegisterTool(ctx, meta, artifact); err != nil {
@@ -198,7 +199,7 @@ func runSuccessPath(ctx context.Context, gate *pinnedGate, artifact, sig, pub []
 	fmt.Printf("  ✓ 注册成功: name=%s version=%s execute_func=%s\n", meta.Name, meta.Version, meta.ExecuteFunc)
 
 	// 沙箱事实（数字取自 wasm.DefaultSandboxConfig，不以印象为准）
-	cfg := synth.DefaultWASMSandboxConfig()
+	cfg := wasm.DefaultSandboxConfig()
 	fmt.Printf("  ✓ 沙箱上限: 内存 %d 页(%dKB) / 执行超时 %v / 导入白名单 %v\n",
 		cfg.MaxMemoryPages, cfg.MaxMemoryPages*64, cfg.MaxExecutionTime, cfg.AllowedImports)
 
@@ -262,14 +263,14 @@ func runSuccessPath(ctx context.Context, gate *pinnedGate, artifact, sig, pub []
 	return nil
 }
 
-// newSandbox 构造 wazero 沙箱（pkg: synth.NewWASMSandbox + synth.DefaultWASMSandboxConfig）。
-func newSandbox() *synth.WASMSandbox {
-	return synth.NewWASMSandbox(synth.DefaultWASMSandboxConfig())
+// newSandbox 构造 wazero 沙箱（pkg: wasm.NewSandbox + wasm.DefaultSandboxConfig）。
+func newSandbox() *wasm.Sandbox {
+	return wasm.NewSandbox(wasm.DefaultSandboxConfig())
 }
 
 // toolMetadata 构造 WASM 工具元数据（含签名/公钥，A6 签名前置的必填项）。
-func toolMetadata(sig, pub []byte) synth.WASMToolMetadata {
-	return synth.WASMToolMetadata{
+func toolMetadata(sig, pub []byte) wasm.ToolMetadata {
+	return wasm.ToolMetadata{
 		Name:        toolName,
 		Description: "WASM 校验和演示工具（沙箱内计算，结果经线性内存回传）",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"expression":{"type":"string"}}}`),

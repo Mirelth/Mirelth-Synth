@@ -26,10 +26,10 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 // ToolForge 工具锻造装配：验签门 + wasm 沙箱执行通道。

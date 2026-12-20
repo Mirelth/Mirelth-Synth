@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	core "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+	core "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 type coreTdxArgs struct {

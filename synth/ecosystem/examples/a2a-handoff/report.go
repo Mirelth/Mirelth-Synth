@@ -1,12 +1,13 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"encoding/json"
 	"fmt"
 	"os"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // interopReportDoc 入库用的协议符合性报告文档（bench/results/a2a-interop/）。
@@ -20,11 +21,11 @@ type interopReportDoc struct {
 	// GenerationMode 生成模式：离线静态分析（无需运行中的端点）。
 	GenerationMode string `json:"generation_mode"`
 	// AgentCard 受检 Agent Card（与 demo server 在线暴露的 card 同一构造函数）。
-	AgentCard synth.OpenAgentCard `json:"agent_card"`
+	AgentCard a2a.OpenAgentCard `json:"agent_card"`
 	// InteropConfig 受检互操作配置。
-	InteropConfig synth.InteropConfig `json:"interop_config"`
+	InteropConfig a2a.InteropConfig `json:"interop_config"`
 	// Report 协议符合性报告本体。
-	Report synth.InteropReport `json:"report"`
+	Report a2a.InteropReport `json:"report"`
 }
 
 // runReport 离线生成协议符合性报告（JSON 写 stdout）。
@@ -38,8 +39,8 @@ type interopReportDoc struct {
 func runReport() error {
 	addr := envOr("SYNTH_A2A_HANDOFF_ADDR", "127.0.0.1:9797")
 	card := buildCard(addr)
-	cfg := synth.DefaultInteropConfig()
-	report := synth.GenerateInteropReport(card, cfg)
+	cfg := a2a.DefaultInteropConfig()
+	report := a2a.GenerateInteropReport(card, cfg)
 
 	doc := interopReportDoc{
 		GeneratedAt:      time.Now().UTC().Format(time.RFC3339),

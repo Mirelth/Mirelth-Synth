@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability"
 )
 
 // reactLoopEngine ReAct 循环核心引擎

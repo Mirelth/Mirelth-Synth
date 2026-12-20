@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"bufio"
 	"bytes"
 	"context"
@@ -14,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func TestSecretScannerDetectsPlantedSecretsAndRedacts(t *testing.T) {
@@ -137,11 +139,11 @@ func TestWASMPluginGateFailClosedAndExecutes(t *testing.T) {
 	ctx := context.Background()
 	artifact := buildAuditDigestWASM()
 
-	priv, pub, err := synth.WASMGenerateKeyPair()
+	priv, pub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("生成密钥对失败: %v", err)
 	}
-	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	sig, _, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		t.Fatalf("签名失败: %v", err)
 	}
@@ -159,11 +161,11 @@ func TestWASMPluginGateFailClosedAndExecutes(t *testing.T) {
 	}
 
 	// 3. 未钉扎公钥被拒绝
-	roguePriv, roguePub, err := synth.WASMGenerateKeyPair()
+	roguePriv, roguePub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rogueSig, _, err := synth.WASMSignWASM(artifact, roguePriv)
+	rogueSig, _, err := wasm.SignWASM(artifact, roguePriv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,10 +262,10 @@ func TestAGUIServerEndpointSmoke(t *testing.T) {
 	}
 
 	// 标准 AG-UI POST /agui 流式请求
-	reqBody, _ := json.Marshal(synth.AGUIRequest{
+	reqBody, _ := json.Marshal(core.AGUIRequest{
 		ThreadID: "audit-thread-1",
 		RunID:    "audit-run-1",
-		Messages: []synth.AGUIMessage{{Role: "user", Content: "请对当前目录执行安全巡检"}},
+		Messages: []core.AGUIMessage{{Role: "user", Content: "请对当前目录执行安全巡检"}},
 	})
 	resp, err := http.Post(srv.URL+"/agui", "application/json", bytes.NewReader(reqBody))
 	if err != nil {
@@ -274,14 +276,14 @@ func TestAGUIServerEndpointSmoke(t *testing.T) {
 		t.Fatalf("期望 /agui 返回 200，实际 %d", resp.StatusCode)
 	}
 
-	seen := map[synth.AGUIEventType]bool{}
+	seen := map[core.AGUIEventType]bool{}
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
 		line := scanner.Text()
 		if !strings.HasPrefix(line, "data: ") {
 			continue
 		}
-		var evt synth.AGUIEvent
+		var evt core.AGUIEvent
 		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &evt); err != nil {
 			t.Fatalf("解析 SSE 事件帧失败: %v line=%s", err, line)
 		}
@@ -291,12 +293,12 @@ func TestAGUIServerEndpointSmoke(t *testing.T) {
 		t.Fatalf("读取 SSE 流失败: %v", err)
 	}
 
-	for _, want := range []synth.AGUIEventType{
-		synth.AGUIEventRunStarted,
-		synth.AGUIEventToolCallStart,
-		synth.AGUIEventToolCallResult,
-		synth.AGUIEventTextMessageContent,
-		synth.AGUIEventRunFinished,
+	for _, want := range []core.AGUIEventType{
+		core.AGUIEventRunStarted,
+		core.AGUIEventToolCallStart,
+		core.AGUIEventToolCallResult,
+		core.AGUIEventTextMessageContent,
+		core.AGUIEventRunFinished,
 	} {
 		if !seen[want] {
 			t.Errorf("AG-UI SSE 流缺少预期事件 %s（已见: %+v）", want, seen)
@@ -316,7 +318,7 @@ func TestAGUIServerConcurrentMultiTurnAndCORS(t *testing.T) {
 	}
 	defer bundle.Close()
 
-	srv := httptest.NewServer(newAGUIMux(bundle.Agent, synth.WithAGUICORS("https://console.example.com")))
+	srv := httptest.NewServer(newAGUIMux(bundle.Agent, core.WithAGUICORS("https://console.example.com")))
 	defer srv.Close()
 
 	// 1. 验证 CORS OPTIONS 预检响应
@@ -343,11 +345,11 @@ func TestAGUIServerConcurrentMultiTurnAndCORS(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			reqBody, _ := json.Marshal(synth.AGUIRequest{
+			reqBody, _ := json.Marshal(core.AGUIRequest{
 				ThreadID: fmt.Sprintf("secops-thread-%d", i),
 				RunID:    fmt.Sprintf("secops-run-%d", i),
 				State:    map[string]any{"worker": i, "scope": "readonly"},
-				Messages: []synth.AGUIMessage{
+				Messages: []core.AGUIMessage{
 					{Role: "user", Content: "先确认只读巡检范围"},
 					{Role: "assistant", Content: "收到，仅执行受限目录只读审计。"},
 					{Role: "user", Content: "请对当前目录执行安全巡检"},
@@ -366,14 +368,14 @@ func TestAGUIServerConcurrentMultiTurnAndCORS(t *testing.T) {
 				errCh <- fmt.Errorf("worker %d HTTP %d", i, resp.StatusCode)
 				return
 			}
-			seen := map[synth.AGUIEventType]bool{}
+			seen := map[core.AGUIEventType]bool{}
 			scanner := bufio.NewScanner(resp.Body)
 			for scanner.Scan() {
 				line := scanner.Text()
 				if !strings.HasPrefix(line, "data: ") {
 					continue
 				}
-				var evt synth.AGUIEvent
+				var evt core.AGUIEvent
 				if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &evt); err != nil {
 					errCh <- fmt.Errorf("worker %d SSE 解析失败: %w", i, err)
 					return
@@ -384,13 +386,13 @@ func TestAGUIServerConcurrentMultiTurnAndCORS(t *testing.T) {
 				errCh <- fmt.Errorf("worker %d 读取 SSE 失败: %w", i, err)
 				return
 			}
-			for _, want := range []synth.AGUIEventType{
-				synth.AGUIEventRunStarted,
-				synth.AGUIEventStateSnapshot,
-				synth.AGUIEventToolCallStart,
-				synth.AGUIEventToolCallResult,
-				synth.AGUIEventTextMessageContent,
-				synth.AGUIEventRunFinished,
+			for _, want := range []core.AGUIEventType{
+				core.AGUIEventRunStarted,
+				core.AGUIEventStateSnapshot,
+				core.AGUIEventToolCallStart,
+				core.AGUIEventToolCallResult,
+				core.AGUIEventTextMessageContent,
+				core.AGUIEventRunFinished,
 			} {
 				if !seen[want] {
 					errCh <- fmt.Errorf("worker %d 缺少事件 %s (seen=%+v)", i, want, seen)
@@ -409,11 +411,11 @@ func TestAGUIServerConcurrentMultiTurnAndCORS(t *testing.T) {
 func TestWASMPluginConcurrentExecute(t *testing.T) {
 	ctx := context.Background()
 	artifact := buildAuditDigestWASM()
-	priv, pub, err := synth.WASMGenerateKeyPair()
+	priv, pub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	sig, _, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,7 +20,7 @@ import (
 	"testing"
 )
 
-// makeFakeFramework 构造最小假框架布局：<dir>/frame/go.mod(module github.com/Mirelth/Mirelth-Synth/v8)
+// makeFakeFramework 构造最小假框架布局：<dir>/frame/go.mod(module github.com/Mirelth/Mirelth-Synth/v9)
 // + <dir>/pgvector/go.mod + <dir>/frame/wasm/go.mod（根 wasm 子模块，M3 收口后
 // 主模块 require 它，脚手架必须同步 emit replace）。
 func makeFakeFramework(t *testing.T, dir string) string {
@@ -38,7 +38,7 @@ func makeFakeFramework(t *testing.T, dir string) string {
 			t.Fatalf("write %s: %v", p, err)
 		}
 	}
-	write(filepath.Join(frame, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/v8\n\ngo 1.26\n")
+	write(filepath.Join(frame, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/v9\n\ngo 1.26\n")
 	write(filepath.Join(pgv, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/pgvector\n\ngo 1.26\n")
 	write(filepath.Join(wasm, "go.mod"), "module github.com/Mirelth/Mirelth-Synth/wasm\n\ngo 1.26\n")
 	return frame
@@ -54,8 +54,8 @@ func TestBuildGoMod_Standalone(t *testing.T) {
 	if !strings.Contains(content, "go 1.26") {
 		t.Errorf("go.mod 应声明 go 1.26:\n%s", content)
 	}
-	if !strings.Contains(content, "github.com/Mirelth/Mirelth-Synth/v8 v8.0.0") {
-		t.Errorf("go.mod 应包含 require github.com/Mirelth/Mirelth-Synth/v8（SIV 合法占位版本 v8.0.0）:\n%s", content)
+	if !strings.Contains(content, "github.com/Mirelth/Mirelth-Synth/v9 v9.0.0") {
+		t.Errorf("go.mod 应包含 require github.com/Mirelth/Mirelth-Synth/v9（SIV 合法占位版本 v9.0.0）:\n%s", content)
 	}
 	if strings.Contains(content, "replace") {
 		t.Errorf("standalone 场景不应包含 replace:\n%s", content)
@@ -74,10 +74,10 @@ func TestBuildGoMod_InRepoWithPgvector(t *testing.T) {
 	}
 	for _, want := range []string{
 		"go 1.26",
-		"github.com/Mirelth/Mirelth-Synth/v8 v8.0.0",
+		"github.com/Mirelth/Mirelth-Synth/v9 v9.0.0",
 		"github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0",
 		"github.com/Mirelth/Mirelth-Synth/wasm v0.0.0",
-		"replace github.com/Mirelth/Mirelth-Synth/v8 => ..",
+		"replace github.com/Mirelth/Mirelth-Synth/v9 => ..",
 		"replace github.com/Mirelth/Mirelth-Synth/pgvector => ../../pgvector",
 		"replace github.com/Mirelth/Mirelth-Synth/wasm => ../wasm",
 	} {
@@ -166,7 +166,7 @@ func TestRunInit_GoModOfflineTidyWithWasmReplace(t *testing.T) {
 
 import (
 	rootwasm "github.com/Mirelth/Mirelth-Synth/wasm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/stub"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/stub"
 )
 
 func main() {
@@ -198,7 +198,7 @@ func TestGenerate_GoModVersion(t *testing.T) {
 		t.Fatalf("Generate 失败: %v", err)
 	}
 	mod := string(files["go.mod"])
-	if !strings.Contains(mod, "go 1.26") || !strings.Contains(mod, "github.com/Mirelth/Mirelth-Synth/v8 v8.0.0") {
-		t.Errorf("go.mod 版本未对齐（期望 go 1.26 + github.com/Mirelth/Mirelth-Synth/v8 v8.0.0 占位）:\n%s", mod)
+	if !strings.Contains(mod, "go 1.26") || !strings.Contains(mod, "github.com/Mirelth/Mirelth-Synth/v9 v9.0.0") {
+		t.Errorf("go.mod 版本未对齐（期望 go 1.26 + github.com/Mirelth/Mirelth-Synth/v9 v9.0.0 占位）:\n%s", mod)
 	}
 }

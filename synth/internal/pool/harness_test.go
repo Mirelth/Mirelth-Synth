@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/eval"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/eval"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 // harnessDelayProvider 带延迟的 mock Provider：返回 requires 拼接内容（任务成功），

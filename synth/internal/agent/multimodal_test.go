@@ -11,7 +11,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 func TestUserMultimodalMessage(t *testing.T) {

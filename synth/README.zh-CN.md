@@ -126,7 +126,7 @@ func main() {
   A 89/112 vs B 95/112（+5.4pp，McNemar p=0.1796），门（+15pp 且 p<0.05）未达，
   翻默认已正式否决（[docs/降级豁免登记-V7弧线.md](../docs/降级豁免登记-V7弧线.md) E-1）。
 - **`EnhancedPlanner` 不是卖点**：其递归分解策略在 v7.2 验收实验中短程 ReAct 任务上
-  **反向显著 −47.8pp（p=0.001）**（[docs/v7.2-验收实验报告.md](../docs/v7.2-验收实验报告.md)）。
+  **反向显著 −47.8pp（p=0.001）**（[docs/v7.2-验收实验报告.md](../docs/archive/v7.2-验收实验报告.md)）。
   它以 `Experimental` 身份附带规划预算护栏存在，不作头条能力。
 - **agent 自写工具属研究阻塞**：沙箱一半是真的——agent 生成工件只能在经签名验证的
   wazero WASM 沙箱内执行，宿主零编译零加载；但**生成器尚无生产实现**，今天不要期待
@@ -249,7 +249,7 @@ go run ./ecosystem/examples/resilient-provider/# 重试 / 降级 / 熔断
 - **指南与 cookbook** — [guides/](docs/guides/) · [cookbook/](docs/cookbook/)（RAG / 多 Agent / 代码审查机器人 / K8s 部署 / WASM 沙箱）
 - **API 参考** — [docs/api-reference/](docs/api-reference/)
 - **兼容性与稳定性分级** — [版本规范.md](docs/版本规范.md)
-- **路线图与变更** — [V7路线图.md](../docs/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v8.0.md](docs/CHANGELOG-v8.0.md)
+- **路线图与变更** — [V7路线图.md](../docs/archive/V7路线图.md) · [CHANGELOG.md](../docs/CHANGELOG.md) · [CHANGELOG-v8.0.md](docs/CHANGELOG-v8.0.md)
 - **性能与部署** — [benchmarks/](docs/benchmarks/) · [部署指南.md](../docs/部署指南.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
 
 ---

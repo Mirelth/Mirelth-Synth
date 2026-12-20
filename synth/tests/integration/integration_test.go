@@ -12,6 +12,7 @@
 package integration
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"os"
 	"os/exec"
@@ -21,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func synthBinaryName() string {
@@ -192,7 +193,7 @@ func TestA2ACommunication(t *testing.T) {
 	ctx := context.Background()
 
 	// 创建 Agent Card
-	card := synth.OpenAgentCard{
+	card := a2a.OpenAgentCard{
 		Name:               "test-agent",
 		Description:        "integration test agent",
 		URL:                "http://localhost:9876",
@@ -201,16 +202,16 @@ func TestA2ACommunication(t *testing.T) {
 		DefaultOutputModes: []string{"text"},
 	}
 
-	cfg := synth.DefaultInteropConfig()
+	cfg := a2a.DefaultInteropConfig()
 
 	// 创建 server
-	server := synth.NewOpenInteropServer(card, cfg)
+	server := a2a.NewOpenInteropServer(card, cfg)
 	if server == nil {
 		t.Fatal("创建 server 失败")
 	}
 
 	// 创建 client
-	client := synth.NewOpenInteropClient("http://localhost:9876")
+	client := a2a.NewOpenInteropClient("http://localhost:9876")
 	if client == nil {
 		t.Fatal("创建 client 失败")
 	}

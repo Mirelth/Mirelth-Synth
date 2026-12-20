@@ -8,7 +8,7 @@
 //   - 生成器产出的是 **WASM 字节码工件（数据）**，不是宿主代码——宿主
 //     零写入零编译零加载由边界断言保证；
 //   - 工件唯一执行位置是注入的沙箱执行器（CodeExecutor，组装根绑定
-//     github.com/Mirelth/Mirelth-Synth/v8/synth/wasm Sandbox）；
+//     github.com/Mirelth/Mirelth-Synth/v9/synth/wasm Sandbox）；
 //   - 注册必须同时通过 TrustChain 验签与注入的 Register 门（A6 签名前置）。
 package lifecycle
 

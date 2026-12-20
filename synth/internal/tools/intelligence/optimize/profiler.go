@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence"
 )
 
 // usageRecord 内部使用记录

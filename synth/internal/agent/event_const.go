@@ -2,7 +2,7 @@
 package agent
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/core"
 )
 
 // 事件类型常量（委托到 core 子包）

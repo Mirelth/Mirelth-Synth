@@ -5,8 +5,8 @@ package agent
 import (
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 func TestCapabilityAgent_ImplementsSkillsCapable(t *testing.T) {

@@ -157,23 +157,8 @@ func (a *ReActAgent) buildToolHandler() ToolExecFunc {
 		res, err, latency := a.executeSingleTool(ctx, req.Call, req.Turn, req.Cfg, req.Tracer, req.TurnSpan)
 		return ToolExecResult{Result: res, Err: err, Latency: latency}
 	}
-	hasWM := a.capCache != nil && a.capCache.worldTracker != nil
-	if len(a.toolMiddlewares) == 0 && !hasWM {
+	if len(a.toolMiddlewares) == 0 {
 		return base
 	}
-	mws := a.toolMiddlewares
-	if hasWM {
-		mws = append(append([]ToolMiddleware(nil), mws...), worldModelToolMiddleware(a))
-	}
-	return chainToolMiddlewares(base, mws)
-}
-
-// worldModelToolMiddleware 封装工具执行前后的世界模型快照（实际回溯校验在 processToolResult 之后由调用方收尾）。
-func worldModelToolMiddleware(a *ReActAgent) ToolMiddleware {
-	return func(next ToolExecFunc) ToolExecFunc {
-		return func(ctx context.Context, req ToolExecRequest) ToolExecResult {
-			a.wmSnapshotBeforeTool()
-			return next(ctx, req)
-		}
-	}
+	return chainToolMiddlewares(base, a.toolMiddlewares)
 }

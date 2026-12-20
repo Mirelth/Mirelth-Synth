@@ -2,8 +2,8 @@ package agent
 
 import (
 	"fmt"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability"
 )
 
 // AgentOption 是 NewAgent 的函数式选项类型。
@@ -78,10 +78,6 @@ func buildAgent(cfg AgentConfig) (*CapabilityAgent, error) {
 	}
 	if cfg.Cognition.Reflector != nil {
 		cap = cap.WithReflector(cfg.Cognition.Reflector)
-	}
-	// v6.1：世界模型（opt-in；nil = 不启用，默认路径零变化）
-	if cfg.Cognition.WorldModel != nil {
-		cap = cap.WithWorldModel(cfg.Cognition.WorldModel)
 	}
 
 	// 注入记忆能力

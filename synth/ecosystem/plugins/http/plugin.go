@@ -1,17 +1,18 @@
 package http
 
 import (
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // Plugin 是 HTTP 客户端插件，封装 tools.API
 type Plugin struct {
-	api *synth.API
+	api *builtin.API
 }
 
 // New 创建新的 HTTP 插件实例
 func New() *Plugin {
-	return &Plugin{api: synth.NewAPI()}
+	return &Plugin{api: builtin.NewAPI()}
 }
 
 // Name 返回插件名称

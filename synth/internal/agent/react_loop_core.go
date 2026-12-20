@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // p2t4：审计动作常量（字符串字面量，与 internal/audit 标准动作保持一致）
@@ -148,8 +148,6 @@ func (a *ReActAgent) tryPlanExecution(ctx context.Context, history []Message, st
 		"subtasks", len(plan.SubTasks),
 		"goal", plan.Goal,
 	)
-	// v6.1 接线点②（planner 粗粒度计划）：任务/子任务落图 + 组建期预演门
-	a.wmObservePlan(ctx, 0, userInput, plan)
 	// v3.6-1：失败自动换路径（replan/降级），故障恢复不依赖人工
 	resp, err = a.executePlanWithSelfHealing(ctx, history, plan, cfg)
 	return resp, err, true
@@ -306,8 +304,6 @@ func (a *ReActAgent) runLoopTurn(
 	history = a.ragRetrieveAndInject(ctx, history, turn, startTurn, cfg, tracer, turnSpan)
 
 	trimmedHistory := a.trimContext(history, 0)
-	// v6.1 接线点④：被裁消息转世界事实节点（提案 E6 截断债务的结构化偿还）
-	a.wmNotifyTrimmed(history, trimmedHistory, turn)
 	llmMessages := convertToLLMMessages(trimmedHistory)
 
 	// 优化（Task 2 / Task 2.5 / perf-v2）：capCache 预转换的 toolDefinitions
@@ -357,17 +353,9 @@ func (a *ReActAgent) runLoopTurn(
 	}
 
 	history = append(history, assistantMsg)
-	// v6.1 接线点②：本轮工具调用 = 计划（重新）形成（预演态）；思考文本 = 假设
-	a.wmObserveAssistant(turn, thought)
-
-	// v6.1 接线点⑤：工具执行前预演门（观察模式——缺陷写失败库+审计，不拦截）
-	a.wmRehearseGate(ctx, turn)
 
 	// 执行所有tool调用
 	history, totalToolLatency, toolCount = a.executeToolCalls(ctx, history, thought.ToolCalls, turn, cfg, tracer, turnSpan, totalToolLatency, toolCount)
-
-	// v6.1 接线点⑥：行动后回溯校验（计划路径 vs 实际轨迹，偏离写失败库+审计）
-	a.wmBackDiffCheck(ctx, turn)
 
 	// turn 收尾记账（finishTurnBookkeeping：AfterTurn hook + 耗时 + TurnEnd 事件）
 	a.finishTurnBookkeeping(turn, needTiming, turnStart)

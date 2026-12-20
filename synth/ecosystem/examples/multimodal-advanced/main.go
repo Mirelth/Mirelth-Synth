@@ -1,14 +1,15 @@
 package main
 
 import (
+	synthllm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm"
 	"context"
 	"fmt"
 	"log"
 	"os"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -32,7 +33,7 @@ func demonstrateTextAndImage() {
 		return
 	}
 
-	provider, err := synth.NewGeminiMultimodalProvider(synth.Config{
+	provider, err := synthllm.NewGeminiMultimodalProvider(synth.Config{
 		APIKey: apiKey,
 		Model:  "gemini-2.0-flash",
 	})
@@ -45,13 +46,13 @@ func demonstrateTextAndImage() {
 
 	imageData := loadSampleImage()
 
-	resp, _ := provider.CompleteMultimodal(ctx, &synth.CompletionRequestExt{
-		Messages: []*synth.ChatMessageExt{
+	resp, _ := provider.CompleteMultimodal(ctx, &synthllm.CompletionRequestExt{
+		Messages: []*synthllm.ChatMessageExt{
 			{
 				Role: "user",
-				Contents: []*synth.MultimodalContent{
-					synth.NewTextContent("请描述这张图片的内容"),
-					synth.NewImageB64Content(string(imageData), "image/jpeg"),
+				Contents: []*synthllm.MultimodalContent{
+					synthllm.NewTextContent("请描述这张图片的内容"),
+					synthllm.NewImageB64Content(string(imageData), "image/jpeg"),
 				},
 			},
 		},
@@ -91,7 +92,7 @@ func demonstrateVisionAgent() {
 		return
 	}
 
-	visionProvider, _ := synth.NewGeminiMultimodalProvider(synth.Config{
+	visionProvider, _ := synthllm.NewGeminiMultimodalProvider(synth.Config{
 		APIKey: apiKey,
 		Model:  "gemini-2.0-flash",
 	})

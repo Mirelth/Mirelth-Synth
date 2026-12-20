@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil" // perf-v6 round 6 Task 1
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/jsonutil" // perf-v6 round 6 Task 1
 )
 
 const (

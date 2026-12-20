@@ -55,16 +55,16 @@ func TestCompactor_ImplementsContextStrategy(t *testing.T) {
 
 func TestNew_DefaultValues(t *testing.T) {
 	c := NewCompactor(CompactionConfig{})
-	if got := c.CompactionConfig().ThresholdTokens; got != DefaultCompactionThresholdTokens {
+	if got := c.Config().ThresholdTokens; got != DefaultCompactionThresholdTokens {
 		t.Fatalf("ThresholdTokens = %d, want %d", got, DefaultCompactionThresholdTokens)
 	}
-	if got := c.CompactionConfig().KeepRecentTurns; got != DefaultCompactionKeepRecentTurns {
+	if got := c.Config().KeepRecentTurns; got != DefaultCompactionKeepRecentTurns {
 		t.Fatalf("KeepRecentTurns = %d, want %d", got, DefaultCompactionKeepRecentTurns)
 	}
-	if c.CompactionConfig().Strategy == nil {
+	if c.Config().Strategy == nil {
 		t.Fatal("默认压缩策略不应为 nil")
 	}
-	if c.CompactionConfig().Budget == nil {
+	if c.Config().Budget == nil {
 		t.Fatal("默认预算兜底策略不应为 nil")
 	}
 }
@@ -124,8 +124,8 @@ func TestCompact_PreservesSystemGoalAndRecent(t *testing.T) {
 	if last := out[len(out)-1]; last.Content != "最后一问" {
 		t.Fatalf("末条应为最近消息，得到 %q", last.Content)
 	}
-	if tokens := EstimateHistoryTokens(out); tokens > c.CompactionConfig().ThresholdTokens {
-		t.Fatalf("压缩后 token = %d，应不超过阈值 %d", tokens, c.CompactionConfig().ThresholdTokens)
+	if tokens := EstimateHistoryTokens(out); tokens > c.Config().ThresholdTokens {
+		t.Fatalf("压缩后 token = %d，应不超过阈值 %d", tokens, c.Config().ThresholdTokens)
 	}
 }
 
@@ -176,8 +176,8 @@ func TestCompact_FewHugeMessages_FallsBackToBudget(t *testing.T) {
 	}
 
 	out := c.Compact(history)
-	if tokens := EstimateHistoryTokens(out); tokens > c.CompactionConfig().ThresholdTokens {
-		t.Fatalf("压缩后 token = %d，应不超过阈值 %d", tokens, c.CompactionConfig().ThresholdTokens)
+	if tokens := EstimateHistoryTokens(out); tokens > c.Config().ThresholdTokens {
+		t.Fatalf("压缩后 token = %d，应不超过阈值 %d", tokens, c.Config().ThresholdTokens)
 	}
 	if out[0].Content != "sys" {
 		t.Fatalf("token 预算兜底应保留 system 消息，得到 %q", out[0].Content)

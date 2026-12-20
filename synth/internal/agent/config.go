@@ -8,13 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 )
 
 // perf-v6 round 4 Task 2：config 静态错误
@@ -100,11 +99,6 @@ type CognitionConfig struct {
 	// ReflectionSeverityThreshold 触发 Reflection 改进的最低严重度
 	// （low/medium/high/critical，空值时引擎默认 high）
 	ReflectionSeverityThreshold string
-
-	// WorldModel 世界模型跟踪器（v6.1 opt-in；nil 表示不启用——
-	// 默认 ReAct 行为零变更，铁律 7；三段式默认策略见
-	// docs/提案-世界模型默认策略切换.md §2.1，v7.0 才翻默认）
-	WorldModel *worldmodel.WorldModelTracker
 
 	// ToolLearner 工具学习器（v7.4 接线）。
 	// 显式注入时优先生效；nil 且记忆存储具备 List(SessionID) 能力时，

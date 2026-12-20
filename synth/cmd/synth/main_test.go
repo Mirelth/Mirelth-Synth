@@ -119,10 +119,10 @@ func TestRunInit_BasicTemplate(t *testing.T) {
 	if !contains(string(modContent), "module my-agent") {
 		t.Error("go.mod 缺 module my-agent")
 	}
-	// standalone 用户 go mod tidy 后应得到当前发布版，不得再锁死旧占位版本 v8.0.0。
+	// standalone 用户 go mod tidy 后应得到当前发布版，不得再锁死旧占位版本 v9.0.0。
 	// 否定式断言在「有网（解析到当前发布版）」与「无网（占位已移除）」下均稳定成立。
-	if contains(string(modContent), "v8.0.0") {
-		t.Error("go.mod 不应再锁死旧占位版本 v8.0.0")
+	if contains(string(modContent), "v9.0.0") {
+		t.Error("go.mod 不应再锁死旧占位版本 v9.0.0")
 	}
 }
 
@@ -198,7 +198,7 @@ func TestRunInit_GeneratedProjectBuilds(t *testing.T) {
 	// 验证 go.mod 含 replace 指令
 	modContent, _ := os.ReadFile(filepath.Join(targetDir, "go.mod"))
 	modContentStr := string(modContent)
-	if !contains(modContentStr, "replace github.com/Mirelth/Mirelth-Synth/v8 =>") {
+	if !contains(modContentStr, "replace github.com/Mirelth/Mirelth-Synth/v9 =>") {
 		t.Skip("go.mod 不含 replace，跳过 e2e 构建")
 	}
 	t.Logf("生成 go.mod 包含预期的 replace 指令，%d 字节", len(modContentStr))
@@ -381,13 +381,13 @@ func TestRunInit_QuickstartTemplate(t *testing.T) {
 	mainGo := filepath.Join(targetDir, "main.go")
 	content, _ := os.ReadFile(mainGo)
 
-	if contains(string(content), "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/") {
+	if contains(string(content), "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/") {
 		t.Error("quickstart 模板不应直接引用 internal/ 包，应使用 pkg/")
 	}
-	if !contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"`) {
+	if !contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"`) {
 		t.Error("quickstart 模板应通过轻量 pkg/core 公共 API 引用框架")
 	}
-	if contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"`) {
+	if contains(string(content), `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"`) {
 		t.Error("quickstart 模板不应导入全量 pkg，应默认使用轻量 pkg/core")
 	}
 }
@@ -409,9 +409,9 @@ func TestRunInit_GoModVersion(t *testing.T) {
 	if !contains(string(modContent), "go 1.26") {
 		t.Errorf("生成的 go.mod 应包含 go 1.26，实际: %s", string(modContent))
 	}
-	// standalone 用户 go mod tidy 后应得到当前发布版，不得再写死旧占位版本 v8.0.0。
-	if contains(string(modContent), "v8.0.0") {
-		t.Errorf("生成的 go.mod 不应再锁死旧占位版本 v8.0.0，实际: %s", string(modContent))
+	// standalone 用户 go mod tidy 后应得到当前发布版，不得再写死旧占位版本 v9.0.0。
+	if contains(string(modContent), "v9.0.0") {
+		t.Errorf("生成的 go.mod 不应再锁死旧占位版本 v9.0.0，实际: %s", string(modContent))
 	}
 	if contains(string(modContent), "replace") {
 		t.Errorf("standalone 场景 go.mod 不应包含 replace，实际: %s", string(modContent))

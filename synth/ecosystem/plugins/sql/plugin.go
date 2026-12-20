@@ -1,14 +1,15 @@
 package sqlplugin
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
 	"fmt"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
-// Plugin 是 SQLite 数据库插件，封装 synth.SQLiteTool
+// Plugin 是 SQLite 数据库插件，封装 tools.SQLiteTool
 type Plugin struct {
-	tool *synth.SQLiteTool
+	tool *tools.SQLiteTool
 }
 
 // New 创建新的 SQL 插件实例（工具在 Init 中创建）
@@ -37,7 +38,7 @@ func (p *Plugin) Init(config map[string]any) error {
 		dbPath = path
 	}
 
-	tool, err := synth.NewSQLiteTool(dbPath)
+	tool, err := tools.NewSQLiteTool(dbPath)
 	if err != nil {
 		return fmt.Errorf("创建 SQLiteTool 失败: %w", err)
 	}

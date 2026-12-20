@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/core"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/lifecycle"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/lifecycle"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/stategraph"
 )
 
 // GraphAgentOption 配置 GraphAgent。

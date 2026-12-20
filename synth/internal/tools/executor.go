@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/concurrency"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/logger"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/concurrency"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/logger"
 )
 
 const (

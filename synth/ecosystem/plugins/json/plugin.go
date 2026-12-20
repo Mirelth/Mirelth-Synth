@@ -1,20 +1,21 @@
 package jsonplugin
 
 import (
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
-// Plugin 是 JSON/CSV 数据处理插件，封装 synth.JSONTool 和 synth.CSVTool
+// Plugin 是 JSON/CSV 数据处理插件，封装 tools.JSONTool 和 tools.CSVTool
 type Plugin struct {
-	jsonTool *synth.JSONTool
-	csvTool  *synth.CSVTool
+	jsonTool *tools.JSONTool
+	csvTool  *tools.CSVTool
 }
 
 // New 创建新的 JSON 插件实例
 func New() *Plugin {
 	return &Plugin{
-		jsonTool: synth.NewJSONTool(),
-		csvTool:  synth.NewCSVTool(),
+		jsonTool: tools.NewJSONTool(),
+		csvTool:  tools.NewCSVTool(),
 	}
 }
 

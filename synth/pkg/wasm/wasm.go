@@ -3,7 +3,7 @@
 package wasm
 
 import (
-	internalwasm "github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+	internalwasm "github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 type (

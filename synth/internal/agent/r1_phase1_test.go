@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
 )
 
 // discardLogger 返回丢弃所有输出的 slog.Logger，避免测试时日志噪音

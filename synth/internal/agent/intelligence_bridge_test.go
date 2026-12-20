@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence"
 )
 
 // ===== 桩实现 =====

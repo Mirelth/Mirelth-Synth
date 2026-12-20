@@ -1,18 +1,19 @@
 package suite
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
 	"context"
 	"fmt"
 	"testing"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // BenchmarkToolCalling 基准：工具调用准确率
 // 使用 MockLLM 模拟 LLM 返回工具调用请求，验证工具选择和执行正确性
 func BenchmarkToolCalling(b *testing.B) {
 	registry := synth.NewToolRegistry()
-	fs, _ := synth.NewFileSystem(".")
+	fs, _ := builtin.NewFileSystem(".")
 	_ = registry.Register(fs)
 
 	agent, err := synth.NewAgent("BenchAgent", "你是一个助手，使用工具完成任务。", &benchMockLLM{}, synth.WithMaxTurns(5), synth.WithToolkit(registry))

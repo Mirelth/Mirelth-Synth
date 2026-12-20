@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/eval"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/eval"
 )
 
 // ===== 1. Interactive Playground 契约类型 =====

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
 )
 
 // approvalStage 构造一个需要定向审批的节点：无决定时中断，有决定时按批准/拒绝返回。

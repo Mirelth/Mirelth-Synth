@@ -5,7 +5,7 @@
 
 ## 模块总览
 
-本目录包含顶层 27 个子包；其中 `agent/` 下另有 31 个子包，本表仅列常被跨包引用的 a2a/planning/reflection/tool_learning 等（完整清单见 `internal/AGENTS.md` 表格与 `internal/agent/` 目录）。
+本目录包含顶层 23 个核心子包（原 `admin/`、`chaos/`、`debugger/`、`marketplace/` 及 `agent/{cluster,learning,autonomy,realtime,worldmodel}/` 已于 v9 大瘦身迁至仓库根独立 `contrib/` 模块，不在默认 `go.work`/`go test` 内）；其中 `agent/` 下另有 **12** 个高内聚子包（`a2a`/`bus`/`core`/`cost`/`discovery`/`lifecycle`/`multimodal`/`planning`/`skills`/`stategraph`/`trace`/`transport`，原 `bufferpool`/`compaction`/`context`/`hitl`/`hooks`/`prompt`/`reflection`/`session`/`sse`/`tokencache`/`tool_learning`/`zerocopy` 已拍平进 `package agent`，`strategy` 与 `collaboration` 已移除）。
 
 | 子包 | 职责 |
 |------|------|
@@ -18,7 +18,6 @@
 | `agent/realtime/live/` | 常驻运行时（自唤醒 / 闲时自调度 / 崩溃自愈 / soak 压缩口径） |
 | `agent/reflection/` | Agent 自反思能力 |
 | `agent/tool_learning/` | 工具学习/自动发现 |
-| `agent/worldmodel/` | 世界模型（状态图/预演/回溯/state-checkpoint；自 v6.1 起 opt-in，**默认仍关闭**："v7.0 翻默认"未执行） |
 | `audit/` | 审计日志（事件模型唯一真相源，agent/observability 复用其 Event） |
 | `chaos/` | 混沌工程故障注入 |
 | `concurrency/` | 文件锁等并发原语 |
@@ -50,8 +49,8 @@
 | `tools/builtin/` | filesystem / shell / web / api / database / code_execution |
 
 > **公共 API 模块化分层（`synth/pkg` vs `synth/pkg/*`）**：
-> - `synth/pkg/` 为完整汇总公共入口（含全部可选能力，与 `api_surface.golden` 对齐）；
-> - `synth/pkg/core/`（纯标准库核心 + SQLite/Tools/Memory，零 `grpc`/`wazero`/`pgx`/`yaml`）、`synth/pkg/llm/`（纯标准库 LLM 抽象与 10+ Provider，零重三方依赖）、`synth/pkg/wasm/`（`wazero` 沙箱公共封装）、`synth/pkg/a2a/`（A2A HTTP/gRPC 公共封装）提供按需裁剪入口，并由 `deps_boundary_test.go` 强制回归门禁。
+> - `synth/pkg/` 为极简兼容核心门面（143 导出符号，270 传递依赖，零 `grpc`/`wazero`/`pgx`/`etcd`/`redis`/`yaml`，与 `api_surface.golden` 对齐）；
+> - 推荐新项目按需引入模块化轻量子包：`synth/pkg/core/`、`synth/pkg/llm/`、`synth/pkg/wasm/`、`synth/pkg/a2a/`、`synth/pkg/skills/`、`synth/pkg/eval/`、`synth/pkg/studio/`、`synth/pkg/logger/`（由 `deps_boundary_test.go` 守卫）。
 
 ## 依赖方向约束（与根 AGENTS.md §4.2 一致）
 

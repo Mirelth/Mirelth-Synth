@@ -3,8 +3,8 @@ package agent
 import (
 	"context"
 	"testing"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 func TestNewSession_AutoID(t *testing.T) {

@@ -13,7 +13,7 @@ package agent
 
 import (
 	"context"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 )
 
 // memoryEpisodeStore 是适配所需的记忆存储最小能力集。

@@ -6,11 +6,13 @@
 //  3. Ed25519 公钥钉扎 + wazero WASM 沙箱插件门控（INV-0 安全边界，宿主零编译零加载）；
 //  4. 支持 v8.0 原生 iter.Seq2 全事件流（EventsSeq）与标准 AG-UI SSE 服务端模式（--serve-agui）。
 //
-// 所有核心交互均仅通过 github.com/Mirelth/Mirelth-Synth/v8/synth/pkg 公共 API 完成，
+// 所有核心交互均仅通过 github.com/Mirelth/Mirelth-Synth/v9/synth/pkg 公共 API 完成，
 // 零 internal/* 依赖（符合 AGENTS.md §4.2 模块边界约束）。
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"context"
 	"encoding/json"
 	"flag"
@@ -22,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 type auditOptions struct {
@@ -49,7 +51,7 @@ type auditSummary struct {
 
 type auditAgentBundle struct {
 	Agent        *synth.CapabilityAgent
-	Sandbox      *synth.WASMSandbox
+	Sandbox      *wasm.Sandbox
 	ProviderMode string
 	KeyFinger    string
 }
@@ -110,11 +112,11 @@ func buildAuditAgent(ctx context.Context, opts auditOptions) (*auditAgentBundle,
 
 	// 生成/加载签名 WASM 完整性摘要插件并过 fail-closed 公钥钉扎门
 	artifact := buildAuditDigestWASM()
-	priv, pub, err := synth.WASMGenerateKeyPair()
+	priv, pub, err := wasm.GenerateKeyPair()
 	if err != nil {
 		return nil, fmt.Errorf("生成 WASM 插件密钥对失败: %w", err)
 	}
-	sig, _, err := synth.WASMSignWASM(artifact, priv)
+	sig, _, err := wasm.SignWASM(artifact, priv)
 	if err != nil {
 		return nil, fmt.Errorf("签名 WASM 插件失败: %w", err)
 	}
@@ -157,7 +159,7 @@ func buildAuditAgent(ctx context.Context, opts auditOptions) (*auditAgentBundle,
 		Agent:        agent,
 		Sandbox:      sandbox,
 		ProviderMode: mode,
-		KeyFinger:    synth.WASMKeyFingerprint(pub),
+		KeyFinger:    wasm.KeyFingerprint(pub),
 	}, nil
 }
 
@@ -236,13 +238,13 @@ func extractToolTelemetry(content string, summary *auditSummary) {
 }
 
 // newAGUIMux 将安全巡检 Agent 暴露为标准 AG-UI SSE HTTP 服务。
-func newAGUIMux(agent *synth.CapabilityAgent, opts ...synth.AGUIOption) *http.ServeMux {
+func newAGUIMux(agent *synth.CapabilityAgent, opts ...core.AGUIOption) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok","service":"secops-audit","synth_version":"` + synth.Version + `"}`))
 	})
-	mux.Handle("/agui", synth.NewAGUIHandler(agent, opts...))
+	mux.Handle("/agui", core.NewAGUIHandler(agent, opts...))
 	return mux
 }
 
@@ -282,9 +284,9 @@ func main() {
 		}
 		defer bundle.Close()
 
-		var aguiOpts []synth.AGUIOption
+		var aguiOpts []core.AGUIOption
 		if origins := parseCORSOrigins(opts.CORSOrigins); len(origins) > 0 {
-			aguiOpts = append(aguiOpts, synth.WithAGUICORS(origins...))
+			aguiOpts = append(aguiOpts, core.WithAGUICORS(origins...))
 		}
 
 		srv := &http.Server{

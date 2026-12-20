@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/jsonutil"
 )
 
 // ===== OpenAI 兼容协议共享底座（流式工具调用 / Reasoning / Usage / Responses API） =====

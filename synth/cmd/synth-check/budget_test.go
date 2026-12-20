@@ -18,6 +18,12 @@ func TestCheckArchitectureBudget_PassAndFail(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(okRoot, "synth", "pkg"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(okRoot, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(okRoot, "docs", "README.md"), []byte("# ok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(okRoot, "go.work"), []byte("go 1.26.0\nuse .\nuse ./wasm\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -29,11 +35,11 @@ func TestCheckArchitectureBudget_PassAndFail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("checkArchitectureBudgetAt(okRoot) error: %v", err)
 	}
-	if !rep.OK() || rep.Checks != 3 {
-		t.Fatalf("期望 3 项全通过，实际 checks=%d failures=%v", rep.Checks, rep.Failures)
+	if !rep.OK() || rep.Checks != 4 {
+		t.Fatalf("期望 4 项全通过，实际 checks=%d failures=%v", rep.Checks, rep.Failures)
 	}
 
-	// 2. 合成超标仓库（子目录、use、符号全部超限）
+	// 2. 合成超标仓库（子目录、use、符号、一级文档全部超限）
 	badRoot := t.TempDir()
 	badAgent := filepath.Join(badRoot, "synth", "internal", "agent")
 	for i := 0; i < budgetMaxAgentSubdirs+1; i++ {
@@ -43,6 +49,15 @@ func TestCheckArchitectureBudget_PassAndFail(t *testing.T) {
 	}
 	if err := os.MkdirAll(filepath.Join(badRoot, "synth", "pkg"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	badDocs := filepath.Join(badRoot, "docs")
+	if err := os.MkdirAll(badDocs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < budgetMaxTopLevelDocs+1; i++ {
+		if err := os.WriteFile(filepath.Join(badDocs, fmt.Sprintf("doc-%02d.md", i)), []byte("# d\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var gw strings.Builder
 	gw.WriteString("go 1.26.0\n")
@@ -65,7 +80,7 @@ func TestCheckArchitectureBudget_PassAndFail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("checkArchitectureBudgetAt(badRoot) error: %v", err)
 	}
-	if len(badRep.Failures) != 3 {
-		t.Fatalf("期望 3 项超标失败，实际 %d: %v", len(badRep.Failures), badRep.Failures)
+	if len(badRep.Failures) != 4 {
+		t.Fatalf("期望 4 项超标失败，实际 %d: %v", len(badRep.Failures), badRep.Failures)
 	}
 }

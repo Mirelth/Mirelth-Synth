@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // agentToolOutputLimit 限制回传给 Agent 的原始文本长度，避免大日志撑爆上下文。

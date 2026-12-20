@@ -9,9 +9,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/core"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/lifecycle"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/eval"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/core"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/lifecycle"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/eval"
 )
 
 type stubCoreAgent struct {

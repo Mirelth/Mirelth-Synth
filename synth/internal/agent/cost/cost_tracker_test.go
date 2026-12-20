@@ -1,7 +1,7 @@
 package cost
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 	"math"
 	"sync"
 	"testing"

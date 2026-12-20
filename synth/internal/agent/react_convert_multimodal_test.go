@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/multimodal"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/multimodal"
 )
 
 func TestConvertMultimodalMessage(t *testing.T) {

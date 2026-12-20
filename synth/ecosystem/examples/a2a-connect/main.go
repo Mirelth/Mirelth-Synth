@@ -11,13 +11,12 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"time"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 func main() {
@@ -27,15 +26,15 @@ func main() {
 
 	// 步骤 1: 创建 agent-a（数学计算服务）
 	fmt.Println("[Agent A] 启动数学计算服务...")
-	cardA := synth.OpenAgentCard{
+	cardA := a2a.OpenAgentCard{
 		Name:        "math-agent",
 		Description: "提供数学计算能力的 Agent",
 		URL:         "http://localhost:9100",
 		Version:     "1.0.0",
-		Capabilities: synth.OpenCapabilities{
+		Capabilities: a2a.OpenCapabilities{
 			Streaming: false,
 		},
-		Skills: []synth.OpenSkillDecl{
+		Skills: []a2a.OpenSkillDecl{
 			{
 				ID:          "math-calc",
 				Name:        "数学计算",
@@ -47,9 +46,9 @@ func main() {
 		DefaultOutputModes: []string{"text"},
 	}
 
-	cfgA := synth.DefaultInteropConfig()
-	serverA := synth.NewOpenInteropServer(cardA, cfgA)
-	serverA.WithExecutor(synth.NewEchoTaskExecutor())
+	cfgA := a2a.DefaultInteropConfig()
+	serverA := a2a.NewOpenInteropServer(cardA, cfgA)
+	serverA.WithExecutor(a2a.NewEchoTaskExecutor())
 
 	httpServerA := &http.Server{
 		Addr:    ":9100",
@@ -68,7 +67,7 @@ func main() {
 
 	// 步骤 2: agent-b 发现 agent-a
 	fmt.Println("[Agent B] 发现 Agent A...")
-	clientB := synth.NewOpenInteropClient("http://localhost:9100")
+	clientB := a2a.NewOpenInteropClient("http://localhost:9100")
 
 	ctx := context.Background()
 	discoveredCard, err := clientB.FetchAgentCard(ctx)
@@ -88,7 +87,7 @@ func main() {
 
 	// 步骤 3: agent-b 向 agent-a 发送任务
 	fmt.Println("[Agent B] 发送计算任务...")
-	msg := synth.NewTextMessage("user", "计算 2 + 3 * 4")
+	msg := a2a.NewTextMessage("user", "计算 2 + 3 * 4")
 	task, err := clientB.SendTask(ctx, msg)
 	if err != nil {
 		log.Fatalf("发送任务失败: %v", err)
@@ -106,7 +105,7 @@ func main() {
 		}
 		fmt.Printf("[Agent B] 任务状态: %s\n", updatedTask.Status.State)
 
-		if updatedTask.Status.State == synth.OpenTaskCompleted {
+		if updatedTask.Status.State == a2a.OpenTaskCompleted {
 			fmt.Println()
 			fmt.Println("[Agent B] 任务完成! 结果:")
 			for _, artifact := range updatedTask.Artifacts {
@@ -124,7 +123,7 @@ func main() {
 
 	// 步骤 5: 生成互操作报告
 	fmt.Println("[Agent B] 生成互操作合规报告...")
-	report := synth.GenerateInteropReport(*discoveredCard, cfgA)
+	report := a2a.GenerateInteropReport(*discoveredCard, cfgA)
 	fmt.Printf("[Agent B] 合规评分: %.0f%%\n", report.Score*100)
 	for _, check := range report.Checks {
 		status := "PASS"

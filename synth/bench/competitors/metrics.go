@@ -1,6 +1,7 @@
 package competitors
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"bufio"
 	"bytes"
 	"context"
@@ -9,8 +10,6 @@ import (
 	"runtime"
 	"strconv"
 	"time"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // ColdStartScope 说明 cold_start_us 的口径（写入结果 JSON，跟随数值一起 diff）。
@@ -98,7 +97,7 @@ func measureWASMInstantiation(ctx context.Context, samples int) (time.Duration, 
 	if samples <= 0 {
 		return 0, fmt.Errorf("wasm samples 必须为正，实际 %d", samples)
 	}
-	sandbox := synth.NewWASMSandbox(synth.DefaultWASMSandboxConfig())
+	sandbox := wasm.NewSandbox(wasm.DefaultSandboxConfig())
 	defer func() { _ = sandbox.Close() }()
 
 	const moduleName = "competitors-bench"

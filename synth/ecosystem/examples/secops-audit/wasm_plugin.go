@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 const (
@@ -51,9 +52,9 @@ func (g *pinnedKeyGate) Verify(artifact, sig, pub []byte) error {
 		return fmt.Errorf("拒绝注册：受信公钥钉扎集合为空（fail-closed）")
 	}
 	if !g.pinned[string(pub)] {
-		return fmt.Errorf("拒绝注册：签名公钥指纹 %s 不在受信钉扎集合中", synth.WASMKeyFingerprint(pub))
+		return fmt.Errorf("拒绝注册：签名公钥指纹 %s 不在受信钉扎集合中", wasm.KeyFingerprint(pub))
 	}
-	if err := synth.WASMVerifySignature(artifact, sig, pub); err != nil {
+	if err := wasm.VerifySignature(artifact, sig, pub); err != nil {
 		digest := sha256.Sum256(artifact)
 		return fmt.Errorf("拒绝注册：Ed25519 验签失败（sha256=%s）: %w", hex.EncodeToString(digest[:8]), err)
 	}
@@ -61,16 +62,16 @@ func (g *pinnedKeyGate) Verify(artifact, sig, pub []byte) error {
 }
 
 // registerSignedWASMPlugin 先过 fail-closed 验签门，再在 wazero 沙箱中注册为 synth.Tool。
-func registerSignedWASMPlugin(ctx context.Context, gate *pinnedKeyGate, artifact, sig, pub []byte) (*synth.WASMSandbox, synth.Tool, error) {
+func registerSignedWASMPlugin(ctx context.Context, gate *pinnedKeyGate, artifact, sig, pub []byte) (*wasm.Sandbox, synth.Tool, error) {
 	if err := gate.Verify(artifact, sig, pub); err != nil {
 		return nil, nil, err
 	}
 
-	cfg := synth.DefaultWASMSandboxConfig()
-	sandbox := synth.NewWASMSandbox(cfg)
-	adapter := synth.NewWASMToolAdapter(sandbox)
+	cfg := wasm.DefaultSandboxConfig()
+	sandbox := wasm.NewSandbox(cfg)
+	adapter := wasm.NewWASMToolAdapter(sandbox)
 
-	meta := synth.WASMToolMetadata{
+	meta := wasm.ToolMetadata{
 		Name:        wasmDigestToolName,
 		Description: "在 wazero 沙箱中对巡检结果载荷计算隔离校验摘要（Ed25519 签名校验通过）",
 		Version:     wasmDigestVersion,

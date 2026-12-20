@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/jsonutil"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/jsonutil"
 )
 
 // BenchmarkCache_Get_FingerprintHit 精确指纹命中快路径

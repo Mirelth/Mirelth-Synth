@@ -10,15 +10,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/logger"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/intelligence"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/logger"
 )
 
 // idCounter 用于生成唯一 ID 的原子计数器
@@ -287,17 +286,6 @@ type capabilityCache struct {
 	reflector   Reflector      // G1-2 Reflection 接入
 	toolLearner ToolLearner // G1-3 ToolLearning 接入
 
-	// v6.1：世界模型跟踪器（opt-in；nil = 不启用，默认路径零变化）
-	worldTracker *worldmodel.WorldModelTracker
-
-	// Task 15：回溯校验——预演 vs 实际差异记录进失败库
-	// lastPrediction 当前批次待校验的状态增量预测（每轮 LLM 输出时设置）
-	lastPrediction []worldmodel.StateDelta
-	// graphBeforeTool 工具执行前的状态图快照（Validate 的 before 参数）
-	graphBeforeTool *worldmodel.StateGraph
-	// predictionIdx 当前批次内待校验预测索引（串行处理时递增）
-	predictionIdx int
-
 	// Task 7：工具智能 Hook（nil = 不启用）
 	intelligenceHook *intelligence.IntelligenceHook
 }
@@ -325,9 +313,6 @@ func (a *ReActAgent) resolveCapabilities(requestID string) *capabilityCache {
 		planner:     a.getPlanner(),
 		reflector:   a.getReflector(),
 		toolLearner: a.getToolLearner(),
-
-		// v6.1：世界模型跟踪器（接线点①；opt-in，未注入时为 nil）
-		worldTracker: a.getWorldModelTracker(),
 	}
 	// Task 7：工具智能 Hook——从配置构建 IntelligenceHook 实例
 	if ti := a.config.ToolIntelligence; ti != nil {

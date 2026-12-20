@@ -14,10 +14,12 @@ import (
 	"strings"
 	"testing"
 
-	gitplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/git"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	gitplugin "github.com/Mirelth/Mirelth-Synth/v9/synth/ecosystem/plugins/git"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // singleSubtaskPlan 是子任务 runLoop 再次触发 Planning 时的应答：
@@ -185,14 +187,14 @@ func TestCodingPipeline_EndToEnd(t *testing.T) {
 
 	// ===== 装配 Agent：Planner + Reflector + filesystem/shell/git 工具 =====
 	registry := synth.NewToolRegistry()
-	fs, err := synth.NewFileSystem(workdir)
+	fs, err := builtin.NewFileSystem(workdir)
 	if err != nil {
 		t.Fatalf("创建 filesystem 工具失败: %v", err)
 	}
 	if err := registry.Register(fs); err != nil {
 		t.Fatalf("注册 filesystem 失败: %v", err)
 	}
-	if err := registry.Register(synth.NewShell()); err != nil {
+	if err := registry.Register(builtin.NewShell()); err != nil {
 		t.Fatalf("注册 shell 失败: %v", err)
 	}
 	if err := registry.RegisterPlugin(gitplugin.New()); err != nil {
@@ -204,8 +206,8 @@ func TestCodingPipeline_EndToEnd(t *testing.T) {
 		mock,
 		synth.WithMaxTurns(8),
 		synth.WithToolkit(registry),
-		synth.WithCognition(synth.CognitionConfig{
-			Planner:                     synth.NewLLMPlanner(mock),
+		agent.WithCognition(agent.CognitionConfig{
+			Planner:                     planning.NewLLMPlanner(mock),
 			Reflector:                   agent.NewLLMReflector(mock),
 			ReflectionSeverityThreshold: "high",
 		}),

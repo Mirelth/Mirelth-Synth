@@ -875,7 +875,7 @@ Agent 的持久化状态，包含消息历史、轮次和状态信息。
 | `autonomy.GoalConfig.BudgetUSD` | v4.9 | 目标级成本预算护栏 | V5路线图.md §十 |
 | `marketplace.Installer.EnableDownloadStats` | v4.8 | 市场下载统计 | publishing.md |
 
-完整契约由 `synth/pkg/api_surface.golden` 与 `synth/pkg/api_surface_test.go` 锁定（公共符号增删即测试失败）。v5.1–v6.0 新增转正 API（strategy / consolidation / organization / learning feedback 等）见 [`V6路线图.md`](V6路线图.md)。
+完整契约由 `synth/pkg/api_surface.golden` 与 `synth/pkg/api_surface_test.go` 锁定（公共符号增删即测试失败）。v5.1–v6.0 新增转正 API（strategy / consolidation / organization / learning feedback 等）见 [`V6路线图.md`](archive/V6路线图.md)。
 
 ---
 

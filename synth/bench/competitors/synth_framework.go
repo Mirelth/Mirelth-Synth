@@ -1,11 +1,12 @@
 package competitors
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/pool"
 	"context"
 	"fmt"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 const (
@@ -88,18 +89,18 @@ func (s *SynthFramework) Run(ctx context.Context, scenario Scenario) (Result, er
 // coldStart 测量「NewPool -> 首个会话完成（1 轮，无预热）」的耗时。
 func coldStart(ctx context.Context) (time.Duration, error) {
 	start := time.Now()
-	pool := synth.NewPool(synth.PoolConfig{
+	p := pool.NewPool(pool.PoolConfig{
 		MaxConcurrency: 1,
-		DefaultAgent: synth.ReActAgentConfig{
+		DefaultAgent: pool.ReActAgentConfig{
 			SystemPrompt: systemPrompt,
 			MaxTurns:     1,
 		},
 	})
-	defer pool.Close()
-	pool.SetModel(newMockLLM(1))
-	pool.SetToolkit(newBenchToolkit())
+	defer p.Close()
+	p.SetModel(newMockLLM(1))
+	p.SetToolkit(newBenchToolkit())
 
-	results, err := pool.Dispatch(ctx, []synth.TaskConfig{{
+	results, err := p.Dispatch(ctx, []pool.TaskConfig{{
 		ID:     "cold-start",
 		Title:  "冷启动",
 		Prompt: "cold-start",
@@ -133,21 +134,21 @@ type sessionStats struct {
 // 避免「结果看起来对、实际少跑/多跑轮」。
 func concurrentSessions(ctx context.Context, scenario Scenario) (time.Duration, sessionStats, error) {
 	model := newMockLLM(scenario.TurnsPerSession)
-	pool := synth.NewPool(synth.PoolConfig{
+	p := pool.NewPool(pool.PoolConfig{
 		MaxConcurrency: scenario.ConcurrentSessions,
-		DefaultAgent: synth.ReActAgentConfig{
+		DefaultAgent: pool.ReActAgentConfig{
 			SystemPrompt: systemPrompt,
 			MaxTurns:     scenario.TurnsPerSession,
 		},
 	})
-	defer pool.Close()
-	pool.SetModel(model)
-	pool.SetToolkit(newBenchToolkit())
+	defer p.Close()
+	p.SetModel(model)
+	p.SetToolkit(newBenchToolkit())
 
-	tasks := make([]synth.TaskConfig, scenario.ConcurrentSessions)
+	tasks := make([]pool.TaskConfig, scenario.ConcurrentSessions)
 	for i := range tasks {
 		id := fmt.Sprintf("session-%03d", i)
-		tasks[i] = synth.TaskConfig{
+		tasks[i] = pool.TaskConfig{
 			ID:        id,
 			Title:     "并发会话",
 			Prompt:    scenario.Prompt,
@@ -156,7 +157,7 @@ func concurrentSessions(ctx context.Context, scenario Scenario) (time.Duration, 
 	}
 
 	start := time.Now()
-	results, err := pool.Dispatch(ctx, tasks)
+	results, err := p.Dispatch(ctx, tasks)
 	wall := time.Since(start)
 	if err != nil {
 		return 0, sessionStats{}, fmt.Errorf("dispatch %d 会话: %w", len(tasks), err)
@@ -214,7 +215,7 @@ func reactOverheadPerTurn(ctx context.Context, scenario Scenario) (time.Duration
 }
 
 // firstError 返回结果集中第一个错误，全部成功时返回 nil。
-func firstError(results []*synth.TaskResult) error {
+func firstError(results []*pool.TaskResult) error {
 	for _, r := range results {
 		if r != nil && r.Error != nil {
 			return r.Error

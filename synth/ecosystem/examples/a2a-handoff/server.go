@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
 	"context"
 	"errors"
 	"fmt"
@@ -10,8 +11,6 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
 
 // runServer 启动开放协议 server 进程。
@@ -32,14 +31,14 @@ func runServer() error {
 	}
 
 	card := buildCard(lis.Addr().String())
-	server := synth.NewOpenInteropServer(card, synth.DefaultInteropConfig()).WithExecutor(exec)
+	server := a2a.NewOpenInteropServer(card, a2a.DefaultInteropConfig()).WithExecutor(exec)
 
 	httpServer := &http.Server{Handler: server.Handler()}
 
 	// 结构化就绪行：run.sh / CI 据此获取实际监听地址（:0 时端口由内核分配）
 	fmt.Printf("A2A_HANDOFF_SERVER_ADDR=%s\n", lis.Addr().String())
 	fmt.Printf("[server] 开放协议端点已启动: %s（Agent Card: %s%s）\n",
-		card.URL, card.URL, synth.DefaultInteropConfig().AgentCardPath)
+		card.URL, card.URL, a2a.DefaultInteropConfig().AgentCardPath)
 	fmt.Printf("[server] Agent: %s v%s | skills=%d | LLM 模式: %s\n",
 		card.Name, card.Version, len(card.Skills), llmMode())
 

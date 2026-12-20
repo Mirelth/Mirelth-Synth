@@ -16,6 +16,9 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/planning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -26,9 +29,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	gitplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/git"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	gitplugin "github.com/Mirelth/Mirelth-Synth/v9/synth/ecosystem/plugins/git"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // 计划协议：JSON 数组 [{id, description, depends_on}]。
@@ -73,14 +76,14 @@ func main() {
 
 	// 3. 工具注册：编写(filesystem) + 测试(shell) + 发布(git)
 	registry := synth.NewToolRegistry()
-	fs, err := synth.NewFileSystem(workdir)
+	fs, err := builtin.NewFileSystem(workdir)
 	if err != nil {
 		log.Fatalf("创建 filesystem 工具失败: %v", err)
 	}
 	if err := registry.Register(fs); err != nil {
 		log.Fatalf("注册 filesystem 失败: %v", err)
 	}
-	if err := registry.Register(synth.NewShell()); err != nil {
+	if err := registry.Register(builtin.NewShell()); err != nil {
 		log.Fatalf("注册 shell 失败: %v", err)
 	}
 	if err := registry.RegisterPlugin(gitplugin.New()); err != nil {
@@ -93,8 +96,8 @@ func main() {
 		provider,
 		synth.WithMaxTurns(8),
 		synth.WithToolkit(registry),
-		synth.WithCognition(synth.CognitionConfig{
-			Planner: synth.NewLLMPlanner(provider),
+		agent.WithCognition(agent.CognitionConfig{
+			Planner: planning.NewLLMPlanner(provider),
 		}),
 	)
 	if err != nil {

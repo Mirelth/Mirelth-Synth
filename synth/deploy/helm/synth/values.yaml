@@ -4,7 +4,7 @@ replicaCount: 3
 
 image:
   repository: ghcr.io/mirelth/mirelth-synth
-  tag: "v8.1.1"
+  tag: "v9.0.0"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

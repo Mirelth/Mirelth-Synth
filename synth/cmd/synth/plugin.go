@@ -241,7 +241,7 @@ func pluginCreate(args []string) error {
 	pluginCode := fmt.Sprintf(`package %s
 
 import (
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // Plugin implements synth.ToolPlugin interface.

@@ -1,12 +1,13 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent"
 	"context"
 	"fmt"
 	"log"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 func main() {
@@ -30,12 +31,12 @@ func main() {
 	}
 	defer memory.Close()
 
-	hooks := synth.NewHookManager()
-	hooks.Register(synth.HookBeforeRun, func(ctx context.Context, hctx *synth.HookContext) error {
+	hooks := agent.NewHookManager()
+	hooks.Register(agent.HookBeforeRun, func(ctx context.Context, hctx *agent.HookContext) error {
 		fmt.Printf("[Hook] Agent %s 开始运行\n", hctx.AgentID)
 		return nil
 	})
-	hooks.Register(synth.HookAfterRun, func(ctx context.Context, hctx *synth.HookContext) error {
+	hooks.Register(agent.HookAfterRun, func(ctx context.Context, hctx *agent.HookContext) error {
 		fmt.Printf("[Hook] Agent %s 运行完成\n", hctx.AgentID)
 		return nil
 	})

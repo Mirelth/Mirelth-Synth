@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/bench/competitors"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/bench/competitors"
 )
 
 func BenchmarkAll_ConcurrentSessions(b *testing.B) {

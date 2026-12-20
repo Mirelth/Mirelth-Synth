@@ -7,7 +7,7 @@ import (
 	"errors"
 	"iter"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/llm"
 )
 
 // StreamSeq 返回流式文本块迭代器（Go 1.23+ range-over-func 风格）。

@@ -5,7 +5,7 @@ package core
 import (
 	"context"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/internal/typeddx"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/internal/typeddx"
 )
 
 // NewTypedTool 由强类型函数构造 Tool，自动从 In 的 struct tag 生成 JSON Schema，

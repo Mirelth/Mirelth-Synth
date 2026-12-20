@@ -1,8 +1,8 @@
 package core
 
 import (
-	obsotel "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability/export/otel"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/internal/telemetryenv"
+	obsotel "github.com/Mirelth/Mirelth-Synth/v9/synth/internal/observability/export/otel"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/internal/telemetryenv"
 )
 
 // TelemetryProvider 遥测 Provider（traces + metrics），与 synth/pkg 同源。

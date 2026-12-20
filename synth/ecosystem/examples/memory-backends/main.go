@@ -1,14 +1,15 @@
 package main
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/example/demo"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -106,28 +107,28 @@ func demonstrateFactoryPattern() {
 
 	configs := []struct {
 		name     string
-		cfg      synth.StoreConfig
+		cfg      memory.Config
 		expected string
 	}{
 		{
 			name: "SQLite 后端",
-			cfg: synth.StoreConfig{
-				Type: synth.BackendSQLite,
+			cfg: memory.Config{
+				Type: memory.BackendSQLite,
 				Path: "./factory_test.db",
 			},
 			expected: "*memory.SQLiteStore",
 		},
 		{
 			name: "InMemory 后端",
-			cfg: synth.StoreConfig{
-				Type: synth.BackendMemory,
+			cfg: memory.Config{
+				Type: memory.BackendMemory,
 			},
 			expected: "*memory.InMemoryStore",
 		},
 	}
 
 	for _, tc := range configs {
-		mem, err := synth.NewMemory(tc.cfg)
+		mem, err := memory.NewMemory(tc.cfg)
 		if err != nil {
 			log.Printf("❌ 创建 %s 失败: %v", tc.name, err)
 			continue
@@ -156,8 +157,8 @@ func demonstrateAgentWithMemory() {
 	fmt.Println("🤖 Agent 集成 Memory 示例")
 	fmt.Println("-" + string(make([]byte, 40)))
 
-	memStore, _ := synth.NewMemory(synth.StoreConfig{
-		Type: synth.BackendMemory,
+	memStore, _ := memory.NewMemory(memory.Config{
+		Type: memory.BackendMemory,
 	})
 	defer memStore.Close()
 

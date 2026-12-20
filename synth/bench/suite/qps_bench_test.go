@@ -10,11 +10,13 @@ package suite
 //	go test -bench=BenchmarkQPS -benchmem -benchtime=500ms -run=^$ ./bench/suite/
 
 import (
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/tools/builtin"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/pool"
 	"context"
 	"fmt"
 	"testing"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // BenchmarkQPS_AgentRun 单 Agent 完整运行 QPS
@@ -33,19 +35,19 @@ func BenchmarkQPS_AgentRun(b *testing.B) {
 
 // BenchmarkQPS_PoolDispatch AgentPool 调度 QPS（10 并发）
 func BenchmarkQPS_PoolDispatch(b *testing.B) {
-	pool := synth.NewPool(synth.PoolConfig{
+	p := pool.NewPool(pool.PoolConfig{
 		MaxConcurrency: 10,
-		DefaultAgent: synth.ReActAgentConfig{
+		DefaultAgent: pool.ReActAgentConfig{
 			SystemPrompt: "你是助手",
 			MaxTurns:     1,
 		},
 	})
-	defer pool.Close()
-	pool.SetModel(&benchMockLLM{})
+	defer p.Close()
+	p.SetModel(&benchMockLLM{})
 
-	tasks := make([]synth.TaskConfig, 10)
+	tasks := make([]pool.TaskConfig, 10)
 	for j := range tasks {
-		tasks[j] = synth.TaskConfig{
+		tasks[j] = pool.TaskConfig{
 			ID:     fmt.Sprintf("qps-%d", j),
 			Title:  "QPS 基准",
 			Prompt: "hello",
@@ -55,7 +57,7 @@ func BenchmarkQPS_PoolDispatch(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_, _ = pool.Dispatch(context.Background(), tasks)
+		_, _ = p.Dispatch(context.Background(), tasks)
 	}
 }
 
@@ -101,7 +103,7 @@ func BenchmarkQPS_MemorySearch(b *testing.B) {
 // BenchmarkQPS_ToolCall 工具调用端到端 QPS
 func BenchmarkQPS_ToolCall(b *testing.B) {
 	registry := synth.NewToolRegistry()
-	fs, _ := synth.NewFileSystem(".")
+	fs, _ := builtin.NewFileSystem(".")
 	_ = registry.Register(fs)
 
 	agent, err := synth.NewAgent("QPSToolAgent", "你是助手", &benchMockLLM{}, synth.WithMaxTurns(5), synth.WithToolkit(registry))

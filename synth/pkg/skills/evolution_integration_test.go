@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/eval"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/skills"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/eval"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/skills"
 )
 
 // TestSkillEvolutionEndToEndWithEvalGate 端到端串联 pkg/skills + pkg/eval 回归门控 + 审批发布 + Matcher 命中。
