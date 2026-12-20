@@ -367,10 +367,15 @@ func renderLayout(cur page, pages []page, ver string) string {
 	}
 	nav.WriteString(`</nav>`)
 
+	pageTitle := cur.Title + " · Synth"
+	if cur.OutRel == "index.html" || cur.Title == "Synth" {
+		pageTitle = "Synth 文档"
+	}
+
 	return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>` + html.EscapeString(cur.Title) + ` · Synth</title>
+<title>` + html.EscapeString(pageTitle) + `</title>
 <link rel="stylesheet" href="` + base + `style.css">
 </head><body>
 <div class="shell">

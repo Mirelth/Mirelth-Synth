@@ -175,6 +175,12 @@ func TestBuildSiteRepo(t *testing.T) {
 	if !strings.Contains(string(indexBytes), "v"+expectedVer) {
 		t.Errorf("index.html 缺少版本徽章 v%s", expectedVer)
 	}
+	if !strings.Contains(string(indexBytes), "<title>Synth 文档</title>") {
+		t.Errorf("index.html 标题应为 <title>Synth 文档</title>")
+	}
+	if strings.Contains(string(indexBytes), "Synth · Synth") {
+		t.Errorf("index.html 不应包含重复标题 Synth · Synth")
+	}
 
 	// 检查每个生成 HTML 的本地 href/src 是否全部指向实际存在的输出文件
 	for _, p := range pages {
