@@ -11,6 +11,7 @@ target/
 
 # ---------- Build Output ----------
 dist/
+dist-docs/
 build/
 *.exe
 *.dll

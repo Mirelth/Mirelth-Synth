@@ -1,252 +1,99 @@
 # Synth
 
-> 纯 Go AI Agent 开发框架 — 单二进制、零 CGO、原生 A2A / MCP / AG-UI 协议互通
+> **纯 Go AI Agent 运行时** — 单二进制、零 CGO、Ed25519 签名 WASM 沙箱、原生 A2A / MCP / AG-UI 协议互通
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/Mirelth/Mirelth-Synth)
-[![Go Version](https://img.shields.io/badge/go-1.26+-00ADD8E.svg)](https://golang.org)
+![Synth Architecture](synth-architecture.svg)
 
----
+Synth 是一个面向生产的通用 Go Agent 开发框架，交付单二进制、零 CGO 运行时（`CGO_ENABLED=0`）。核心能力覆盖单 Agent ReAct 循环、`StateGraph[S]` 有环状态图与 HITL 审批、`Runner` SQLite 持久化会话、三层记忆检索、签名 WASM 工具沙箱与跨进程 A2A / MCP / AG-UI 协议互操作。
 
-## 框架概览
+## v9.0 / v9.0.1 核心特性
 
-Synth 是一个用 Go 语言编写的生产级 AI Agent 开发框架，交付单二进制、零 CGO 运行时。它提供完整的工具来构建、部署和管理智能 Agent 系统，核心能力覆盖从单 Agent ReAct 循环到多 Agent DAG 编排的全链路场景；跨语言消费通过 A2A / MCP / AG-UI 协议接入。
+- **ReAct 循环与有环状态图**：`ReActLoop` 引擎 + 一等公民 `StateGraph[S]` / `GraphAgent[S]` / `Runner`（支持 HITL 审批中断与 Checkpoint 时间旅行分叉回放），提供 `RunMiddleware` / `TurnMiddleware` / `ToolMiddleware` 中间件扩展层。
+- **现代 Go 泛型 DX 与模块化子包**：主模块切换至 `github.com/Mirelth/Mirelth-Synth/v9`，伞包 `synth/pkg` 瘦身至 **143** 兼容符号（零 `grpc`/`wazero`/`pgx`/`etcd`/`redis`/`yaml` 传递依赖）；新项目推荐按需引入 `synth/pkg/{core,llm,a2a,wasm,skills,eval,studio,logger}`。
+- **纯标准库云原厂与 10+ Provider**：内置 OpenAI、Anthropic、Gemini、AWS Bedrock（SigV4 + EventStream）、Google Vertex AI、Ollama、Qwen、GLM、DeepSeek、Mistral、Cohere 及 `ResilientProvider` 弹性包装器。
+- **三层记忆与隔离 pgvector**：内置 SQLite FTS5 + HNSW 向量索引 + RAG（支持 RRF 混合检索）；PostgreSQL/pgvector 经独立子模块 `pgvector/v0.1.1` 按需引入。
+- **签名 WASM 沙箱与安全边界**：遵循 INV-0 宿主零写入零加载不变式与 A1–A8 确定性断言；独立沙箱子模块 `wasm/v0.1.1` 支持 Ed25519 验签门禁与内存/Fuel 隔离。
+- **原生协议与离线 DevUI**：支持 A2A（gRPC + 开放互操作）、MCP 2025/2026 Streamable HTTP（含 OAuth 2.1）、AG-UI SSE 事件流，以及零 Node 单进程 `synth studio` 离线面板（Playground / StateGraph & HITL / WASM 安全 / Eval 回归）。
+- **并发与稳定性**：`v9.0.1` 修复 `internal/concurrency` 中 `GoroutinePool.Wait()` 丢失唤醒死锁与 worker 扩缩容计数缺陷，全仓 CI 覆盖 Linux/Windows、`-race`、`etcd`/`Redis`、K8s `envtest` 与 `govulncheck`。
+- **外围归档与扩展边界**：9 个重型外围包（`cluster`/`chaos`/`debugger`/`learning`/`autonomy`/`realtime`/`marketplace`/`admin`/`worldmodel`）已于 v9.0 迁至仓库根独立 [`contrib/`](../../contrib/README.md) 目录，不再进入主仓默认构建。
 
-### 核心特性
+## 5 分钟快速开始
 
-- **ReAct Loop 引擎** — Reasoning + Acting 循环，20+ 生命周期钩子，支持检查点恢复
-- **多模式编排** — Pipeline / Handoff / Parallel / DAG / GroupChat / A2A
-- **A2A 协议** — gRPC（唯一传输，v4.0.0 移除 JSON-RPC 兼容层）+ 开放互操作（`pkg/a2a_interop.go`）
-- **工具系统** — FileSystem / Shell / Web / Knowledge / Database / CodeExecution / API 内置工具，MCP 协议集成，插件扩展（含 `synth plugin search/update`）
-- **三层记忆** — SQLite FTS5 + Vector Store + RAG Pipeline 混合检索（支持 RRF 融合）
-- **10+ 内置 LLM Provider** — OpenAI / Anthropic / Gemini / Ollama / Azure / Qwen / GLM / Mistral / Cohere / DeepSeek / 多模态 / Resilient 弹性包装器
-- **并发调度** — Pool 信号量调度，会话隔离，自动扩缩容
-- **安全防护** — ACL / Sandbox / Guardrails / PII 检测 / 路径遍历防护 + symlink 逃逸防护
-- **可观测性** — Prometheus Metrics / OpenTelemetry / Grafana Dashboard / pprof 性能分析 + 结构化日志（统一 `logger.Field*` 字段 + trace-id 注入）
-- **K8s Operator** — AgentDeployment CRD 声明式部署 + HPA（Behavior 精细化扩缩容）+ PDB（PodDisruptionBudget）+ 滚动升级（preStop hook）+ 自定义 Metrics Adapter
-- **协议互操作** — A2A（HTTP JSON-RPC/SSE + gRPC）、MCP 客户端/服务端、AG-UI SSE 事件流
-- **长期自治（v3.3）** — 目标驱动自主规划/执行/校验/重规划，崩溃恢复 + 幂等保护（`synth autonomy`）
-- **技能进化（v3.4）** — 运行中习得/验证/沉淀可复用技能，语义匹配自动调用（`synth skill`）
-- **协议互操作（v3.5）** — 对齐开放 Agent2Agent 协议，跨生态任务委托 + 符合性报告（`synth a2a interop-check`）
-- **多模态实时（v3.6）** — 语音/视觉实时双向流 + 打断，ASR/TTS 可插拔（`synth realtime`）
-- **CLI 工具** — `synth init / run / debug / loop / test / mcp / plugin / autonomy / skill / a2a / realtime / doctor / config / completion`
-
-### v7.3.0 亮点
-
-- **开发者体验重构** — `synth.NewAgent()` 简化入口，3 行创建带记忆 / RAG / Hook 的 Agent
-- **`WithRAGMemory()` 一步 RAG** — 自动完成 EmbeddingAdapter + RAGStore + RAGProvider 组装
-- **`synth loop` 工程化子命令** — `trace`（执行追踪）/ `inspect`（状态检查）/ `resume`（检查点恢复）
-- **RAG RRF 融合** — Reciprocal Rank Fusion 混合检索算法，支持运行时切换 Linear / RRF 模式
-- **性能优化** — BufferPool（bytes.Buffer 复用）、TokenCache、JSON Pool、pprof 端点
-- **供应链安全** — govulncheck + Trivy + cosign 签名 + SBOM 生成
-- **PGO 性能调优** — Profile-Guided Optimization 指南
-- **Fuzz 测试** — Sandbox / RAG / 工具执行器安全模糊测试
-
-## 快速开始
-
-### 安装
+### 安装 CLI
 
 ```bash
-# 安装 CLI 工具（框架为普通 Go 模块，经 GOPROXY 解析）
 go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
-
-# 创建新项目
 synth init my-agent --template quickstart
 cd my-agent
 go mod tidy
-
-# 运行（未设 SYNTH_LLM_API_KEY 时走 Demo 模式，无需 key 即可跑通）
 go run .
 ```
 
-### 5 行代码创建 Agent
+未设置 `SYNTH_LLM_API_KEY` 时自动进入 Demo 模式，无需 API Key 即可跑通完整链路。
 
-=== "Go"
+### 最小 Go 示例
 
-    ```go
-    package main
+```go
+package main
 
-    import (
-        "context"
-        "fmt"
-        "log"
-        "os"
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
 
-        synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
-    )
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
+)
 
-    func main() {
-        provider, err := synth.NewOpenAIProvider(synth.Config{
-            APIKey: os.Getenv("OPENAI_API_KEY"),
-            Model:  "gpt-4o",
-        })
-        if err != nil {
-            log.Fatal(err)
-        }
+func main() {
+	provider, err := synth.NewOpenAIProvider(synth.Config{
+		APIKey: os.Getenv("OPENAI_API_KEY"),
+		Model:  "gpt-4o-mini",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 
-        agent, err := synth.NewAgent("HelloAgent", "你是一个智能助手",
-            provider,
-            synth.WithMaxTurns(10),
-        )
-        if err != nil {
-            log.Fatal(err)
-        }
+	agent, err := synth.NewAgent("HelloAgent", "你是一个简洁可靠的助手",
+		provider,
+		synth.WithMaxTurns(10),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-        resp, err := agent.Run(context.Background(), synth.UserMessage("你好"))
-        if err != nil {
-            log.Fatal(err)
-        }
-        fmt.Println(resp.Content)
-    }
-    ```
-
-### 函数式选项 — 工具 + 记忆 + RAG 一步到位
-
-=== "Go"
-
-    ```go
-    // NewAgent 返回 (*CapabilityAgent, error)，配置走函数式选项（非链式方法）
-    agent, err := synth.NewAgent("assistant", "你是助手", provider,
-        synth.WithMaxTurns(10),
-        synth.WithToolkit(toolkit),
-        synth.WithMemory(mem),
-        synth.WithRAG(synth.RAGConfig{
-            Provider: synth.NewRAGProviderAdapter(ragStore),
-            Mode:     synth.RAGModeAuto,
-            TopK:     5,
-        }),
-    )
-    if err != nil {
-        log.Fatal(err)
-    }
-    ```
-
-## 性能对比
-
-| 指标 | Synth (Go) | LangGraph (Python) | 提升 |
-|------|---------------------|-------------------|------|
-| 启动时间 | 0.12s | 2.8s | **23x** |
-| 内存占用 | 45MB | 320MB | **7x** |
-| 并发吞吐 | 852 req/s | 98 req/s | **8.7x** |
-| 部署体积 | 15MB | 280MB | **18x** |
-
-详细性能报告：[性能对比](benchmarks/性能对比-2026.md)
-
-## 架构
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                    Your Application                       │
-├──────────────────────────────────────────────────────────┤
-│                   Synth Framework                 │
-│                                                            │
-│  ┌──────────┐ ┌──────────┐ ┌────────┐ ┌──────────────┐  │
-│  │ ReActLoop │ │   Pool   │ │  DAG   │ │  Pipeline    │  │
-│  │ (Engine) │ │(Dispatch)│ │(Graph) │ │(Sequential)  │  │
-│  └────┬─────┘ └────┬─────┘ └───┬────┘ └──────┬───────┘  │
-│       └────────────┼───────────┼──────────────┘          │
-│              ┌──────┴──────┐                               │
-│              │ Tool System │                               │
-│              │ ┌─────────┐ │                               │
-│              │ │Built-in │ │  MCP  │  Plugin │             │
-│              │ │FS/Shell/│ │  Client│  System │             │
-│              │ │Web/Know │ │  Reg.  │         │             │
-│              │ └─────────┘ │        │         │             │
-│              └─────────────┘        │         │             │
-│                                    │         │             │
-│  ┌─────────────────────────────────────────────────────┐  │
-│  │                  LLM Layer                          │  │
-│  │  OpenAI │ Anthropic │ Gemini │ Ollama │ Azure │ ...│  │
-│  │              ResilientProvider                       │  │
-│  └─────────────────────────────────────────────────────┘  │
-│                                                            │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────┐  │
-│  │ Memory   │ │ EventBus │ │ Metrics  │ │ Guardrails │  │
-│  │SQLite+FTS│ │(Pub/Sub) │ │OTel/Prom │ │ACL/Sandbox │  │
-│  │ +Vector  │ │          │ │ +pprof   │ │  PII检测   │  │
-│  │ +RAG(RRF)│ │          │ │          │ │            │  │
-│  └──────────┘ └──────────┘ └──────────┘ └────────────┘  │
-└──────────────────────────────────────────────────────────┘
+	resp, err := agent.Run(context.Background(), synth.UserMessage("你好"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
 ```
 
-## CLI 命令
+## 常用 CLI 命令
 
 ```bash
-synth init my-agent              # 创建项目 (--template basic|with-tools|multi-agent|agent-with-cache|agent-with-rag|agent-with-metrics|quickstart)
-synth run                        # 编译运行 (--watch 监视模式)
-synth debug                      # 调试服务器 (http://localhost:6060)
-synth loop trace                 # 查看 Agent 执行追踪
-synth loop inspect               # 查看 Agent 当前状态
-synth loop resume                # 从检查点恢复运行
-synth test                       # 运行 eval 测试套件
-synth mcp list                   # 列出 MCP Server
-synth mcp add fs --command npx --args "@mcp/server-filesystem,/tmp"
-synth plugin install github.com/user/synth-plugin-xxx  # 安装插件（go get + 写 .synth.yaml）
-synth plugin list                                  # 列出已安装插件
-synth plugin search database                       # 在本地 registry.json 中按关键词搜索
-synth plugin update                                # 更新全部已安装插件（go get -u + mod tidy）
-synth doctor                                       # 健康检查
-synth completion bash                              # 生成 Shell 补全脚本
+synth start demo-agent    # 快速创建并运行示例项目（无 Key 走 Demo 模式）
+synth init my-agent       # 按模板初始化项目（quickstart/basic/with-tools/multi-agent/...）
+synth studio              # 启动零 Node 离线 DevUI（默认 :8090）
+synth doctor              # 环境与配置健康检查
+synth wasm verify         # 校验 WASM 工具工件与 Ed25519 签名
+synth migrate             # 一键升级模块路径前缀（/v8 -> /v9）
 ```
-
-## A2A 协议（默认 gRPC）
-
-自 v1.x 起 **gRPC 是 A2A 的默认且唯一传输**（序列化延迟更低、消息体积更小、内建拦截器链）。
-JSON-RPC over HTTP 兼容层已于 **v4.0.0 移除**（见 版本规范.md「已移除记录」）；
-开放 Agent2Agent 协议互操作（JSON-RPC over HTTP/SSE 承载开放协议）见 `pkg/a2a_interop.go`。
-
-=== "Go（gRPC 客户端）"
-
-    ```go
-    service := synth.NewA2AService(card, taskManager)
-    srv := synth.NewA2AGRPCServer(service, synth.WithGRPCLogger(slog.Default()))
-
-    cli, err := synth.NewA2AGRPCClient("localhost:50051")
-    if err != nil {
-        log.Fatalf("连接失败: %v", err)
-    }
-    defer cli.Close()
-
-    // 客户端方法集：FetchAgentCard / CreateTask / GetTask / CancelTask / StreamEvents / Close
-    remoteCard, err := cli.FetchAgentCard(ctx)
-    if err != nil {
-        log.Fatalf("发现失败: %v", err)
-    }
-    ```
-
-=== "Go（拦截器链）"
-
-    ```go
-    // 拦截器链用于自建 *grpc.Server 时（synth.NewA2AGRPCServer 的选项是 GRPCServerOption，
-    // 不是拦截器；需要自定义拦截器时走 Register 路线）。
-    // 注意：grpc.NewServer 收 grpc.ServerOption，拦截器要用 grpc.ChainUnaryInterceptor 包；
-    // synth.ChainUnaryInterceptors 则是把多个拦截器合并成单个 UnaryServerInterceptor，
-    // 供只接受单个拦截器的 API 使用。
-    grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(
-        synth.RecoveryInterceptor(),
-        synth.LoggingInterceptor(synth.A2AInterceptorConfig{SlowRequestThreshold: time.Second}),
-        synth.MetricsInterceptor(synth.NewA2AInterceptorMetrics()),
-    ))
-    synth.NewA2AGRPCServer(service).Register(grpcServer)
-    ```
 
 ## 文档导览
 
-| 类别 | 内容 |
-|------|------|
-| **快速开始** | [安装](getting-started/安装指南.md) · [入门](getting-started/五分钟入门.md) · [第一个Agent](getting-started/第一个Agent.md) |
-| **核心概念** | [Agent架构](concepts/Agent架构.md) · [ReAct循环](concepts/ReAct循环.md) · [工具系统](concepts/工具系统.md) · [记忆系统](concepts/记忆系统.md) · [RAG](concepts/RAG检索增强.md) · [编排](concepts/多Agent编排.md) · [A2A](concepts/A2A通信.md) · [护栏](concepts/安全护栏.md) |
-| **使用指南** | [创建Agent](guides/创建Agent.md) · [添加工具](guides/添加工具.md) · [并发调度](guides/并发调度.md) · [流式输出](guides/流式输出.md) · [多模态](guides/多模态.md) · [部署](guides/部署到生产.md) |
-| **API参考** | [Agent](api-reference/Agent-API.md) · [LLM](api-reference/LLM-API.md) · [Tools](api-reference/Tools-API.md) · [Memory](api-reference/Memory-API.md) · [Pool](api-reference/Pool-API.md) · [A2A](api-reference/A2A-API.md) |
-| **进阶主题** | [性能优化](advanced/性能优化.md) · [PGO调优](advanced/PGO调优.md) · [安全](advanced/安全最佳实践.md) · [供应链安全](advanced/供应链安全.md) · [Debugger](advanced/调试器.md) · [Metrics](advanced/指标.md) · [OTel](advanced/OpenTelemetry.md) |
-| **基准测试** | [性能对比](benchmarks/性能对比-2026.md) · [官方基准](benchmarks/官方基准.md) |
-| **实施进度** | [STATUS 总览](项目状态.md) · [VERSIONING](版本规范.md) · [路线图](../../docs/路线图.md) |
+| 类别 | 推荐入口 |
+| :--- | :--- |
+| **快速上手** | [五分钟入门](getting-started/五分钟入门.md) · [安装指南](getting-started/安装指南.md) · [第一个 Agent](getting-started/第一个Agent.md) · [5-Minute Quickstart](getting-started/five-minutes.md) |
+| **核心概念** | [架构图](../../docs/架构图.md) · [Agent 架构](concepts/Agent架构.md) · [ReAct 循环](concepts/ReAct循环.md) · [安全模型](concepts/security-model.md) · [框架定位](concepts/framework-positioning.md) · [A2A 互操作](concepts/multi-agent-interop.md) · [Studio 指南](../../docs/Studio指南.md) |
+| **API 参考** | [总览与 v9 收敛说明](../../docs/API参考.md) · [Agent API](api-reference/Agent-API.md) · [LLM API](api-reference/LLM-API.md) · [Tools API](api-reference/Tools-API.md) · [Memory API](api-reference/Memory-API.md) · [StateGraph API](api-reference/StateGraph-API.md) · [A2A API](api-reference/A2A-API.md) |
+| **使用指南** | [创建 Agent](guides/创建Agent.md) · [添加工具](guides/添加工具.md) · [并发调度](guides/并发调度.md) · [流式输出](guides/流式输出.md) · [多模态](guides/多模态.md) · [部署到生产](guides/部署到生产.md) |
+| **Cookbook** | [RAG Agent](cookbook/RAG-Agent.md) · [WASM 沙箱](cookbook/WASM沙箱.md) · [代码审查 Bot](cookbook/代码审查Bot.md) · [多 Agent 协作](cookbook/多Agent协作.md) |
+| **进阶与运维** | [性能优化](advanced/性能优化.md) · [PGO 调优](advanced/PGO调优.md) · [安全最佳实践](advanced/安全最佳实践.md) · [供应链安全](advanced/供应链安全.md) · [OpenTelemetry](advanced/OpenTelemetry.md) · [部署指南](../../docs/部署指南.md) |
+| **版本与治理** | [变更日志](../../docs/CHANGELOG.md) · [v9.0 发布说明](CHANGELOG-v9.0.md) · [版本规范](版本规范.md) · [路线图](../../docs/路线图.md) · [contrib 扩展](../../contrib/README.md) |
 
-## 社区
+## 社区与许可
 
-- [GitHub Discussions](https://github.com/Mirelth/Mirelth-Synth/discussions)
-- [贡献指南](https://github.com/Mirelth/Mirelth-Synth/blob/main/synth/CONTRIBUTING.md)
-- [已归档的多语言 SDK 文档](../../docs/archive/)
-
-## License
-
-Apache-2.0 © Synth Contributors
+- [GitHub 仓库](https://github.com/Mirelth/Mirelth-Synth) · [Releases](https://github.com/Mirelth/Mirelth-Synth/releases) · [Discussions](https://github.com/Mirelth/Mirelth-Synth/discussions)
+- License: Apache-2.0
