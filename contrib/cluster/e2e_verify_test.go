@@ -29,11 +29,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/discovery"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/chaos"
-	apwasm "github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/bus"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/discovery"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/tool_learning"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/chaos"
+	apwasm "github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 // ===== TestE2E_EtcdDiscovery =====

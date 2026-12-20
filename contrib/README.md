@@ -15,3 +15,5 @@
 | `worldmodel/` | `synth/internal/agent/worldmodel/` | 世界模型状态图/预演/回溯（v9.0 Option C 维护者批准迁出主仓，见根 `AGENTS.md` §4.1/§5） |
 
 > 若后续需要单独维护或发布某个扩展包，可在 `contrib/` 下按需补齐依赖与独立 CI；长期无消费的包将进一步归档删除。
+>
+> 注意：上述归档包已完成 `/v8` → `/v9` 路径引用更新，但部分源码仍直接引用历史 `synth/internal/*` 包；跨模块独立编译前需先迁移至 `synth/pkg` 公共 API。

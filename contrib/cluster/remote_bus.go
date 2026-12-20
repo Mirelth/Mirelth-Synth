@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/bus"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/bus"
 )
 
 // ===== 远程节点管理 =====

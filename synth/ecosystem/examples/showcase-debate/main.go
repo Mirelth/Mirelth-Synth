@@ -1,5 +1,5 @@
 // showcase-debate 展示多 Agent 辩论能力
-// 运行: SYNTH_LLM_API_KEY=sk-xxx SYNTH_LLM_BASE_URL=https://token.sensenova.cn/v1 SYNTH_LLM_MODEL=sensenova-6.8-flash-lite go run showcase-debate.go
+// 运行: SYNTH_LLM_API_KEY=sk-xxx SYNTH_LLM_BASE_URL=https://token.sensenova.cn/v1 SYNTH_LLM_MODEL=sensenova-6.8-flash-lite go run ./ecosystem/examples/showcase-debate/
 package main
 
 import (
@@ -22,7 +22,7 @@ func main() {
 	apiKey := os.Getenv("SYNTH_LLM_API_KEY")
 	if apiKey == "" {
 		fmt.Println("请设置 SYNTH_LLM_API_KEY 环境变量")
-		fmt.Println("示例: SYNTH_LLM_API_KEY=sk-xxx SYNTH_LLM_BASE_URL=https://token.sensenova.cn/v1 SYNTH_LLM_MODEL=sensenova-6.8-flash-lite go run showcase-debate.go")
+		fmt.Println("示例: SYNTH_LLM_API_KEY=sk-xxx SYNTH_LLM_BASE_URL=https://token.sensenova.cn/v1 SYNTH_LLM_MODEL=sensenova-6.8-flash-lite go run ./ecosystem/examples/showcase-debate/")
 		os.Exit(1)
 	}
 

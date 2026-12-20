@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/memory"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
 )
 
 // fakeFailureStore 测试用失败库

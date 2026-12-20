@@ -28,7 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/discovery"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/agent/discovery"
 )
 
 // NodeRole 节点角色

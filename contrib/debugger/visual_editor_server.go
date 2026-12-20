@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/orchestration"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/orchestration"
 )
 
 type VisualEditorServer struct {
