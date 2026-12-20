@@ -143,6 +143,77 @@ func TestGoroutinePool_Stop(t *testing.T) {
 	}
 }
 
+func TestGoroutinePool_WaitNoLostWakeupAndWorkerBound(t *testing.T) {
+	const (
+		minWorkers = 2
+		maxWorkers = 5
+	)
+
+	// 高频重复 SubmitWithContext + cancel + Wait，回归验证 sync.Cond 无丢失唤醒
+	for iter := 0; iter < 200; iter++ {
+		pool := NewGoroutinePool(Config{
+			MinWorkers:  minWorkers,
+			MaxWorkers:  maxWorkers,
+			QueueSize:   10,
+			IdleTimeout: 50 * time.Millisecond,
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		for i := 0; i < 10; i++ {
+			_ = pool.SubmitWithContext(ctx, func(ctx context.Context) error {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(10 * time.Millisecond):
+					return nil
+				}
+			})
+		}
+		if got := pool.ActiveWorkers(); got > maxWorkers {
+			cancel()
+			pool.Stop()
+			t.Fatalf("iter %d: 扩容后 worker 数 = %d, 超过 MaxWorkers=%d", iter, got, maxWorkers)
+		}
+		cancel()
+
+		waitDone := make(chan struct{})
+		go func() {
+			defer close(waitDone)
+			pool.Wait()
+		}()
+		select {
+		case <-waitDone:
+		case <-time.After(10 * time.Second):
+			pool.Stop()
+			t.Fatalf("iter %d: Wait() 发生丢失唤醒死锁（超时 10s）", iter)
+		}
+		pool.Stop()
+	}
+
+	// 验证扩容与空闲缩容后 worker 数始终在 [MinWorkers, MaxWorkers] 内
+	pool := NewGoroutinePool(Config{
+		MinWorkers:  minWorkers,
+		MaxWorkers:  maxWorkers,
+		QueueSize:   20,
+		IdleTimeout: 40 * time.Millisecond,
+	})
+	defer pool.Stop()
+	for i := 0; i < 20; i++ {
+		_ = pool.Submit(func(ctx context.Context) error {
+			time.Sleep(15 * time.Millisecond)
+			return nil
+		})
+	}
+	if got := pool.ActiveWorkers(); got > maxWorkers {
+		t.Fatalf("扩容后 worker 数 = %d, 超过 MaxWorkers=%d", got, maxWorkers)
+	}
+	pool.Wait()
+	time.Sleep(150 * time.Millisecond)
+	got := pool.ActiveWorkers()
+	if got < minWorkers || got > maxWorkers {
+		t.Fatalf("缩容后 worker 数 = %d, 期望在 [%d, %d] 内", got, minWorkers, maxWorkers)
+	}
+}
+
 func BenchmarkGoroutinePool_Submit(b *testing.B) {
 	pool := NewGoroutinePool(Config{
 		MinWorkers: 10,

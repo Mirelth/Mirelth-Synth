@@ -32,6 +32,7 @@ type GoroutinePool struct {
 	taskQueue chan taskItem
 	workers   atomic.Int32
 	active    atomic.Int32
+	pending   atomic.Int64 // 已提交但尚未完成的任务数（覆盖排队与执行全程）
 	ctx       context.Context
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -71,8 +72,9 @@ func NewGoroutinePool(cfg Config) *GoroutinePool {
 	}
 	pool.waitCond = sync.NewCond(&pool.waitMu)
 
-	// 启动最小工作协程数
+	// 启动最小工作协程数（由调用方预增 workers，避免 startWorker 重复计数）
 	for i := 0; i < cfg.MinWorkers; i++ {
+		pool.workers.Add(1)
 		pool.startWorker()
 	}
 
@@ -91,6 +93,7 @@ func (p *GoroutinePool) SubmitWithContext(ctx context.Context, task Task) error 
 	}
 
 	item := taskItem{task: task, ctx: ctx}
+	p.pending.Add(1)
 
 	select {
 	case p.taskQueue <- item:
@@ -100,6 +103,7 @@ func (p *GoroutinePool) SubmitWithContext(ctx context.Context, task Task) error 
 		}
 		return nil
 	case <-ctx.Done():
+		p.decPending()
 		return ctx.Err()
 	default:
 		// 队列已满，尝试扩容
@@ -108,18 +112,28 @@ func (p *GoroutinePool) SubmitWithContext(ctx context.Context, task Task) error 
 			case p.taskQueue <- item:
 				return nil
 			default:
+				p.decPending()
 				return ErrQueueFull
 			}
 		}
+		p.decPending()
 		return ErrQueueFull
 	}
+}
+
+func (p *GoroutinePool) decPending() {
+	p.waitMu.Lock()
+	if p.pending.Add(-1) == 0 {
+		p.waitCond.Broadcast()
+	}
+	p.waitMu.Unlock()
 }
 
 // Wait 等待所有已提交任务完成（使用 sync.Cond 替代忙等待）
 func (p *GoroutinePool) Wait() {
 	p.waitMu.Lock()
 	defer p.waitMu.Unlock()
-	for len(p.taskQueue) > 0 || p.active.Load() > 0 {
+	for !p.stopped.Load() && p.pending.Load() > 0 {
 		p.waitCond.Wait()
 	}
 }
@@ -130,7 +144,9 @@ func (p *GoroutinePool) Stop() {
 		p.stopped.Store(true)
 		p.cancel()
 		p.wg.Wait()
-		p.waitCond.Broadcast() // 唤醒所有 Wait() 等待者
+		p.waitMu.Lock()
+		p.waitCond.Broadcast() // 持锁唤醒所有 Wait() 等待者，避免丢失唤醒
+		p.waitMu.Unlock()
 	})
 }
 
@@ -179,13 +195,18 @@ func (p *GoroutinePool) Stats() PoolStats {
 	}
 }
 
+// startWorker 启动单个工作协程。调用方必须已预增 p.workers。
 func (p *GoroutinePool) startWorker() {
-	p.workers.Add(1)
 	p.wg.Add(1)
 
 	go func() {
+		var decremented bool
 		defer p.wg.Done()
-		defer p.workers.Add(-1)
+		defer func() {
+			if !decremented {
+				p.workers.Add(-1)
+			}
+		}()
 
 		idleTimer := time.NewTimer(p.cfg.IdleTimeout)
 		defer idleTimer.Stop()
@@ -218,13 +239,20 @@ func (p *GoroutinePool) startWorker() {
 				case <-p.ctx.Done():
 				}
 				p.active.Add(-1)
-				// 唤醒 Wait() 等待者
-				p.waitCond.Broadcast()
+				// 持锁递减 pending 并在归零时唤醒 Wait() 等待者，消除丢失唤醒与出队空窗
+				p.decPending()
 
 			case <-idleTimer.C:
-				// 空闲超时，如果当前工作数 > 最小值，退出
-				if p.workers.Load() > int32(p.cfg.MinWorkers) {
-					return
+				// 空闲超时：使用 CAS 缩容，防止并发退出跌破 MinWorkers
+				for {
+					cur := p.workers.Load()
+					if cur <= int32(p.cfg.MinWorkers) {
+						break
+					}
+					if p.workers.CompareAndSwap(cur, cur-1) {
+						decremented = true
+						return
+					}
 				}
 				idleTimer.Reset(p.cfg.IdleTimeout)
 
@@ -236,19 +264,16 @@ func (p *GoroutinePool) startWorker() {
 }
 
 // tryScaleUp 尝试扩容一个工作协程。
-// 使用 CAS 原子操作避免多个调用者同时扩容导致 worker 数超过 MaxWorkers。
-// 注意：极端并发下仍可能短暂超过 MaxWorkers（两个 goroutine 同时看到 current < max 并 CAS 成功），
-// 但 worker 协程的空闲超时退出会自然回落，因此不影响正确性。
+// 使用 CAS 循环确保 worker 数不超过 MaxWorkers，且只由本函数递增一次计数。
 func (p *GoroutinePool) tryScaleUp() bool {
-	current := p.workers.Load()
-	if current >= int32(p.cfg.MaxWorkers) {
-		return false
+	for {
+		current := p.workers.Load()
+		if current >= int32(p.cfg.MaxWorkers) {
+			return false
+		}
+		if p.workers.CompareAndSwap(current, current+1) {
+			p.startWorker()
+			return true
+		}
 	}
-
-	// 原子增加工作协程数
-	if p.workers.CompareAndSwap(current, current+1) {
-		p.startWorker()
-		return true
-	}
-	return false
 }
