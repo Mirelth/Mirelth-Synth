@@ -323,3 +323,160 @@ func TestSQLiteSessionHistoryStore_Concurrency(t *testing.T) {
 		t.Fatalf("并发写入总条数=%d，期望 %d", total, workers*perWorker)
 	}
 }
+
+type slowConcurrentProvider struct {
+	delay       time.Duration
+	inFlight    atomic.Int32
+	maxInFlight atomic.Int32
+
+	mu               sync.Mutex
+	sessionInFlight  map[string]int
+	sessionReentered atomic.Bool
+}
+
+func (p *slowConcurrentProvider) track(session string) func() {
+	cur := p.inFlight.Add(1)
+	for {
+		prev := p.maxInFlight.Load()
+		if cur <= prev || p.maxInFlight.CompareAndSwap(prev, cur) {
+			break
+		}
+	}
+	if session != "" {
+		p.mu.Lock()
+		if p.sessionInFlight == nil {
+			p.sessionInFlight = make(map[string]int)
+		}
+		p.sessionInFlight[session]++
+		if p.sessionInFlight[session] > 1 {
+			p.sessionReentered.Store(true)
+		}
+		p.mu.Unlock()
+	}
+	return func() {
+		if session != "" {
+			p.mu.Lock()
+			p.sessionInFlight[session]--
+			if p.sessionInFlight[session] <= 0 {
+				delete(p.sessionInFlight, session)
+			}
+			p.mu.Unlock()
+		}
+		p.inFlight.Add(-1)
+	}
+}
+
+func (p *slowConcurrentProvider) Complete(ctx context.Context, req *llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	session := ""
+	if len(req.Messages) > 0 {
+		session = req.Messages[len(req.Messages)-1].Content
+	}
+	done := p.track(session)
+	defer done()
+	select {
+	case <-time.After(p.delay):
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return &llm.CompletionResponse{
+		ID:      "slow-resp",
+		Model:   "slow-mock",
+		Content: "ok:" + session,
+		Role:    "assistant",
+	}, nil
+}
+
+func (p *slowConcurrentProvider) Stream(ctx context.Context, req *llm.CompletionRequest) (<-chan llm.Chunk, error) {
+	session := ""
+	if len(req.Messages) > 0 {
+		session = req.Messages[len(req.Messages)-1].Content
+	}
+	ch := make(chan llm.Chunk, 2)
+	go func() {
+		defer close(ch)
+		done := p.track(session)
+		defer done()
+		select {
+		case <-time.After(p.delay):
+		case <-ctx.Done():
+			ch <- llm.Chunk{Error: ctx.Err().Error()}
+			return
+		}
+		ch <- llm.Chunk{Content: "stream:" + session}
+		ch <- llm.Chunk{Done: true}
+	}()
+	return ch, nil
+}
+
+func (p *slowConcurrentProvider) CallTools(_ context.Context, _ *llm.ToolCallRequest) (*llm.ToolCallResponse, error) {
+	return &llm.ToolCallResponse{Content: "ok"}, nil
+}
+
+func (p *slowConcurrentProvider) Info() llm.ModelInfo {
+	return llm.ModelInfo{Name: "slow-mock", Provider: "mock", MaxContext: 8192, SupportsStreaming: true}
+}
+
+func TestRunnerReActCrossSessionConcurrency(t *testing.T) {
+	prov := &slowConcurrentProvider{delay: 25 * time.Millisecond}
+	agt, err := NewAgent("shared-react", "", prov, WithMaxTurns(2))
+	if err != nil {
+		t.Fatalf("NewAgent 失败: %v", err)
+	}
+	runner := NewRunner(agt)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 12)
+	// 同会话 s1 并发两次（必须串行）
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := runner.Run(context.Background(), "s1", UserMessage("s1")); err != nil {
+				errs <- fmt.Errorf("s1 Run: %w", err)
+			}
+		}()
+	}
+	// 跨会话 Run 并发
+	for i := 0; i < 3; i++ {
+		sid := fmt.Sprintf("run-%d", i)
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			if _, err := runner.Run(context.Background(), id, UserMessage(id)); err != nil {
+				errs <- fmt.Errorf("%s Run: %w", id, err)
+			}
+		}(sid)
+	}
+	// 跨会话 EventsSeq 并发
+	for i := 0; i < 3; i++ {
+		sid := fmt.Sprintf("stream-%d", i)
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			for _, err := range runner.EventsSeq(context.Background(), id, UserMessage(id)) {
+				if err != nil {
+					errs <- fmt.Errorf("%s EventsSeq: %w", id, err)
+					return
+				}
+			}
+		}(sid)
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		t.Fatalf("并发执行失败: %v", err)
+	}
+	if prov.sessionReentered.Load() {
+		t.Fatal("同一 session 发生了并发重入")
+	}
+	if got := prov.maxInFlight.Load(); got < 2 {
+		t.Fatalf("跨 session 应并行执行（不能在 runMu 上全局串行），实际 maxInFlight=%d", got)
+	}
+	runner.locksMu.Lock()
+	remaining := len(runner.sessionLocks)
+	runner.locksMu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("sessionLocks 应全部回收，实际残留 %d", remaining)
+	}
+}

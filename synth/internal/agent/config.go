@@ -8,10 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
@@ -88,21 +85,6 @@ type ToolsConfig struct {
 	Registry *tools.Registry
 }
 
-// LearningConfig 自适应学习能力分组配置（v3.0）。
-//
-// 注入后引擎在 Agent 完成推理后自动从交互中蒸馏知识，
-// 并可评估能力弱项、记录人类反馈。
-type LearningConfig struct {
-	// Distiller 知识蒸馏器：从交互中提取事实/模式/偏好
-	Distiller *learning.KnowledgeDistiller
-
-	// Evolver 能力进化器：评估 Agent 能力弱项
-	Evolver *learning.CapabilityEvolver
-
-	// FeedbackLearner 反馈学习器：记录人类反馈并调整行为偏好
-	FeedbackLearner *learning.FeedbackLearner
-}
-
 // CognitionConfig 认知能力分组配置（Planning / Reflection）。
 //
 // 注入 Planner 后，ReAct 引擎在首轮对复杂任务自动分解为子任务并按
@@ -113,7 +95,7 @@ type CognitionConfig struct {
 	Planner planning.Planner
 
 	// Reflector 反思器（nil 表示不启用输出反思）
-	Reflector reflection.Reflector
+	Reflector Reflector
 
 	// ReflectionSeverityThreshold 触发 Reflection 改进的最低严重度
 	// （low/medium/high/critical，空值时引擎默认 high）
@@ -128,7 +110,7 @@ type CognitionConfig struct {
 	// 显式注入时优先生效；nil 且记忆存储具备 List(SessionID) 能力时，
 	// 由 buildAgent 自动装配基于该存储的 MemoryToolLearner。
 	// 两者都不满足时保持 nil——回注钩子不生效（与历史行为一致）。
-	ToolLearner tool_learning.ToolLearner
+	ToolLearner ToolLearner
 }
 
 // AgentConfig 是 Agent 的分组式配置结构。
@@ -159,11 +141,8 @@ type AgentConfig struct {
 	Observability ObservabilityConfig
 	Resilience    ResilienceConfig
 	Tools         ToolsConfig
-	Learning      LearningConfig
 	Cognition     CognitionConfig
-	Autonomy      AutonomyConfig
 	Skills        SkillsConfig
-	Realtime      RealtimeConfig
 
 	// ===== 运行时辅助 =====
 	Lifecycle *Lifecycle

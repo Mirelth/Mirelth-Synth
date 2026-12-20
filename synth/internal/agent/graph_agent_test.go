@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -200,5 +201,146 @@ func TestGraphAgentStopCancelsRun(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Stop 未能及时取消 GraphAgent.Run")
+	}
+}
+
+func TestGraphAgentStreamRunEmitsNodeEventsInRealTime(t *testing.T) {
+	releaseNode2 := make(chan struct{})
+	g := stategraph.New[loopGraphState]("realtime-stream").
+		AddNode("step1", func(_ context.Context, s loopGraphState) (loopGraphState, error) {
+			s.History = append(s.History, "step1")
+			return s, nil
+		}).
+		AddNode("step2", func(ctx context.Context, s loopGraphState) (loopGraphState, error) {
+			select {
+			case <-releaseNode2:
+			case <-ctx.Done():
+				return s, ctx.Err()
+			}
+			s.History = append(s.History, "step2")
+			return s, nil
+		}).
+		AddEdge("step1", "step2").
+		SetEntry("step1")
+
+	ga := NewGraphAgent[loopGraphState](
+		"rt-agent",
+		g,
+		func(m Message) loopGraphState { return loopGraphState{Input: m.Content} },
+		func(s loopGraphState) string { return strings.Join(s.History, "->") },
+	)
+
+	ch, err := ga.StreamRun(context.Background(), UserMessage("go"))
+	if err != nil {
+		t.Fatalf("StreamRun 失败: %v", err)
+	}
+
+	// 必须在释放 step2 之前就收到 step1 的节点完成事件（证明非伪流式）
+	seenStep1Done := false
+	deadline := time.After(2 * time.Second)
+	for !seenStep1Done {
+		select {
+		case ev, ok := <-ch:
+			if !ok {
+				t.Fatal("在收到 step1 完成事件前流已关闭")
+			}
+			if ev.Type == StreamEventThought && strings.Contains(ev.Content, "节点完成: step1") {
+				seenStep1Done = true
+			}
+		case <-deadline:
+			t.Fatal("等待 step1 实时流事件超时（可能是阻塞的伪流式实现）")
+		}
+	}
+	close(releaseNode2)
+
+	var finalToken string
+	var gotComplete bool
+	for ev := range ch {
+		if ev.Type == StreamEventToken {
+			finalToken += ev.Content
+		}
+		if ev.Type == StreamEventComplete {
+			gotComplete = true
+		}
+	}
+	if !gotComplete || finalToken != "step1->step2" {
+		t.Fatalf("流式终态异常: gotComplete=%v token=%q", gotComplete, finalToken)
+	}
+}
+
+func TestGraphAgentConcurrentAGUIAndClone(t *testing.T) {
+	g := stategraph.New[loopGraphState]("conc-agui").
+		AddNode("work", func(_ context.Context, s loopGraphState) (loopGraphState, error) {
+			time.Sleep(15 * time.Millisecond)
+			s.Input = "RES:" + s.Input
+			return s, nil
+		}).
+		SetEntry("work")
+
+	ga := NewGraphAgent[loopGraphState](
+		"agui-conc-graph",
+		g,
+		func(m Message) loopGraphState { return loopGraphState{Input: m.Content} },
+		func(s loopGraphState) string { return s.Input },
+	)
+	handler := NewAGUIHandler(ga)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		id := string(rune('a' + i))
+		go func(tag string) {
+			defer wg.Done()
+			body := `{"threadId":"t-` + tag + `","runId":"r-` + tag + `","messages":[{"id":"m1","role":"user","content":"` + tag + `"}]}`
+			req := httptest.NewRequest(http.MethodPost, "/agui", bytes.NewBufferString(body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "RES:"+tag) {
+				errs <- context.DeadlineExceeded
+			}
+		}(id)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("并发 AG-UI GraphAgent 请求失败: %v", err)
+	}
+
+	// 验证直接并发调用同一 GraphAgent 时 Stop 会取消全部在途运行
+	started := make(chan struct{}, 2)
+	slow := stategraph.New[loopGraphState]("conc-stop").
+		AddNode("wait", func(ctx context.Context, s loopGraphState) (loopGraphState, error) {
+			started <- struct{}{}
+			<-ctx.Done()
+			return s, ctx.Err()
+		}).
+		SetEntry("wait")
+	slowGA := NewGraphAgent[loopGraphState](
+		"slow-conc",
+		slow,
+		func(m Message) loopGraphState { return loopGraphState{Input: m.Content} },
+		func(s loopGraphState) string { return s.Input },
+	)
+	stopErrs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			_, err := slowGA.Run(context.Background(), UserMessage("wait"))
+			stopErrs <- err
+		}()
+	}
+	<-started
+	<-started
+	slowGA.Stop()
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-stopErrs:
+			if err == nil {
+				t.Fatal("Stop 后并发 Run 均应返回取消错误")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("Stop 未能取消所有并发 GraphAgent.Run")
+		}
 	}
 }

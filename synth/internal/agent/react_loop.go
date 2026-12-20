@@ -10,13 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/compaction"
-	agentcontext "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/context"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
@@ -126,8 +120,8 @@ type ReActConfig struct {
 	// 「system prompt + 原始任务目标 + 摘要标记 + 最近 N 轮」。
 	// 压缩作用于每轮送往 LLM 的上下文视图；运行期 history 仍完整保留，
 	// 供 checkpoint 恢复与审计回溯使用。
-	// 阈值与保留轮数见 compaction.Config；也可用链式 API WithAutoCompaction 开启。
-	AutoCompaction *compaction.Config
+	// 阈值与保留轮数见 CompactionConfig；也可用链式 API WithAutoCompaction 开启。
+	AutoCompaction *CompactionConfig
 }
 
 // ReActAgent implements the ReAct (Reasoning + Acting) pattern
@@ -205,6 +199,11 @@ type ReActAgent struct {
 	// ===== v3.4-1: 子任务执行器可注入（测试/扩展） =====
 	// 为 nil 时 executePlan 走默认 executeSubTask；测试可注入可控执行器。
 	subtaskExecutor func(ctx context.Context, task planning.SubTask, history []Message, cfg loopConfig) (*Response, error)
+
+	// ===== Phase 1: Run / Turn / Tool 中间件管道 =====
+	runMiddlewares  []RunMiddleware
+	turnMiddlewares []TurnMiddleware
+	toolMiddlewares []ToolMiddleware
 }
 
 // newReActAgent 创建基于 ReAct 循环的 Agent 实例（内部使用）
@@ -285,13 +284,8 @@ type capabilityCache struct {
 
 	// R1.2：闭环构建期新能力
 	planner     planning.Planner          // G1-1 Planning 接入
-	reflector   reflection.Reflector      // G1-2 Reflection 接入
-	toolLearner tool_learning.ToolLearner // G1-3 ToolLearning 接入
-
-	// v3.0：自适应学习能力
-	distiller       *learning.KnowledgeDistiller // 知识蒸馏器
-	evolver         *learning.CapabilityEvolver  // 能力进化器
-	feedbackLearner *learning.FeedbackLearner    // 反馈学习器
+	reflector   Reflector      // G1-2 Reflection 接入
+	toolLearner ToolLearner // G1-3 ToolLearning 接入
 
 	// v6.1：世界模型跟踪器（opt-in；nil = 不启用，默认路径零变化）
 	worldTracker *worldmodel.WorldModelTracker
@@ -332,11 +326,6 @@ func (a *ReActAgent) resolveCapabilities(requestID string) *capabilityCache {
 		reflector:   a.getReflector(),
 		toolLearner: a.getToolLearner(),
 
-		// v3.0：自适应学习能力查找
-		distiller:       a.getKnowledgeDistiller(),
-		evolver:         a.getCapabilityEvolver(),
-		feedbackLearner: a.getFeedbackLearner(),
-
 		// v6.1：世界模型跟踪器（接线点①；opt-in，未注入时为 nil）
 		worldTracker: a.getWorldModelTracker(),
 	}
@@ -370,7 +359,7 @@ func (a *ReActAgent) resolveCapabilities(requestID string) *capabilityCache {
 // resolveContextWindow 解析本轮生效的上下文窗口策略。
 //
 // 未启用自动压缩（config.AutoCompaction == nil，默认）时原样返回链式注入的策略，
-// 行为与压缩能力落地前完全一致；启用时返回 compaction.Compactor——超阈压缩，
+// 行为与压缩能力落地前完全一致；启用时返回 ContextCompactor——超阈压缩，
 // 未超阈委托下游策略。下游优先级：Config.Delegate > 链式注入的策略 > 默认滑动窗口
 // （与 trimContext 的默认路径保持同一上限 defaultMaxHistoryMessages）。
 func (a *ReActAgent) resolveContextWindow() ContextWindowStrategy {
@@ -384,9 +373,9 @@ func (a *ReActAgent) resolveContextWindow() ContextWindowStrategy {
 		cfg.Delegate = injected
 	}
 	if cfg.Delegate == nil {
-		cfg.Delegate = agentcontext.NewDefaultStrategy(defaultMaxHistoryMessages)
+		cfg.Delegate = NewDefaultStrategy(defaultMaxHistoryMessages)
 	}
-	return compaction.New(cfg)
+	return NewCompactor(cfg)
 }
 
 // WithAutoCompaction 启用自动上下文压缩（Phase2 P0-3），返回可继续链式调用的
@@ -394,8 +383,8 @@ func (a *ReActAgent) resolveContextWindow() ContextWindowStrategy {
 //
 // 开启后每轮 ReAct 在上下文裁剪处检查 token 阈值（context.EstimateHistoryTokens，
 // 计入 ToolCalls），超阈压缩为「system prompt + 原始任务目标 + 摘要标记 + 最近 N 轮」，
-// 压缩后仍超阈值时回落到 token 预算裁剪。阈值与保留轮数见 compaction.Config。
-func (a *ReActAgent) WithAutoCompaction(cfg compaction.Config) *CapabilityAgent {
+// 压缩后仍超阈值时回落到 token 预算裁剪。阈值与保留轮数见 CompactionConfig。
+func (a *ReActAgent) WithAutoCompaction(cfg CompactionConfig) *CapabilityAgent {
 	c := cfg
 	a.config.AutoCompaction = &c
 	if capAgent, ok := a.self.(*CapabilityAgent); ok && capAgent != nil {
@@ -407,7 +396,7 @@ func (a *ReActAgent) WithAutoCompaction(cfg compaction.Config) *CapabilityAgent 
 // WithAutoCompaction 是 CapabilityAgent 侧的链式入口，与 ReActAgent 版本同义。
 // 链式 API 实现通常位于 capability_agent.go；本方法随自动压缩能力一并新增，
 // 为保持改动收敛置于此文件。
-func (c *CapabilityAgent) WithAutoCompaction(cfg compaction.Config) *CapabilityAgent {
+func (c *CapabilityAgent) WithAutoCompaction(cfg CompactionConfig) *CapabilityAgent {
 	cc := cfg
 	c.inner.config.AutoCompaction = &cc
 	return c
@@ -579,6 +568,15 @@ func (a *ReActAgent) CloneForSession(sessionID string) *ReActAgent {
 	cloned.hooks = a.hooks
 	cloned.hitlMgr = a.hitlMgr
 	cloned.subtaskExecutor = a.subtaskExecutor
+	if len(a.runMiddlewares) > 0 {
+		cloned.runMiddlewares = append([]RunMiddleware(nil), a.runMiddlewares...)
+	}
+	if len(a.turnMiddlewares) > 0 {
+		cloned.turnMiddlewares = append([]TurnMiddleware(nil), a.turnMiddlewares...)
+	}
+	if len(a.toolMiddlewares) > 0 {
+		cloned.toolMiddlewares = append([]ToolMiddleware(nil), a.toolMiddlewares...)
+	}
 	if capAgent, ok := a.self.(*CapabilityAgent); ok && capAgent != nil {
 		clonedCap := cloneCapabilityAgentWithInner(capAgent, cloned)
 		cloned.self = clonedCap
@@ -595,6 +593,10 @@ func (a *ReActAgent) cloneForAGUI(sessionID string) Agent {
 		return capAgent
 	}
 	return cloned
+}
+
+func (a *ReActAgent) cloneForSession(sessionID string) Agent {
+	return a.cloneForAGUI(sessionID)
 }
 
 func lastUserOrLastMessage(messages []Message) Message {

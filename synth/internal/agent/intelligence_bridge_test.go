@@ -13,8 +13,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/hooks"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools/intelligence"
 )
@@ -79,7 +77,7 @@ func TestIntelligenceBridge_NilConfig(t *testing.T) {
 		MaxTurns: 1,
 	})
 	// 不设置 ToolIntelligence
-	hm := hooks.NewHookManager()
+	hm := NewHookManager()
 	a.hooks = hm
 
 	a.setupIntelligenceBridge()
@@ -133,7 +131,7 @@ func TestIntelligenceBridge_AfterToolCall(t *testing.T) {
 		},
 	})
 
-	hm := hooks.NewHookManager()
+	hm := NewHookManager()
 	a.hooks = hm
 
 	// 模拟 resolveCapabilities 创建 IntelligenceHook
@@ -150,7 +148,7 @@ func TestIntelligenceBridge_AfterToolCall(t *testing.T) {
 	}
 
 	// 触发 HookAfterTool
-	hctx := &hooks.HookContext{
+	hctx := &HookContext{
 		Point: HookAfterTool,
 		ToolCall: &ToolCall{
 			ID:   "call-1",
@@ -204,14 +202,14 @@ func TestIntelligenceBridge_AfterToolCall_Error(t *testing.T) {
 		},
 	})
 
-	hm := hooks.NewHookManager()
+	hm := NewHookManager()
 	a.hooks = hm
 	a.capCache = &capabilityCache{
 		intelligenceHook: intelligence.NewIntelligenceHook(profiler, detector, creator),
 	}
 	a.setupIntelligenceBridge()
 
-	hctx := &hooks.HookContext{
+	hctx := &HookContext{
 		Point: HookAfterTool,
 		ToolCall: &ToolCall{
 			ID:   "call-2",
@@ -259,7 +257,7 @@ func TestIntelligenceBridge_OnTurnEnd(t *testing.T) {
 		},
 	})
 
-	hm := hooks.NewHookManager()
+	hm := NewHookManager()
 	a.hooks = hm
 	a.capCache = &capabilityCache{
 		intelligenceHook: intelligence.NewIntelligenceHook(profiler, detector, creator),
@@ -267,7 +265,7 @@ func TestIntelligenceBridge_OnTurnEnd(t *testing.T) {
 	a.setupIntelligenceBridge()
 
 	// 先触发一次工具调用（填充轨迹）
-	toolCtx := &hooks.HookContext{
+	toolCtx := &HookContext{
 		Point: HookAfterTool,
 		ToolCall: &ToolCall{
 			ID:   "call-3",
@@ -283,7 +281,7 @@ func TestIntelligenceBridge_OnTurnEnd(t *testing.T) {
 	_ = hm.Fire(context.Background(), toolCtx)
 
 	// 触发轮次结束
-	turnCtx := &hooks.HookContext{
+	turnCtx := &HookContext{
 		Point: HookAfterTurn,
 		Turn:  1,
 	}
@@ -318,14 +316,14 @@ func TestIntelligenceBridge_NilCapCache(t *testing.T) {
 		},
 	})
 
-	hm := hooks.NewHookManager()
+	hm := NewHookManager()
 	a.hooks = hm
 	// 不设置 capCache
 
 	a.setupIntelligenceBridge()
 
 	// 触发 Hook 不应 panic
-	hctx := &hooks.HookContext{
+	hctx := &HookContext{
 		Point: HookAfterTool,
 		ToolCall: &ToolCall{
 			ID:   "call-x",
@@ -336,7 +334,7 @@ func TestIntelligenceBridge_NilCapCache(t *testing.T) {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 
-	turnCtx := &hooks.HookContext{Point: HookAfterTurn, Turn: 1}
+	turnCtx := &HookContext{Point: HookAfterTurn, Turn: 1}
 	if err := hm.Fire(context.Background(), turnCtx); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
@@ -355,7 +353,7 @@ func TestIntelligenceBridge_Idempotent(t *testing.T) {
 		},
 	})
 
-	hm := hooks.NewHookManager()
+	hm := NewHookManager()
 	a.hooks = hm
 	a.capCache = &capabilityCache{
 		intelligenceHook: intelligence.NewIntelligenceHook(profiler, &bridgeStubDetector{}, &bridgeStubCreator{}),

@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
@@ -56,6 +55,7 @@ func (a *ReActAgent) runLoop(ctx context.Context, history []Message, startTurn i
 	// v7.3-P2fix：子任务轮次预算覆盖全局 MaxTurns（resolveMaxTurns），
 	// 防止 plan 场景下单子任务耗尽配额
 	maxTurns := a.resolveMaxTurns(cfg)
+	runTurn := a.buildTurnHandler()
 
 	for turn := startTurn; turn < maxTurns; turn++ {
 		var turnStart time.Time
@@ -86,8 +86,20 @@ func (a *ReActAgent) runLoop(ctx context.Context, history []Message, startTurn i
 		// 不再依赖每个 return 前手动 End()。
 		out := func() turnOutcome {
 			defer turnSpan.End()
-			return a.runLoopTurn(ctx, history, turn, startTurn, cfg, tracer, turnSpan,
-				costTracker, totalLLMLatency, totalToolLatency, toolCount, needTiming, turnStart)
+			return runTurn(ctx, TurnRequest{
+				History:          history,
+				Turn:             turn,
+				StartTurn:        startTurn,
+				Cfg:              cfg,
+				Tracer:           tracer,
+				TurnSpan:         turnSpan,
+				CostTracker:      costTracker,
+				TotalLLMLatency:  totalLLMLatency,
+				TotalToolLatency: totalToolLatency,
+				ToolCount:        toolCount,
+				NeedTiming:       needTiming,
+				TurnStart:        turnStart,
+			})
 		}()
 		if out.finished {
 			return out.resp, out.err
@@ -529,8 +541,6 @@ func (a *ReActAgent) completeWithoutToolCalls(
 		Result:   auditResultSuccess,
 		Details:  map[string]any{"turns": turn + 1, "duration_ms": duration.Milliseconds()},
 	})
-	// v3.0：自适应学习——从本次交互中蒸馏知识
-	a.distillKnowledge(ctx, history, finalContent)
 	// v3.6-3：完成任务后把答案存为"已解决"记忆，供相似任务复用
 	a.saveSolutionMemory(ctx, history, finalContent)
 	return response
@@ -584,71 +594,6 @@ func (a *ReActAgent) recordAuditObservability(event AuditEvent) {
 		Result:    event.Result,
 		Details:   event.Details,
 	})
-}
-
-// distillKnowledge 从本次交互中蒸馏知识（v3.0 自适应学习）。
-//
-// 在 Agent 完成推理后调用，将用户输入和 Agent 输出封装为 Interaction，
-// 交给 KnowledgeDistiller 提取事实/模式/偏好类知识。
-//
-// v6.x 修复（评估报告 Issue #10）：
-//   - 旧实现同步调用，会阻塞 Agent 最终响应回包；且读 a.capCache.requestID，
-//     而 capCache 在 reactLoopEngine 的 defer 中会被置 nil，存在竞态。
-//   - 新实现：所有需要的字段（agent_name、session_id、requestID、distiller
-//     引用）**进入函数前**先拷贝到局部变量，再以 fire-and-forget goroutine
-//     执行；用独立的 background context（5 分钟超时）避免父 ctx 取消中断
-//     蒸馏。
-//
-// 错误仅记日志，不影响主流程（fire-and-forget 语义）。
-func (a *ReActAgent) distillKnowledge(ctx context.Context, history []Message, agentOutput string) {
-	if a.capCache == nil || a.capCache.distiller == nil {
-		return
-	}
-
-	// 从历史中提取用户输入（最后一条 user 消息）
-	var userInput string
-	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == RoleUser {
-			userInput = history[i].Content
-			break
-		}
-	}
-	if userInput == "" {
-		return
-	}
-
-	// v6.x：在 goroutine 启动前一次性拷贝所有 capCache 字段，规避 defer
-	// 将 capCache 置 nil 的竞态。
-	distiller := a.capCache.distiller
-	agentName := a.config.Name
-	sessionID := a.config.SessionID
-	requestID := a.capCache.requestID
-	distillLogger := a.logger
-	interaction := learning.Interaction{
-		ID:          agentName + "_" + requestID,
-		UserInput:   userInput,
-		AgentOutput: agentOutput,
-		Success:     true,
-		Timestamp:   time.Now(),
-		Metadata: map[string]string{
-			"agent_name": agentName,
-			"session_id": sessionID,
-		},
-	}
-
-	// v6.x：fire-and-forget goroutine，背景 ctx 与原 ctx 解耦
-	bgCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	go func() {
-		defer cancel()
-		items, err := distiller.Distill(bgCtx, interaction)
-		if err != nil {
-			distillLogger.Warn("知识蒸馏失败", "error", err, "interaction", interaction.ID)
-			return
-		}
-		if len(items) > 0 {
-			distillLogger.Info("知识蒸馏完成", "items", len(items), "interaction", interaction.ID)
-		}
-	}()
 }
 
 // ExtractUserInputFromHistory 把"提取最后一条 user 消息"逻辑独立出来，

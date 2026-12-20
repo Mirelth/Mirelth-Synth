@@ -71,13 +71,15 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ## Code examples (v8.1 public API)
 
-Import the umbrella package `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"` (484 transitive packages), or pick focused subpackages when minimizing dependency trees:
+Import the recommended lightweight core package `synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"` (zero `grpc` / `wazero` / `pgx` / `yaml`), or pick focused subpackages as needed:
 - `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/llm` — 209 transitive packages, zero third-party heavy deps (stdlib only)
-- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core` — 285 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml`
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core` — 291 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml` (includes `StateGraph[S]`, `GraphAgent[S]`, `Runner`, `EventsSeq`, `AG-UI`)
 - `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/wasm` — 270 transitive packages (`wazero` sandbox + Ed25519 signature verification)
 - `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/a2a` — 360 transitive packages (A2A HTTP JSON-RPC + gRPC transport)
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/studio` — embeddable zero-Node offline DevUI
+- `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg` — full compatibility umbrella package (490 transitive packages)
 
-### 1. Minimal agent
+### 1. Minimal agent (`synth/pkg/core`)
 
 ```go
 provider, err := synth.NewOpenAIProvider(synth.Config{
@@ -100,7 +102,7 @@ if err != nil {
 fmt.Println(resp.Content)
 ```
 
-### 2. Go 1.23+ `iter.Seq2` full-event stream & standard AG-UI SSE server
+### 2. Go 1.23+ `iter.Seq2` full-event stream & standard AG-UI SSE server (`synth/pkg/core`)
 
 ```go
 // Consume tokens, tool calls, and tool results with native range-over-func (early break cancels cleanly)
@@ -236,10 +238,9 @@ Mirelth-Synth/
 │   ├── cmd/synth/          # CLI (init / run / migrate / a2a / doctor / profile / mcp / ...)
 │   ├── cmd/studio/         # Optional visual learning & trace dashboard (:8090)
 │   ├── operator/           # Kubernetes Operator (AgentDeployment CRD + HPA)
-│   └── ecosystem/          # Examples (pkg/-only), plugins, templates
+│   └── ecosystem/          # Examples (pkg/-only), plugins, templates, edge-gateway
 ├── wasm/                   # Standalone zero-CGO wazero sandbox module
 ├── pgvector/               # Optional PostgreSQL/pgvector vector store module
-├── gateway/                # Standalone gateway module
 ├── docs/                   # Documentation (current facts, archive, authority index)
 └── scripts/                # POSIX + Go ops scripts; Python only for eval/corpus generation
 ```

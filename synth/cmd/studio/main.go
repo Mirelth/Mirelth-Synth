@@ -36,19 +36,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/autonomy"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/cluster"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/realtime"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/chaos"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/studio"
 )
 
 // studioDataDir Studio 本地持久化目录（var 便于测试注入临时目录）。
 var studioDataDir = ".synth-studio"
+
+// studioEvalDir Studio Eval 报告目录（var 便于测试注入临时目录）。
+var studioEvalDir = filepath.Join(".synth", "evals")
+
+// studioWasmDir Studio 本地 WASM 插件目录（var 便于测试注入临时目录）。
+var studioWasmDir = filepath.Join(".synth", "wasm")
 
 // defaultCheckpointDB 与 `synth loop` 共用同一 checkpoint 数据库约定，
 // 使 Checkpoint 回放面板能读到真实 agent 运行留下的状态。
@@ -60,7 +59,12 @@ func main() {
 	demo := flag.Bool("demo", false, "回退使用内置 demo 数据（默认接入真实引擎）")
 	checkpointDB := flag.String("checkpoint-db", defaultCheckpointDB,
 		"Checkpoint 回放面板使用的 SQLite 数据库路径（文件不存在时面板显示「数据源未接入」）")
+	evalDir := flag.String("eval-dir", studioEvalDir, "Eval JSON 报告目录")
+	wasmDir := flag.String("wasm-dir", studioWasmDir, "本地 WASM 插件目录")
 	flag.Parse()
+
+	studioEvalDir = *evalDir
+	studioWasmDir = *wasmDir
 
 	// 只读打开既有 checkpoint 数据库；不创建新文件，避免产生空库假象。
 	var store persist.CheckpointStore
@@ -105,47 +109,26 @@ func main() {
 	fmt.Println("服务器已优雅退出")
 }
 
-// studioStepExecutor Studio 自治面板的最小步骤执行器（确定性、无副作用）。
-type studioStepExecutor struct{}
-
-func (studioStepExecutor) ExecuteStep(_ context.Context, step autonomy.PlanStep) (string, error) {
-	return "ok: " + step.ID, nil
-}
-
 // buildStudioHandler 装配 Studio。demo=true 时使用内置 demo 数据；
-// 否则注入真实引擎适配器（v7.4 接线）。checkpoints 为 nil 时
-// Checkpoint 回放面板显示「数据源未接入」。
+// 否则复用 studio.BuildDefaultHandler 注入全部真实引擎与 4 个 DevUI 面板适配器。
+// checkpoints 非 nil 时覆盖注入真实 CheckpointService。
 func buildStudioHandler(demo bool, checkpoints studio.CheckpointService) *studio.StudioHandler {
 	if demo {
 		fmt.Println("Studio 运行于 demo 模式（-demo）：面板数据为内置模拟数据")
 		return studio.NewStudioHandler()
 	}
 
-	regPath := filepath.Join(studioDataDir, "templates.json")
-	templateRegistry := marketplace.NewTemplateRegistry(
-		marketplace.WithStore(marketplace.NewJSONFileStore(regPath)),
-	)
-	autonomyRT := autonomy.NewAutonomyRuntime(autonomy.RuntimeConfig{
-		StepExecutor: studioStepExecutor{},
+	handler, cleanup := studio.BuildDefaultHandler(studio.ServerConfig{
+		DataDir: studioDataDir,
+		EvalDir: studioEvalDir,
+		WasmDir: studioWasmDir,
 	})
-
-	fmt.Printf("Studio 已接入真实引擎（模板注册表: %s）\n", regPath)
-	opts := []studio.Option{
-		studio.WithChaos(studio.NewChaosServiceAdapter(chaos.NewEngine())),
-		studio.WithCluster(studio.NewClusterServiceAdapter(cluster.NewClusterManager(cluster.ClusterConfig{
-			NodeID:     "studio-local",
-			ListenAddr: "127.0.0.1:0",
-		}))),
-		studio.WithLearning(studio.NewRealLearningService(memory.NewSelfModel())),
-		studio.WithMarketplace(studio.NewMarketplaceServiceAdapter(templateRegistry)),
-		studio.WithAutonomy(studio.NewAutonomyServiceAdapter(autonomyRT)),
-		studio.WithSkills(studio.NewSkillServiceAdapter(skills.NewStore())),
-		studio.WithRealtime(studio.NewRealtimeServiceAdapter(realtime.NewRealtimeHub(realtime.HubConfig{}), realtime.NewEventBus())),
-	}
+	_ = cleanup // 本入口的 checkpoint store 由 main() 持有并关闭
 	if checkpoints != nil {
-		opts = append(opts, studio.WithCheckpoints(checkpoints))
+		studio.WithCheckpoints(checkpoints)(handler)
 	}
-	return studio.NewStudioHandler(opts...)
+	fmt.Printf("Studio 已接入真实引擎（数据目录: %s）\n", studioDataDir)
+	return handler
 }
 
 // openCheckpointStore 以 SQLite URI mode=ro 只读打开既有 checkpoint 数据库；

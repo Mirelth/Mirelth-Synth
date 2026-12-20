@@ -17,8 +17,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/hitl"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
@@ -270,10 +268,10 @@ func TestRunLoop_HITLReject_ClosesTurnSpan(t *testing.T) {
 	mock.WithToolResponse([]llm.FunctionCall{{ID: "c1", Name: "p1_noop", Arguments: "{}"}})
 	mock.WithResponse("skipped by human")
 
-	humanChan := make(chan *hitl.HumanResponse, 1)
-	humanChan <- &hitl.HumanResponse{Approved: false}
+	humanChan := make(chan *HumanResponse, 1)
+	humanChan <- &HumanResponse{Approved: false}
 	hitlCfg := HITLConfig{
-		InterruptPoints: []hitl.InterruptPoint{{Type: hitl.InterruptToolConfirm, ToolName: ""}},
+		InterruptPoints: []InterruptPoint{{Type: InterruptToolConfirm, ToolName: ""}},
 		HumanInputChan:  humanChan,
 	}
 

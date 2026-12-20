@@ -3,8 +3,6 @@ package agent
 import (
 	"context"
 	"testing"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/session"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 )
@@ -136,13 +134,13 @@ func TestSession_History(t *testing.T) {
 	if len(h) != 4 { // 2 user + 2 assistant
 		t.Fatalf("expected 4 messages, got %d", len(h))
 	}
-	if h[0].Content != "q1" || h[0].Role != session.RoleUser {
+	if h[0].Content != "q1" || h[0].Role != RoleUser {
 		t.Fatal("first message should be user q1")
 	}
-	if h[1].Content != "resp1" || h[1].Role != session.RoleAssistant {
+	if h[1].Content != "resp1" || h[1].Role != RoleAssistant {
 		t.Fatal("second message should be assistant resp1")
 	}
-	if h[2].Content != "q2" || h[2].Role != session.RoleUser {
+	if h[2].Content != "q2" || h[2].Role != RoleUser {
 		t.Fatal("third message should be user q2")
 	}
 }

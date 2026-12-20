@@ -5,7 +5,7 @@
 
 ## 模块总览
 
-本目录包含顶层 28 个子包；其中 `agent/` 下另有 34 个子包，本表仅列常被跨包引用的 a2a/planning/reflection/tool_learning 等（完整清单见 `internal/agent/` 目录）。
+本目录包含顶层 27 个子包；其中 `agent/` 下另有 31 个子包，本表仅列常被跨包引用的 a2a/planning/reflection/tool_learning 等（完整清单见 `internal/AGENTS.md` 表格与 `internal/agent/` 目录）。
 
 | 子包 | 职责 |
 |------|------|
@@ -37,24 +37,17 @@
 | `memory/` | 记忆存储（SQLite / InMemory / RAG / HNSW Vector，零 pgx 传递依赖） |
 | `memory/pgvectorstore/` | PostgreSQL/pgvector 向量存储隔离扩展子包（包装根 `pgvector/` 模块） |
 | `metrics/` | Prometheus 指标收集 |
-| `multi_agent/` | 多 Agent Swarm 编排（经 pkg Experimental 导出） |
+| `multi_agent/` | 多 Agent 联邦协作与信任门控（Swarm 已在 Phase 3 移除） |
 | `observability/` | trace → 指标 → 审计 全链路关联；OTel 桥接与 OTLP 导出在 `observability/export/otel` |
 | `orchestration/` | 编排模式（Pipeline / Handoff / DAG / GroupChat / Debate） |
 | `persist/` | 状态持久化与 Checkpoint |
 | `pool/` | 多 Agent 调度与会话管理 |
 | `resilience/` | 弹性（熔断/重试） |
 | `security/` | ACL / Sandbox / 路径校验 |
-| `self_bootstrap/` | Synth 用 Synth 自举 |
 | `studio/` | Studio 面板后端 |
 | `tools/` | 工具系统（注册表、执行器、`mcp.go` 生产 MCP 客户端/注册表、内置工具） |
 | `tools/mcp/` | 独立 MCP Server / 低层协议子包（服务端工具暴露，与父包客户端职责分离） |
 | `tools/builtin/` | filesystem / shell / web / api / database / code_execution |
-
-> **已废弃兼容入口（Removed in v9.0）**：`agent/eval/`、`agent/marketplace/`、`agent/live/`
-> 自 v8.0 Batch 6 起仅保留类型别名与构造器转发，实现单一事实源分别为
-> `eval/agentkit/`（Agent 行为评估执行面）、`marketplace/`（模板市场与插件远程协议）、
-> `agent/realtime/live/`（常驻运行时）。仓库内调用方一律直接引用 canonical 包，
-> 仅 `agent/eval/adapters.go` 的 `core.Agent` 适配胶水随兼容包保留以便外部代码平滑迁移。
 
 > **公共 API 模块化分层（`synth/pkg` vs `synth/pkg/*`）**：
 > - `synth/pkg/` 为完整汇总公共入口（含全部可选能力，与 `api_surface.golden` 对齐）；
@@ -83,7 +76,7 @@
 2. **核心下层 — `llm/`、`memory/`、`persist/`、`tools/`**：
    - 禁止 import `agent/`、`pool/`、`orchestration/`、`debugger/`、`admin/`。
    - 可引用同层或更基础的横向模块（如 `logger/`、`jsonutil/`、`events/`）。
-3. **横向支撑层 — `orchestration/`、`debugger/`、`metrics/`、`guardrail/`、`security/`、`events/`、`config/`、`admin/`、`chaos/`、`eval/`、`governance/`、`health/`、`audit/`、`resilience/`、`concurrency/`、`logger/`、`jsonutil/`、`observability/`、`studio/`、`self_bootstrap/`、`marketplace/`、`multi_agent/`**：
+3. **横向支撑层 — `orchestration/`、`debugger/`、`metrics/`、`guardrail/`、`security/`、`events/`、`config/`、`admin/`、`chaos/`、`eval/`、`governance/`、`health/`、`audit/`、`resilience/`、`concurrency/`、`logger/`、`jsonutil/`、`observability/`、`studio/`、`marketplace/`、`multi_agent/`**：
    - 可消费 `agent/` 及以下模块能力。
    - 不得被 `llm/memory/persist/tools` 反向引用。
 4. **`pool/`**：处于 `tools/` 下层，可引用 `tools/`、`agent/` 及横向模块。

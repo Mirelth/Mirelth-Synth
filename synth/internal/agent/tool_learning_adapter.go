@@ -1,20 +1,18 @@
 // tool_learning_adapter.go — 工具学习器与 internal/memory 的适配层（v7.4 接线）
 //
 // 背景：ToolLearning 的 ReAct 回注钩子（react_loop_tools.go）读的是
-// tool_learning.ToolLearner；但 tool_learning.MemoryStore 要求的
-// Add(*tool_learning.Episode) + Query(sessionID, metadata) 与 agent 层
+// ToolLearner；但 ToolLearningMemoryStore 要求的
+// Add(*ToolLearningEpisode) + Query(sessionID, metadata) 与 agent 层
 // MemoryStore（Add(*memory.Episode) + UpdateSummary）以及 internal/memory
 // 的存储签名都不兼容，因此历史上没有任何生产构造点，回注恒不生效。
 //
 // 本文件提供适配器，使具备"会话列举"能力的记忆存储可直接充当
-// tool_learning.MemoryStore。适配选择 List(SessionID) 而非 Search：
+// ToolLearningMemoryStore。适配选择 List(SessionID) 而非 Search：
 // 后者在 SQLite 后端走 FTS5 MATCH，空 query 不成立，无法可靠列举。
 package agent
 
 import (
 	"context"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 )
 
@@ -29,7 +27,7 @@ type memoryEpisodeStore interface {
 // memory 默认列举上限为 10，会截断统计，故显式放大。
 const toolLearningQueryLimit = 1000
 
-// toolLearningMemoryAdapter 把 internal/memory 的 Episode 存储适配为 tool_learning.MemoryStore。
+// toolLearningMemoryAdapter 把 internal/memory 的 Episode 存储适配为 ToolLearningMemoryStore。
 type toolLearningMemoryAdapter struct {
 	store memoryEpisodeStore
 }
@@ -40,7 +38,7 @@ func newToolLearningMemoryAdapter(store memoryEpisodeStore) *toolLearningMemoryA
 }
 
 // Add 把工具学习 Episode 转换为 memory.Episode 落库。
-func (a *toolLearningMemoryAdapter) Add(ctx context.Context, ep *tool_learning.Episode) error {
+func (a *toolLearningMemoryAdapter) Add(ctx context.Context, ep *ToolLearningEpisode) error {
 	if a == nil || a.store == nil || ep == nil {
 		return nil
 	}
@@ -55,10 +53,10 @@ func (a *toolLearningMemoryAdapter) Add(ctx context.Context, ep *tool_learning.E
 }
 
 // Query 按 sessionID + metadata 过滤列举 episodes。
-// metadata 为 nil/空时只按 session 过滤（与 tool_learning.MemoryStore 契约一致）。
-func (a *toolLearningMemoryAdapter) Query(ctx context.Context, sessionID string, metadata map[string]string) ([]*tool_learning.Episode, error) {
+// metadata 为 nil/空时只按 session 过滤（与 ToolLearningMemoryStore 契约一致）。
+func (a *toolLearningMemoryAdapter) Query(ctx context.Context, sessionID string, metadata map[string]string) ([]*ToolLearningEpisode, error) {
 	if a == nil || a.store == nil {
-		return []*tool_learning.Episode{}, nil
+		return []*ToolLearningEpisode{}, nil
 	}
 	eps, err := a.store.List(ctx, &memory.ListOptions{
 		SessionID: sessionID,
@@ -67,12 +65,12 @@ func (a *toolLearningMemoryAdapter) Query(ctx context.Context, sessionID string,
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*tool_learning.Episode, 0, len(eps))
+	out := make([]*ToolLearningEpisode, 0, len(eps))
 	for _, ep := range eps {
 		if ep == nil || !metadataMatches(ep.Metadata, metadata) {
 			continue
 		}
-		out = append(out, &tool_learning.Episode{
+		out = append(out, &ToolLearningEpisode{
 			ID:        ep.ID,
 			SessionID: ep.SessionID,
 			Role:      ep.Role,

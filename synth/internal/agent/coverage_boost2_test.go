@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/hitl"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
 )
@@ -70,10 +69,10 @@ func TestAgent_HITLReject(t *testing.T) {
 	mock.WithResponse("skipped by human")
 
 	// 人类输入通道预填"拒绝"
-	humanChan := make(chan *hitl.HumanResponse, 1)
-	humanChan <- &hitl.HumanResponse{Approved: false}
-	cfg := hitl.HITLConfig{
-		InterruptPoints: []hitl.InterruptPoint{{Type: hitl.InterruptToolConfirm, ToolName: ""}}, // 所有工具需确认
+	humanChan := make(chan *HumanResponse, 1)
+	humanChan <- &HumanResponse{Approved: false}
+	cfg := HITLConfig{
+		InterruptPoints: []InterruptPoint{{Type: InterruptToolConfirm, ToolName: ""}}, // 所有工具需确认
 		HumanInputChan:  humanChan,
 	}
 

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
@@ -130,7 +128,7 @@ func TestToolLearnerNotWiredWithoutSessionListing(t *testing.T) {
 
 // TestToolLearnerExplicitOverridesAuto 显式注入优先于自动装配。
 func TestToolLearnerExplicitOverridesAuto(t *testing.T) {
-	custom := tool_learning.NewMemoryToolLearner(newToolLearningMemoryAdapter(memory.NewInMemoryStore()))
+	custom := NewMemoryToolLearner(newToolLearningMemoryAdapter(memory.NewInMemoryStore()))
 	a, err := NewAgent("tl-agent", "", llm.NewMockLLM(t),
 		WithMemory(memory.NewInMemoryStore()),
 		WithToolLearner(custom),
@@ -151,7 +149,7 @@ func TestToolLearningAdapterMetadataFilter(t *testing.T) {
 
 	add := func(id, session, tool string) {
 		t.Helper()
-		if err := ad.Add(ctx, &tool_learning.Episode{
+		if err := ad.Add(ctx, &ToolLearningEpisode{
 			ID:        id,
 			SessionID: session,
 			Role:      "tool_usage",

@@ -2,13 +2,8 @@ package agent
 
 import (
 	"context"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/autonomy"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/realtime"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/skills"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
@@ -48,27 +43,20 @@ type CapabilityAgent struct {
 	cache        llm.LLMCache
 	toolkit      *tools.Registry
 	planner      planning.Planner
-	reflector    reflection.Reflector
-	toolLearner  tool_learning.ToolLearner
+	reflector    Reflector
+	toolLearner  ToolLearner
 	outputGuard  OutputGuard
 	inputGuard   InputGuard
 	auditLogger  AuditLogger
 	// v3.5-4：全链路关联存储（trace → 指标 → 审计 闭环）
 	observability *observability.CorrelationStore
 
-	// v3.0：自适应学习能力
-	distiller       *learning.KnowledgeDistiller
-	evolver         *learning.CapabilityEvolver
-	feedbackLearner *learning.FeedbackLearner
-
 	// v6.1：世界模型（opt-in，提案 §2.1）
 	worldModel *worldmodel.WorldModelTracker
 
-	// v3.3-v3.6：自治 / 技能 / 实时能力
-	autonomyRT  *autonomy.AutonomyRuntime
-	skillStore  *skills.Store
-	skillMatch  *skills.Matcher
-	realtimeHub *realtime.RealtimeHub
+	// v3.4：技能能力
+	skillStore *skills.Store
+	skillMatch *skills.Matcher
 }
 
 // ===== Agent 接口委托 =====
@@ -111,6 +99,10 @@ func (c *CapabilityAgent) cloneForAGUI(sessionID string) Agent {
 	return c.CloneForSession(sessionID)
 }
 
+func (c *CapabilityAgent) cloneForSession(sessionID string) Agent {
+	return c.CloneForSession(sessionID)
+}
+
 func cloneCapabilityAgentWithInner(src *CapabilityAgent, clonedInner *ReActAgent) *CapabilityAgent {
 	return &CapabilityAgent{
 		inner:           clonedInner,
@@ -135,15 +127,10 @@ func cloneCapabilityAgentWithInner(src *CapabilityAgent, clonedInner *ReActAgent
 		outputGuard:     src.outputGuard,
 		inputGuard:      src.inputGuard,
 		auditLogger:     src.auditLogger,
-		observability:   src.observability,
-		distiller:       src.distiller,
-		evolver:         src.evolver,
-		feedbackLearner: src.feedbackLearner,
-		worldModel:      src.worldModel,
-		autonomyRT:      src.autonomyRT,
-		skillStore:      src.skillStore,
-		skillMatch:      src.skillMatch,
-		realtimeHub:     src.realtimeHub,
+		observability: src.observability,
+		worldModel:    src.worldModel,
+		skillStore:    src.skillStore,
+		skillMatch:    src.skillMatch,
 	}
 }
 
@@ -347,14 +334,28 @@ func (c *CapabilityAgent) WithFileScope(scopes []string) *CapabilityAgent {
 	return c
 }
 
-// WithCache 注入 LLM 缓存
+const defaultCacheMinScore float32 = 0.8
+
+// WithCache 注入 LLM 缓存（默认相似度阈值 0.8）
 // 缓存会在 LLM Provider 层生效，设置后自动包装 Model 为 CachedProvider
 func (c *CapabilityAgent) WithCache(cache llm.LLMCache) *CapabilityAgent {
+	return c.WithCacheThreshold(cache, defaultCacheMinScore)
+}
+
+// WithCacheThreshold 注入 LLM 缓存并指定相似度阈值（minScore <= 0 时回退至默认值 0.8）。
+// 包装失败时记录告警日志，避免静默吞掉错误。
+func (c *CapabilityAgent) WithCacheThreshold(cache llm.LLMCache, minScore float32) *CapabilityAgent {
+	if minScore <= 0 {
+		minScore = defaultCacheMinScore
+	}
 	c.cache = cache
-	// 包装 Model 为 CachedProvider
 	if cache != nil {
-		cached, err := llm.NewCachedProvider(c.inner.config.Model, cache, 0.8)
-		if err == nil {
+		cached, err := llm.NewCachedProvider(c.inner.config.Model, cache, minScore)
+		if err != nil {
+			if c.inner.logger != nil {
+				c.inner.logger.Warn("启用 LLM 缓存失败", "error", err)
+			}
+		} else {
 			c.inner.config.Model = cached
 		}
 	}
@@ -390,24 +391,24 @@ func (c *CapabilityAgent) GetWorldModelTracker() *worldmodel.WorldModelTracker {
 }
 
 // WithReflector 注入反思器
-func (c *CapabilityAgent) WithReflector(r reflection.Reflector) *CapabilityAgent {
+func (c *CapabilityAgent) WithReflector(r Reflector) *CapabilityAgent {
 	c.reflector = r
 	return c
 }
 
 // GetReflector 返回反思器
-func (c *CapabilityAgent) GetReflector() reflection.Reflector {
+func (c *CapabilityAgent) GetReflector() Reflector {
 	return c.reflector
 }
 
 // WithToolLearner 注入tool学习器
-func (c *CapabilityAgent) WithToolLearner(tl tool_learning.ToolLearner) *CapabilityAgent {
+func (c *CapabilityAgent) WithToolLearner(tl ToolLearner) *CapabilityAgent {
 	c.toolLearner = tl
 	return c
 }
 
 // GetToolLearner 返回tool学习器
-func (c *CapabilityAgent) GetToolLearner() tool_learning.ToolLearner {
+func (c *CapabilityAgent) GetToolLearner() ToolLearner {
 	return c.toolLearner
 }
 
@@ -447,74 +448,7 @@ func (c *CapabilityAgent) GetAuditLogger() AuditLogger {
 	return c.auditLogger
 }
 
-// ===== v3.0 自适应学习能力 =====
-
-// WithLearning 一次性注入自适应学习相关配置（Distiller / Evolver / FeedbackLearner）。
-//
-// 使用方式：
-//
-//	agent.WithLearning(learning.LearningConfig{
-//		Distiller: learning.NewKnowledgeDistiller(),
-//	})
-func (c *CapabilityAgent) WithLearning(cfg LearningConfig) *CapabilityAgent {
-	if cfg.Distiller != nil {
-		c.distiller = cfg.Distiller
-	}
-	if cfg.Evolver != nil {
-		c.evolver = cfg.Evolver
-	}
-	if cfg.FeedbackLearner != nil {
-		c.feedbackLearner = cfg.FeedbackLearner
-	}
-	return c
-}
-
-// WithKnowledgeDistiller 注入知识蒸馏器（LearningCapable）。
-// 引擎在 Agent 完成推理后自动从交互中蒸馏知识并存入知识库。
-func (c *CapabilityAgent) WithKnowledgeDistiller(d *learning.KnowledgeDistiller) *CapabilityAgent {
-	c.distiller = d
-	return c
-}
-
-// GetKnowledgeDistiller 返回知识蒸馏器（LearningCapable）
-func (c *CapabilityAgent) GetKnowledgeDistiller() *learning.KnowledgeDistiller {
-	return c.distiller
-}
-
-// WithCapabilityEvolver 注入能力进化器。
-// 引擎可据此评估 Agent 能力弱项并自动改进。
-func (c *CapabilityAgent) WithCapabilityEvolver(e *learning.CapabilityEvolver) *CapabilityAgent {
-	c.evolver = e
-	return c
-}
-
-// GetCapabilityEvolver 返回能力进化器
-func (c *CapabilityAgent) GetCapabilityEvolver() *learning.CapabilityEvolver {
-	return c.evolver
-}
-
-// WithFeedbackLearner 注入反馈学习器。
-// 引擎可据此记录人类反馈并调整 Agent 行为偏好。
-func (c *CapabilityAgent) WithFeedbackLearner(f *learning.FeedbackLearner) *CapabilityAgent {
-	c.feedbackLearner = f
-	return c
-}
-
-// GetFeedbackLearner 返回反馈学习器
-func (c *CapabilityAgent) GetFeedbackLearner() *learning.FeedbackLearner {
-	return c.feedbackLearner
-}
-
-// ===== v3.3-v3.6 能力（自治 / 技能 / 实时） =====
-
-// WithAutonomy 注入长期自治运行时（AutonomyCapable）
-func (c *CapabilityAgent) WithAutonomy(rt *autonomy.AutonomyRuntime) *CapabilityAgent {
-	c.autonomyRT = rt
-	return c
-}
-
-// GetAutonomyRuntime 返回自治运行时（AutonomyCapable）
-func (c *CapabilityAgent) GetAutonomyRuntime() *autonomy.AutonomyRuntime { return c.autonomyRT }
+// ===== v3.4 技能能力 =====
 
 // WithSkills 注入技能库与匹配器（SkillsCapable）
 func (c *CapabilityAgent) WithSkills(store *skills.Store, matcher *skills.Matcher) *CapabilityAgent {
@@ -528,12 +462,3 @@ func (c *CapabilityAgent) GetSkillStore() *skills.Store { return c.skillStore }
 
 // GetSkillMatcher 返回技能匹配器（SkillsCapable）
 func (c *CapabilityAgent) GetSkillMatcher() *skills.Matcher { return c.skillMatch }
-
-// WithRealtime 注入实时会话编排器（RealtimeCapable）
-func (c *CapabilityAgent) WithRealtime(hub *realtime.RealtimeHub) *CapabilityAgent {
-	c.realtimeHub = hub
-	return c
-}
-
-// GetRealtimeHub 返回实时会话编排器（RealtimeCapable）
-func (c *CapabilityAgent) GetRealtimeHub() *realtime.RealtimeHub { return c.realtimeHub }

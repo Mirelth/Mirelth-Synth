@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"sync"
 	"time"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 )
 
 // executeToolCalls 执行一组tool调用，处理 HITL 确认、追踪、Hook 等。
@@ -30,16 +28,21 @@ func (a *ReActAgent) executeToolCalls(ctx context.Context, history []Message, to
 
 // executeToolCallsSerial 串行执行tool（原始实现，保持 100% 行为兼容）
 func (a *ReActAgent) executeToolCallsSerial(ctx context.Context, history []Message, toolCalls []ToolCall, turn int, cfg loopConfig, tracer Tracer, turnSpan Span, totalToolLatency time.Duration, toolCount int) ([]Message, time.Duration, int) {
+	execTool := a.buildToolHandler()
 	for _, tc := range toolCalls {
-		// Task 15：工具执行前快照状态图（供回溯校验 Validate 的 before 参数）
-		a.wmSnapshotBeforeTool()
-		result, err, latency := a.executeSingleTool(ctx, &tc, turn, cfg, tracer, turnSpan)
-		totalToolLatency += latency
-		toolCount = a.processToolResult(ctx, &tc, result, err, latency, turn, cfg, toolCount)
+		res := execTool(ctx, ToolExecRequest{
+			Call:     &tc,
+			Turn:     turn,
+			Cfg:      cfg,
+			Tracer:   tracer,
+			TurnSpan: turnSpan,
+		})
+		totalToolLatency += res.Latency
+		toolCount = a.processToolResult(ctx, &tc, res.Result, res.Err, res.Latency, turn, cfg, toolCount)
 		// Task 15：工具执行后回溯校验——预演 vs 实际差异记录进失败库
 		a.wmValidateAfterTool(ctx, turn)
-		history = append(history, result.ToMessage())
-		a.saveMemory(ctx, result.ToMessage())
+		history = append(history, res.Result.ToMessage())
+		a.saveMemory(ctx, res.Result.ToMessage())
 	}
 	return history, totalToolLatency, toolCount
 }
@@ -277,7 +280,7 @@ func (a *ReActAgent) processToolResult(ctx context.Context, tc *ToolCall, result
 }
 
 // getToolLearnerOrNil 通过 capCache 获取 toolLearner（nil-safe）
-func (a *ReActAgent) getToolLearnerOrNil() tool_learning.ToolLearner {
+func (a *ReActAgent) getToolLearnerOrNil() ToolLearner {
 	if a.capCache == nil {
 		return a.getToolLearner()
 	}

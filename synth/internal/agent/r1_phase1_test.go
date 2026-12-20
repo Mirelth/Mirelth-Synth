@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
 )
 
 // discardLogger 返回丢弃所有输出的 slog.Logger，避免测试时日志噪音
@@ -136,19 +135,19 @@ func TestTopologicalLayers_Independent(t *testing.T) {
 func TestShouldImprove_HighSeverity(t *testing.T) {
 	cases := []struct {
 		name     string
-		actual   reflection.Severity
-		thresh   reflection.Severity
+		actual   Severity
+		thresh   Severity
 		expected bool
 	}{
-		{"critical >= high", reflection.SeverityCritical, reflection.SeverityHigh, true},
-		{"high >= high", reflection.SeverityHigh, reflection.SeverityHigh, true},
-		{"medium < high", reflection.SeverityMedium, reflection.SeverityHigh, false},
-		{"low < medium", reflection.SeverityLow, reflection.SeverityMedium, false},
-		{"high >= medium", reflection.SeverityHigh, reflection.SeverityMedium, true},
+		{"critical >= high", SeverityCritical, SeverityHigh, true},
+		{"high >= high", SeverityHigh, SeverityHigh, true},
+		{"medium < high", SeverityMedium, SeverityHigh, false},
+		{"low < medium", SeverityLow, SeverityMedium, false},
+		{"high >= medium", SeverityHigh, SeverityMedium, true},
 		// 未知 actual 严重度：仅 critical 触发（critical 走 ok1=true 分支）
-		{"unknown actual only critical triggers", reflection.Severity("unknown"), reflection.SeverityLow, false},
+		{"unknown actual only critical triggers", Severity("unknown"), SeverityLow, false},
 		// 未知 threshold：降到默认 high，critical >= high = true
-		{"unknown threshold defaults to high", reflection.SeverityCritical, reflection.Severity("unknown"), true},
+		{"unknown threshold defaults to high", SeverityCritical, Severity("unknown"), true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,21 +161,21 @@ func TestShouldImprove_HighSeverity(t *testing.T) {
 
 // mockReflector 用于测试 reflectAndImprove
 type mockReflector struct {
-	critiqueReturn *reflection.Critique
+	critiqueReturn *Critique
 	critiqueErr    error
 	improvedReturn string
 	improveErr     error
 }
 
-func (m *mockReflector) Reflect(ctx context.Context, input, output string) (*reflection.Reflection, error) {
-	return &reflection.Reflection{}, nil
+func (m *mockReflector) Reflect(ctx context.Context, input, output string) (*Reflection, error) {
+	return &Reflection{}, nil
 }
 
-func (m *mockReflector) Critique(ctx context.Context, output string) (*reflection.Critique, error) {
+func (m *mockReflector) Critique(ctx context.Context, output string) (*Critique, error) {
 	return m.critiqueReturn, m.critiqueErr
 }
 
-func (m *mockReflector) Improve(ctx context.Context, output string, feedback *reflection.Critique) (string, error) {
+func (m *mockReflector) Improve(ctx context.Context, output string, feedback *Critique) (string, error) {
 	return m.improvedReturn, m.improveErr
 }
 
@@ -199,7 +198,7 @@ func TestReflectAndImprove_EmptyContent(t *testing.T) {
 		logger: discardLogger(),
 		capCache: &capabilityCache{
 			reflector: &mockReflector{
-				critiqueReturn: &reflection.Critique{Severity: reflection.SeverityCritical},
+				critiqueReturn: &Critique{Severity: SeverityCritical},
 			},
 		},
 	}
@@ -217,12 +216,12 @@ func TestReflectAndImprove_LowSeverityNoImprove(t *testing.T) {
 	a := &ReActAgent{
 		config: ReActConfig{
 			Name:                        "test",
-			ReflectionSeverityThreshold: string(reflection.SeverityHigh),
+			ReflectionSeverityThreshold: string(SeverityHigh),
 		},
 		logger: discardLogger(),
 		capCache: &capabilityCache{
 			reflector: &mockReflector{
-				critiqueReturn: &reflection.Critique{Severity: reflection.SeverityLow},
+				critiqueReturn: &Critique{Severity: SeverityLow},
 				improvedReturn: "improved",
 			},
 		},
@@ -241,12 +240,12 @@ func TestReflectAndImprove_HighSeverityTriggersImprove(t *testing.T) {
 	a := &ReActAgent{
 		config: ReActConfig{
 			Name:                        "test",
-			ReflectionSeverityThreshold: string(reflection.SeverityHigh),
+			ReflectionSeverityThreshold: string(SeverityHigh),
 		},
 		logger: discardLogger(),
 		capCache: &capabilityCache{
 			reflector: &mockReflector{
-				critiqueReturn: &reflection.Critique{Severity: reflection.SeverityHigh},
+				critiqueReturn: &Critique{Severity: SeverityHigh},
 				improvedReturn: "improved output",
 			},
 		},
@@ -265,7 +264,7 @@ func TestReflectAndImprove_CritiqueError(t *testing.T) {
 	a := &ReActAgent{
 		config: ReActConfig{
 			Name:                        "test",
-			ReflectionSeverityThreshold: string(reflection.SeverityHigh),
+			ReflectionSeverityThreshold: string(SeverityHigh),
 		},
 		logger: discardLogger(),
 		capCache: &capabilityCache{
@@ -288,12 +287,12 @@ func TestReflectAndImprove_EmptyImproveResult(t *testing.T) {
 	a := &ReActAgent{
 		config: ReActConfig{
 			Name:                        "test",
-			ReflectionSeverityThreshold: string(reflection.SeverityHigh),
+			ReflectionSeverityThreshold: string(SeverityHigh),
 		},
 		logger: discardLogger(),
 		capCache: &capabilityCache{
 			reflector: &mockReflector{
-				critiqueReturn: &reflection.Critique{Severity: reflection.SeverityCritical},
+				critiqueReturn: &Critique{Severity: SeverityCritical},
 				improvedReturn: "   ", // 空白也算空
 			},
 		},

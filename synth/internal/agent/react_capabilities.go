@@ -6,10 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
@@ -237,7 +234,7 @@ func (a *ReActAgent) getPlanner() planning.Planner {
 
 // getReflector 获取反思器，通过 ReflectionCapable 接口发现
 // R1.2：G1-2 Reflection 接入的发现入口
-func (a *ReActAgent) getReflector() reflection.Reflector {
+func (a *ReActAgent) getReflector() Reflector {
 	if c, ok := a.self.(ReflectionCapable); ok {
 		return c.GetReflector()
 	}
@@ -246,36 +243,9 @@ func (a *ReActAgent) getReflector() reflection.Reflector {
 
 // getToolLearner 获取tool学习器，通过 ToolLearningCapable 接口发现
 // R1.2：G1-3 ToolLearning 接入的发现入口
-func (a *ReActAgent) getToolLearner() tool_learning.ToolLearner {
+func (a *ReActAgent) getToolLearner() ToolLearner {
 	if c, ok := a.self.(ToolLearningCapable); ok {
 		return c.GetToolLearner()
-	}
-	return nil
-}
-
-// getKnowledgeDistiller 获取知识蒸馏器，通过 LearningCapable 接口发现
-// v3.0：自适应学习接入的发现入口
-func (a *ReActAgent) getKnowledgeDistiller() *learning.KnowledgeDistiller {
-	if c, ok := a.self.(LearningCapable); ok {
-		return c.GetKnowledgeDistiller()
-	}
-	return nil
-}
-
-// getCapabilityEvolver 获取能力进化器，通过 LearningCapable 接口发现
-// v3.0：自适应学习接入的发现入口
-func (a *ReActAgent) getCapabilityEvolver() *learning.CapabilityEvolver {
-	if c, ok := a.self.(LearningCapable); ok {
-		return c.GetCapabilityEvolver()
-	}
-	return nil
-}
-
-// getFeedbackLearner 获取反馈学习器，通过 LearningCapable 接口发现
-// v3.0：自适应学习接入的发现入口
-func (a *ReActAgent) getFeedbackLearner() *learning.FeedbackLearner {
-	if c, ok := a.self.(LearningCapable); ok {
-		return c.GetFeedbackLearner()
 	}
 	return nil
 }

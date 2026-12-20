@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/example/demo"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/stategraph"
 )
 
 // TestMultiAgentSystem_Integration 测试完整的Multi-Agent系统集成
@@ -164,82 +165,36 @@ func TestMultiAgentSystem_Integration(t *testing.T) {
 		t.Logf("   Agreement Level: %.2f%%", debateResult.FinalOutcome.AgreementLevel*100)
 	}
 
-	// 8. 测试Workflow Engine
-	t.Log("\n⚙️ 4. Testing Workflow Engine (Conditional)...")
-	workflow := agent.NewWorkflowExecution(agent.WorkflowConfig{
-		Type:        agent.ConditionalWorkflow,
-		Name:        "decision-workflow",
-		Description: "决策工作流测试",
-		ErrorHandling: agent.ErrorHandling{
-			OnError:         "skip",
-			ContinueOnError: true,
-		},
-	})
-
-	decisionAgent, err := agent.NewAgent(
-		"DecisionMaker",
-		"决策制定者",
-		demo.NewDemoLLM(`{"should_proceed": true, "confidence": 0.85}`),
-		agent.WithMaxTurns(1),
-	)
+	// 8. 测试 StateGraph（Phase 3 已取代 legacy WorkflowExecution）
+	type condState struct {
+		ShouldProceed bool   `json:"should_proceed"`
+		Output        string `json:"output"`
+	}
+	sgStart := time.Now()
+	sg := stategraph.New[condState]("decision-workflow").
+		AddNode("decision", func(_ context.Context, s condState) (condState, error) {
+			s.ShouldProceed = true
+			return s, nil
+		}).
+		AddNode("action", func(_ context.Context, s condState) (condState, error) {
+			s.Output = "行动已执行，目标达成"
+			return s, nil
+		}).
+		AddConditionalEdge("decision", func(s condState) string {
+			if s.ShouldProceed {
+				return "action"
+			}
+			return ""
+		}, "action").
+		SetEntry("decision")
+	sgResult, err := sg.Run(context.Background(), "int-sg-1", condState{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("StateGraph execution failed: %v", err)
 	}
-
-	actionAgent, err := agent.NewAgent(
-		"ActionTaker",
-		"行动执行者",
-		demo.NewDemoLLM("行动已执行，目标达成"),
-		agent.WithMaxTurns(1),
-	)
-	if err != nil {
-		t.Fatal(err)
+	if sgResult.Status != stategraph.RunStatusCompleted {
+		t.Errorf("Expected completed status, got %s", sgResult.Status)
 	}
-
-	_ = workflow.AddNode(&agent.WorkflowNode{
-		ID:    "decision",
-		Name:  "决策节点",
-		Type:  agent.ConditionNode,
-		Agent: decisionAgent,
-		Condition: &agent.NodeCondition{
-			Field:    "should_proceed",
-			Operator: "==",
-			Value:    true,
-		},
-	})
-
-	_ = workflow.AddNode(&agent.WorkflowNode{
-		ID:    "action",
-		Name:  "行动节点",
-		Type:  agent.TaskNode,
-		Agent: actionAgent,
-	})
-
-	_ = workflow.AddTransition(&agent.Transition{
-		From:      "decision",
-		To:        "action",
-		Condition: &agent.TransitionCondition{Field: "should_proceed", Operator: "==", Value: true},
-	})
-	_ = workflow.SetStartNode("decision")
-
-	workflowInput := map[string]any{
-		"proposal": "新市场进入策略",
-		"budget":   1000000,
-	}
-
-	workflowResult, err := workflow.Execute(workflowInput)
-	if err != nil {
-		t.Fatalf("Workflow execution failed: %v", err)
-	}
-
-	if workflowResult.Status != agent.WfStatusCompleted {
-		t.Errorf("Expected completed status, got %s", workflowResult.Status)
-	}
-
-	t.Logf("✅ Conditional workflow completed")
-	t.Logf("   Path taken: %v", workflowResult.PathTaken)
-	t.Logf("   Records: %d", len(workflowResult.Records))
-	t.Logf("   Branches taken: %d", workflowResult.Metrics.BranchesTaken.Load())
+	sgDuration := time.Since(sgStart)
 
 	// 9. 综合性能指标汇总
 	t.Log("\n📊 5. System Performance Summary:")
@@ -247,12 +202,12 @@ func TestMultiAgentSystem_Integration(t *testing.T) {
 
 	totalDuration := result.Duration +
 		debateResult.Duration +
-		workflowResult.Duration
+		sgDuration
 
 	t.Logf("   Total System Duration: %v", totalDuration)
 	t.Logf("   Orchestrator Steps: %d", len(result.Steps))
 	t.Logf("   Collaboration Rounds: %d", debateResult.Metrics.TotalRounds)
-	t.Logf("   Workflow Nodes: %d", len(workflowResult.Records))
+	t.Logf("   StateGraph Steps: %d", sgResult.Steps)
 
 	t.Log("\n✅ All Multi-Agent System Components Integrated Successfully!")
 }

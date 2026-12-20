@@ -1,0 +1,147 @@
+# Synth v9.0「伞包 pkg 待收敛/移除符号」事实来源
+#
+# 本文件登记计划在 v9.0.0 从伞包 synth/pkg 移除或迁至 contrib/ 的导出符号：
+#   - v8.2 阶段：全部符号仍保留在 pkg/ 中，本清单由 pkg/v9_cut_scope_test.go
+#     验证无重复行、纪律完备且当前均存在于导出面；
+#   - v9.0 阶段（Phase 4）：移除完成后，pkg/v9_cut_scope_test.go 切换为防回流断言。
+#
+# 【纪律——增删需维护者批准】
+#   1. 核心护城河（ReAct / StateGraph / Runner / Tools / Memory / LLM / WASM / A2A / AG-UI / OTel）
+#      不在本清单内；
+#   2. 每个符号对应 docs/v9-大瘦身执行方案与再评估.md 的 Phase 3/4 裁切决策；
+#   3. 伞包退场期间新代码一律优先导入 synth/pkg/{core,llm,wasm,a2a,skills,eval,studio}。
+
+# ---- cluster.go（分布式集群协调 → contrib/cluster）----
+ClusterManager
+ClusterConfig
+ClusterNodeInfo
+ClusterNodeRole
+ClusterNodeStatus
+ClusterRoleFollower
+ClusterRoleLeader
+ClusterRoleCandidate
+ClusterStatusOnline
+ClusterStatusOffline
+ClusterStatusLeaving
+NewClusterManager
+ClusterConfigWithDefaults
+ConsistentHash
+NewConsistentHash
+DistributedState
+ClusterRemoteEntry
+NewDistributedState
+KVStore
+KVEvent
+MemKVStore
+DistributedDiscovery
+DistributedDiscoveryConfig
+NewMemKVStore
+NewDistributedDiscovery
+RemoteNode
+RemoteMessageBus
+RemoteBusConfig
+RemoteBusStats
+RemoteBusStatsSnapshot
+NewRemoteNode
+NewRemoteMessageBus
+
+# ---- debate.go（辩论编排 → orchestration 预设或 contrib）----
+Debater
+Argument
+DebateResult
+DebateConfig
+Debate
+DebateEvent
+NewDebate
+
+# ---- multi_agent.go（Swarm 编排 → contrib/swarm）----
+Specialist
+Swarm
+SwarmResult
+NewSwarm
+
+# ---- learning.go（自适应学习 → contrib/learning）----
+KnowledgeDistiller
+KnowledgeItem
+LearningInteraction
+DistillerStats
+DistillerStatsSnapshot
+NewKnowledgeDistiller
+CapabilityEvolver
+LearningCapability
+NewCapabilityEvolver
+FeedbackLearner
+FeedbackEntry
+PreferenceModel
+NewFeedbackLearner
+
+# ---- agent.go（DAGWorkflow / WorkflowExecution 重复编排栈 → StateGraph[S] + Pool）----
+DAGWorkflow
+DAGNode
+DAGEdge
+DAGNodeResult
+DAGResult
+DAGMetrics
+NodeExecutionStats
+DAGBuilder
+NodeHandler
+NodePair
+AgentDelegateNode
+SubWorkflowNode
+NewDAGWorkflow
+NewDAGBuilder
+MakeNode
+NewAgentDelegateNode
+NewSubWorkflowNode
+MapFromDependent
+MapConcatAll
+MapPassThrough
+MapTemplate
+ConditionOnOutput
+ConditionOnError
+ConditionOnSuccess
+WorkflowExecution
+WorkflowConfig
+WorkflowType
+WorkflowStatus
+WorkflowNode
+WorkflowEvent
+WorkflowResult
+WorkflowMetrics
+ExecutionRecord
+NodeType
+NodeCondition
+NodeConfig
+NodeExecutionStatus
+Transition
+TransitionCondition
+ErrorHandling
+WfRetryPolicy
+LinearWorkflow
+ConditionalWorkflow
+LoopWorkflow
+ParallelForkJoinWf
+StateMachineWf
+WfStatusPending
+WfStatusRunning
+WfStatusPaused
+WfStatusCompleted
+WfStatusFailed
+WfStatusCancelled
+TaskNode
+ConditionNode
+ParallelNode
+LoopStartNode
+LoopEndNode
+FallbackNode
+SubWfNode
+NodePending
+NodeRunning
+NodeCompleted
+NodeSkipped
+NodeFailed
+NewWorkflowExecution
+
+# ---- agent.go（worldmodel 阴性实验 → contrib/worldmodel）----
+WithWorldModel
+WorldModelTracker

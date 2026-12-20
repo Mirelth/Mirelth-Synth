@@ -65,6 +65,10 @@ type multiTurnRunnerAgent interface {
 	RunMessages(ctx context.Context, messages []Message) (*Response, error)
 }
 
+type sessionCloningAgent interface {
+	cloneForSession(sessionID string) Agent
+}
+
 // RunnerOption 配置 Runner。
 type RunnerOption func(*Runner)
 
@@ -143,6 +147,15 @@ func (r *Runner) lockSession(sessionID string) func() {
 	}
 }
 
+func (r *Runner) agentForSession(sessionID string) Agent {
+	if cloner, ok := r.agent.(sessionCloningAgent); ok {
+		if cloned := cloner.cloneForSession(sessionID); cloned != nil {
+			return cloned
+		}
+	}
+	return r.agent
+}
+
 func (r *Runner) trimHistory(msgs []Message) []Message {
 	if r.maxHistory <= 0 || len(msgs) <= r.maxHistory {
 		return msgs
@@ -164,11 +177,12 @@ func (r *Runner) Run(ctx context.Context, sessionID string, input Message) (*Res
 	}
 	turnMessages := append(r.trimHistory(history), input)
 
+	execAgent := r.agentForSession(sessionID)
 	var resp *Response
-	if mt, ok := r.agent.(multiTurnRunnerAgent); ok {
+	if mt, ok := execAgent.(multiTurnRunnerAgent); ok {
 		resp, err = mt.RunMessages(ctx, turnMessages)
 	} else {
-		resp, err = r.agent.Run(ctx, input)
+		resp, err = execAgent.Run(ctx, input)
 	}
 	if err != nil {
 		return nil, err
@@ -207,11 +221,12 @@ func (r *Runner) EventsSeq(ctx context.Context, sessionID string, input Message)
 		}
 		turnMessages := append(r.trimHistory(history), input)
 
+		execAgent := r.agentForSession(sessionID)
 		var seq iter.Seq2[StreamEvent, error]
-		if _, ok := r.agent.(multiTurnStreamAgent); ok {
-			seq = agentEventsSeqMessages(ctx, r.agent, turnMessages)
+		if _, ok := execAgent.(multiTurnStreamAgent); ok {
+			seq = agentEventsSeqMessages(ctx, execAgent, turnMessages)
 		} else {
-			seq = agentEventsSeq(ctx, r.agent, input)
+			seq = agentEventsSeq(ctx, execAgent, input)
 		}
 
 		var buf strings.Builder

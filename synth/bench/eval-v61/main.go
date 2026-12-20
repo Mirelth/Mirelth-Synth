@@ -33,7 +33,7 @@ import (
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	agenthooks "github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/hooks"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/eval"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
@@ -296,12 +296,12 @@ func runUnit(prov llm.Provider, item lhItem, round int, arm string) unitResult {
 
 	buildAgent := func() *agent.CapabilityAgent {
 		// 每次构造独立 hooks（中断监视）
-		hm := agenthooks.NewHookManager()
+		hm := agent.NewHookManager()
 		localArmed := armed && !restartDone
 		if localArmed {
 			milestones := milestoneAsserts
 			dir := sandbox
-			hm.Register(agenthooks.HookAfterTurn, func(_ context.Context, hctx *agent.HookContext) error {
+			hm.Register(agent.HookAfterTurn, func(_ context.Context, hctx *agent.HookContext) error {
 				if hctx == nil || hctx.Turn < 1 {
 					return nil
 				}

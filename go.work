@@ -19,8 +19,6 @@ use ./pgvector
 
 use ./synth/operator
 
-use ./gateway
-
 use ./wasm
 
 // 本地子模块解析：pgvector 是独立模块，go.mod 通过 v0.1.0 依赖它

@@ -31,18 +31,18 @@ var wasmWhitelistPrefixes = []string{
 
 // moduleRoots 参与扫描的 Go 模块目录（相对仓库根）。
 //
-// 必须覆盖 go.work 的全部 use 模块，依次为：主模块（源码在 synth/ 子目录，
-// 仓库根的 bench/、extensions/ 及根目录自身均无 .go 文件，故扫该目录即覆盖主模块全量）、
-// Operator 独立模块、Gateway 独立模块、pgvector 独立模块、根 wasm 模块。
-//
-// 历史缺陷：此处只列主模块与根 wasm 模块，gateway / pgvector / operator 三个模块
-// 完全在扫描面之外——白名单外的包 import wazero 无从发现，A1 的"全量枚举"名不副实。
-var moduleRoots = []struct{ dir, module string }{
-	{"synth", "github.com/Mirelth/Mirelth-Synth/v8/synth"},
-	{"synth/operator", "github.com/Mirelth/Mirelth-Synth/v8/synth/operator"},
-	{"gateway", "github.com/Mirelth/Mirelth-Synth/gateway"},
-	{"pgvector", "github.com/Mirelth/Mirelth-Synth/pgvector"},
-	{"wasm", "github.com/Mirelth/Mirelth-Synth/wasm"},
+// 必须覆盖 go.work 的全部 use 模块与独立示例模块，依次为：主模块（源码在 synth/ 子目录）、
+// Operator 独立模块、edge-gateway 示例模块、pgvector 独立模块、根 wasm 模块。
+var moduleRoots = []struct {
+	dir        string
+	module     string
+	standalone bool
+}{
+	{"synth", "github.com/Mirelth/Mirelth-Synth/v8/synth", false},
+	{"synth/operator", "github.com/Mirelth/Mirelth-Synth/v8/synth/operator", false},
+	{"synth/ecosystem/examples/edge-gateway", "github.com/Mirelth/Mirelth-Synth/gateway", true},
+	{"pgvector", "github.com/Mirelth/Mirelth-Synth/pgvector", false},
+	{"wasm", "github.com/Mirelth/Mirelth-Synth/wasm", false},
 }
 
 func findRepoRoot(t *testing.T) string {
@@ -132,6 +132,11 @@ func TestA1_WazeroImportBoundary(t *testing.T) {
 	for _, m := range moduleRoots {
 		cmd := exec.Command("go", "list", "-json", "./...")
 		cmd.Dir = filepath.Join(root, m.dir)
+		// 仅对已移出根 go.work 的独立示例模块设置 GOWORK=off，
+		// 主模块等 workspace 成员继续依赖 go.work 的本地 replace 解析。
+		if m.standalone {
+			cmd.Env = append(os.Environ(), "GOWORK=off")
+		}
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
@@ -237,9 +242,9 @@ func TestA3_CodeExecutionDefaultOff(t *testing.T) {
 	}
 }
 
-// grepScanRoots 静态扫描的目录根（相对仓库根）。synth/operator 嵌套在
-// synth/ 下，已被前者覆盖，不重复列入以免同一文件被重复报告。
-var grepScanRoots = []string{"synth", "gateway", "pgvector", "wasm"}
+// grepScanRoots 静态扫描的目录根（相对仓库根）。synth/operator 与
+// synth/ecosystem/examples/edge-gateway 嵌套在 synth/ 下，已被前者覆盖，不重复列入以免同一文件被重复报告。
+var grepScanRoots = []string{"synth", "pgvector", "wasm"}
 
 // scanGoFiles 纯 Go 实现的静态源码扫描器：遍历 targets 下全部 .go 文件，
 // 返回包含 pattern 的 "相对路径:行号:行内容" 切片。

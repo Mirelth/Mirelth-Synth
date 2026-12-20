@@ -6,7 +6,7 @@ import (
 	"log"
 	"os"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg/core"
 )
 
 func main() {
@@ -33,10 +33,7 @@ func main() {
 	}
 
 	// 配置记忆存储
-	memory, err := synth.WithInMemory()
-	if err != nil {
-		log.Fatalf("create memory store failed: %v", err)
-	}
+	memory := synth.NewInMemoryStore()
 	defer memory.Close()
 
 	agent, err := synth.NewAgent("{{.ProjectName}}", "you are an assistant that can read/write files, execute commands, and browse the web.",

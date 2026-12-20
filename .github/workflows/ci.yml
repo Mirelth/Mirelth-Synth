@@ -32,7 +32,6 @@ jobs:
             workspace:
               - 'wasm/**'
               - 'pgvector/**'
-              - 'gateway/**'
 
   test:
     name: Go Test (${{ matrix.os }}, Go ${{ matrix.go-version }})
@@ -502,7 +501,7 @@ jobs:
           go test -count=1 ./...
 
       - name: Test gateway module
-        working-directory: gateway
+        working-directory: synth/ecosystem/examples/edge-gateway
         env:
           CGO_ENABLED: 0
         run: |

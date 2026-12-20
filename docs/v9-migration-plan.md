@@ -1,5 +1,7 @@
 # Synth v9.0 迁移与瘦身路线图
 
+> **完整执行手册与最新再评估（2026-12-19）**：请优先阅读 [`v9-大瘦身执行方案与再评估.md`](v9-大瘦身执行方案与再评估.md)（含精确 LOC 总账、Phase 0–5 逐阶段指令与 30/60/90 天破冰计划）。
+>
 > 本文档在 v8.0.0 API 冻结期内（受 `synth/pkg/api_surface.golden`、`synth/scripts/api-extract/testdata/api-contract.json` 与 `synth/pkg/deprecation_residual_test.go` 约束）规划 v9.0.0 的破坏性瘦身与架构收敛步骤。
 
 ## 1. 独立子模块与零 `replace` 安装

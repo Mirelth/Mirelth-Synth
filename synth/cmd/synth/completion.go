@@ -44,7 +44,7 @@ _ap() {
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    commands="init run debug test mcp plugin doctor completion version"
+    commands="init run studio test mcp plugin doctor completion version"
 
     if [[ ${COMP_CWORD} -eq 1 ]]; then
         COMPREPLY=($(compgen -W "${commands}" -- ${cur}))
@@ -60,8 +60,8 @@ _ap() {
             COMPREPLY=($(compgen -W "--watch --prompt --help -w -p -h" -- ${cur}))
             return 0
             ;;
-        debug)
-            COMPREPLY=($(compgen -W "--port --help -p -h" -- ${cur}))
+        studio)
+            COMPREPLY=($(compgen -W "--addr --port --demo --help -h" -- ${cur}))
             return 0
             ;;
         test)
@@ -100,7 +100,7 @@ _ap() {
     commands=(
         'init:create a new agent project'
         'run:build and run the current project'
-        'debug:start debug server'
+        'studio:start offline DevUI'
         'test:run eval test suite'
         'mcp:manage MCP servers'
         'plugin:manage plugins'
@@ -131,9 +131,10 @@ _ap() {
                         '(-p --prompt)'{-p,--prompt}'[send message to agent]:message:' \
                         '(-h --help)'{-h,--help}'[show help]'
                     ;;
-                debug)
+                studio)
                     _arguments \
-                        '(-p --port)'{-p,--port}'[debug server port]:port:(6060 8080 3000)' \
+                        '--addr[listen address]:addr:' \
+                        '--demo[run with demo data]' \
                         '(-h --help)'{-h,--help}'[show help]'
                     ;;
                 test)
@@ -167,7 +168,7 @@ const fishCompletion = `# Fish completion for synth
 # Subcommands
 complete -c synth -n '__fish_use_subcommand' -a init -d 'create a new agent project'
 complete -c synth -n '__fish_use_subcommand' -a run -d 'build and run the current project'
-complete -c synth -n '__fish_use_subcommand' -a debug -d 'start debug server'
+complete -c synth -n '__fish_use_subcommand' -a studio -d 'start offline DevUI'
 complete -c synth -n '__fish_use_subcommand' -a test -d 'run eval test suite'
 complete -c synth -n '__fish_use_subcommand' -a mcp -d 'manage MCP servers'
 complete -c synth -n '__fish_use_subcommand' -a plugin -d 'manage plugins'
@@ -185,9 +186,10 @@ complete -c synth -n '__fish_seen_subcommand_from run' -s w -l watch -d 'auto-re
 complete -c synth -n '__fish_seen_subcommand_from run' -s p -l prompt -d 'send message to agent'
 complete -c synth -n '__fish_seen_subcommand_from run' -s h -l help -d 'show help'
 
-# debug options
-complete -c synth -n '__fish_seen_subcommand_from debug' -s p -l port -d 'debug server port'
-complete -c synth -n '__fish_seen_subcommand_from debug' -s h -l help -d 'show help'
+# studio options
+complete -c synth -n '__fish_seen_subcommand_from studio' -l addr -d 'listen address'
+complete -c synth -n '__fish_seen_subcommand_from studio' -l demo -d 'run with demo data'
+complete -c synth -n '__fish_seen_subcommand_from studio' -s h -l help -d 'show help'
 
 # test options
 complete -c synth -n '__fish_seen_subcommand_from test' -s v -l verbose -d 'show detailed output'

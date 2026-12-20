@@ -42,6 +42,9 @@ func VerifySignature(wasmBytes, signature, publicKey []byte) error {
 // 签名是对 WASM 字节码的 SHA-256 哈希的 Ed25519 签名。
 // 返回签名和对应的公钥。
 func SignWASM(wasmBytes []byte, privateKey ed25519.PrivateKey) ([]byte, []byte, error) {
+	if len(privateKey) != ed25519.PrivateKeySize {
+		return nil, nil, fmt.Errorf("invalid private key size: %d (expected %d)", len(privateKey), ed25519.PrivateKeySize)
+	}
 	hash := sha256.Sum256(wasmBytes)
 	signature := ed25519.Sign(privateKey, hash[:])
 	publicKey := privateKey.Public().(ed25519.PublicKey)

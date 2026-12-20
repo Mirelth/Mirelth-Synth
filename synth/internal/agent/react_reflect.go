@@ -5,17 +5,15 @@ package agent
 import (
 	"context"
 	"strings"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
 )
 
 // reflectionSeverityOrder 严重度排序（高 → 低）
 // 用于阈值比较：实际严重度 idx <= 阈值 idx 时触发改进
-var reflectionSeverityOrder = map[reflection.Severity]int{
-	reflection.SeverityLow:      1,
-	reflection.SeverityMedium:   2,
-	reflection.SeverityHigh:     3,
-	reflection.SeverityCritical: 4,
+var reflectionSeverityOrder = map[Severity]int{
+	SeverityLow:      1,
+	SeverityMedium:   2,
+	SeverityHigh:     3,
+	SeverityCritical: 4,
 }
 
 // reflectAndImprove 对最终输出进行反思，必要时改进。
@@ -40,9 +38,9 @@ func (a *ReActAgent) reflectAndImprove(ctx context.Context, content string) (str
 
 	threshold := a.config.ReflectionSeverityThreshold
 	if threshold == "" {
-		threshold = string(reflection.SeverityHigh)
+		threshold = string(SeverityHigh)
 	}
-	if !shouldImprove(critique.Severity, reflection.Severity(threshold)) {
+	if !shouldImprove(critique.Severity, Severity(threshold)) {
 		return content, nil
 	}
 
@@ -63,7 +61,7 @@ func (a *ReActAgent) reflectAndImprove(ctx context.Context, content string) (str
 }
 
 // getReflectorOrNil 通过 capCache 获取 reflector（nil-safe）
-func (a *ReActAgent) getReflectorOrNil() reflection.Reflector {
+func (a *ReActAgent) getReflectorOrNil() Reflector {
 	if a.capCache == nil {
 		return a.getReflector()
 	}
@@ -71,12 +69,12 @@ func (a *ReActAgent) getReflectorOrNil() reflection.Reflector {
 }
 
 // shouldImprove 判断 critique 严重度是否达到触发改进的阈值
-func shouldImprove(actual, threshold reflection.Severity) bool {
+func shouldImprove(actual, threshold Severity) bool {
 	actualRank, ok1 := reflectionSeverityOrder[actual]
 	thresholdRank, ok2 := reflectionSeverityOrder[threshold]
 	if !ok1 || !ok2 {
 		// 未知严重度保守处理：仅 critical 触发
-		return actual == reflection.SeverityCritical
+		return actual == SeverityCritical
 	}
 	return actualRank >= thresholdRank
 }

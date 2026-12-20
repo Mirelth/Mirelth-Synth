@@ -46,7 +46,6 @@ test-integration:
 # 无服务时测试会优雅跳过（skip），有服务时跑真实 CRUD/租约/发现链路
 test-distributed-backends:
 	go test -tags=etcd,redis -count=1 -timeout 10m -v ./internal/persist/...
-	go test -tags=etcd -count=1 -timeout 10m -v ./internal/agent/cluster/...
 
 # 跑覆盖率检查并打印报告
 cover:

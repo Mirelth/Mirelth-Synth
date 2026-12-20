@@ -9,6 +9,54 @@ import (
 	"time"
 )
 
+// StepEventKind 描述状态图执行过程中向外发出的节点级观测事件类型。
+type StepEventKind string
+
+const (
+	// StepEventNodeStart 表示节点即将开始执行。
+	StepEventNodeStart StepEventKind = "node_start"
+	// StepEventNodeComplete 表示节点执行成功完成。
+	StepEventNodeComplete StepEventKind = "node_complete"
+	// StepEventInterrupt 表示节点触发 HITL 中断并已落盘检查点。
+	StepEventInterrupt StepEventKind = "interrupt"
+	// StepEventError 表示节点执行失败（含 panic 恢复）。
+	StepEventError StepEventKind = "error"
+)
+
+// StepEvent 描述单次节点执行事件。
+type StepEvent struct {
+	RunID     string
+	Node      string
+	Step      int
+	Kind      StepEventKind
+	Error     string
+	Interrupt *PendingInterrupt
+}
+
+// StepObserver 接收状态图执行过程中的实时节点事件。
+type StepObserver func(StepEvent)
+
+type stepObserverCtxKey struct{}
+
+// WithStepObserver 将节点级观测回调注入 context，不修改共享 *Graph[S]，支持并发安全流式观测。
+func WithStepObserver(ctx context.Context, fn StepObserver) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, stepObserverCtxKey{}, fn)
+}
+
+func stepObserverFromContext(ctx context.Context) StepObserver {
+	if ctx == nil {
+		return nil
+	}
+	fn, _ := ctx.Value(stepObserverCtxKey{}).(StepObserver)
+	return fn
+}
+
 // RunResult 是一次运行（含 Resume/Fork 续跑）的结果快照。
 type RunResult[S any] struct {
 	RunID        string
@@ -101,7 +149,7 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 			return nil, fmt.Errorf("stategraph: clone state before step for run %q: %w", fr.runID, err)
 		}
 		stepDecisions := fr.decisions
-		results, signals, err := g.executeFrontier(ctx, base, fr.frontier, stepDecisions)
+		results, signals, err := g.executeFrontier(ctx, fr.runID, fr.steps, base, fr.frontier, stepDecisions)
 		if err != nil {
 			return nil, err
 		}
@@ -154,6 +202,21 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 				return nil, err
 			}
 			lastCheckpoint = id
+			for i := range fr.pending {
+				fr.pending[i].CheckpointID = id
+			}
+			if observer := stepObserverFromContext(ctx); observer != nil {
+				for _, p := range fr.pending {
+					cp := p
+					observer(StepEvent{
+						RunID:     fr.runID,
+						Node:      cp.Node,
+						Step:      fr.steps,
+						Kind:      StepEventInterrupt,
+						Interrupt: &cp,
+					})
+				}
+			}
 			if g.onInterrupt != nil {
 				for _, p := range fr.pending {
 					g.onInterrupt(p)
@@ -221,18 +284,37 @@ func (g *Graph[S]) drive(ctx context.Context, fr *runState[S]) (*RunResult[S], e
 // results 与 signals 均按 frontier 顺序（即节点名字典序）排列；中断节点的
 // results 槽位保持零值（Node == ""），调用方据此区分成功分支。非中断错误按
 // frontier 顺序取第一个返回，保证确定性。
-func (g *Graph[S]) executeFrontier(ctx context.Context, base S, frontier []string, decisions map[string]Decision) ([]NodeResult[S], []interruptSignal, error) {
+func (g *Graph[S]) executeFrontier(ctx context.Context, runID string, baseStep int, base S, frontier []string, decisions map[string]Decision) ([]NodeResult[S], []interruptSignal, error) {
 	results := make([]NodeResult[S], len(frontier))
 	errs := make([]error, len(frontier))
+	observer := stepObserverFromContext(ctx)
+	var obsMu sync.Mutex
+	emit := func(ev StepEvent) {
+		if observer == nil {
+			return
+		}
+		obsMu.Lock()
+		defer obsMu.Unlock()
+		observer(ev)
+	}
 	var wg sync.WaitGroup
 
 	for i, name := range frontier {
 		wg.Add(1)
 		go func(i int, name string) {
 			defer wg.Done()
+			stepNum := baseStep + i + 1
 			defer func() {
 				if r := recover(); r != nil {
-					errs[i] = fmt.Errorf("%w: node %q: %v", ErrNodePanic, name, r)
+					panicErr := fmt.Errorf("%w: node %q: %v", ErrNodePanic, name, r)
+					errs[i] = panicErr
+					emit(StepEvent{
+						RunID: runID,
+						Node:  name,
+						Step:  stepNum,
+						Kind:  StepEventError,
+						Error: panicErr.Error(),
+					})
 				}
 			}()
 
@@ -240,7 +322,15 @@ func (g *Graph[S]) executeFrontier(ctx context.Context, base S, frontier []strin
 			if len(frontier) > 1 {
 				cloned, err := cloneState(base)
 				if err != nil {
-					errs[i] = fmt.Errorf("stategraph: clone state for node %q: %w", name, err)
+					cloneErr := fmt.Errorf("stategraph: clone state for node %q: %w", name, err)
+					errs[i] = cloneErr
+					emit(StepEvent{
+						RunID: runID,
+						Node:  name,
+						Step:  stepNum,
+						Kind:  StepEventError,
+						Error: cloneErr.Error(),
+					})
 					return
 				}
 				state = cloned
@@ -249,9 +339,34 @@ func (g *Graph[S]) executeFrontier(ctx context.Context, base S, frontier []strin
 			if d, ok := decisions[name]; ok {
 				nodeCtx = WithDecision(ctx, name, d)
 			}
+			emit(StepEvent{
+				RunID: runID,
+				Node:  name,
+				Step:  stepNum,
+				Kind:  StepEventNodeStart,
+			})
 			out, err := g.nodes[name](nodeCtx, state)
 			results[i] = NodeResult[S]{Node: name, State: out}
 			errs[i] = err
+			if err == nil {
+				emit(StepEvent{
+					RunID: runID,
+					Node:  name,
+					Step:  stepNum,
+					Kind:  StepEventNodeComplete,
+				})
+			} else {
+				var intr *Interrupt
+				if !errors.As(err, &intr) {
+					emit(StepEvent{
+						RunID: runID,
+						Node:  name,
+						Step:  stepNum,
+						Kind:  StepEventError,
+						Error: err.Error(),
+					})
+				}
+			}
 		}(i, name)
 	}
 	wg.Wait()

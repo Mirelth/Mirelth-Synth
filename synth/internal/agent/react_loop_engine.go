@@ -13,6 +13,16 @@ import (
 // reactLoopEngine ReAct 循环核心引擎
 // 统一处理流式和非流式两种运行模式，消除 Run/StreamRun 之间的代码重复
 func (a *ReActAgent) reactLoopEngine(ctx context.Context, input Message, cfg loopConfig) (resp *Response, err error) {
+	if len(a.runMiddlewares) == 0 {
+		return a.reactLoopEngineCore(ctx, input, cfg)
+	}
+	handler := chainRunMiddlewares(func(c context.Context, req RunRequest) (*Response, error) {
+		return a.reactLoopEngineCore(c, req.Input, req.Cfg)
+	}, a.runMiddlewares)
+	return handler(ctx, RunRequest{Input: input, Cfg: cfg})
+}
+
+func (a *ReActAgent) reactLoopEngineCore(ctx context.Context, input Message, cfg loopConfig) (resp *Response, err error) {
 	a.runMu.Lock()
 	defer a.runMu.Unlock()
 

@@ -18,8 +18,6 @@ import (
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/lifecycle"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
@@ -36,32 +34,32 @@ func (s *stubPlanner) GeneratePlan(_ context.Context, _ string) (*planning.Plan,
 	return &planning.Plan{}, nil
 }
 
-// stubReflector 是 reflection.Reflector 的最小实现。
+// stubReflector 是 Reflector 的最小实现。
 type stubReflector struct{}
 
-func (s *stubReflector) Reflect(_ context.Context, _, _ string) (*reflection.Reflection, error) {
-	return &reflection.Reflection{}, nil
+func (s *stubReflector) Reflect(_ context.Context, _, _ string) (*Reflection, error) {
+	return &Reflection{}, nil
 }
-func (s *stubReflector) Critique(_ context.Context, _ string) (*reflection.Critique, error) {
-	return &reflection.Critique{}, nil
+func (s *stubReflector) Critique(_ context.Context, _ string) (*Critique, error) {
+	return &Critique{}, nil
 }
-func (s *stubReflector) Improve(_ context.Context, _ string, _ *reflection.Critique) (string, error) {
+func (s *stubReflector) Improve(_ context.Context, _ string, _ *Critique) (string, error) {
 	return "", nil
 }
 
-// stubToolLearner 是 tool_learning.ToolLearner 的最小实现。
+// stubToolLearner 是 ToolLearner 的最小实现。
 type stubToolLearner struct{}
 
 func (s *stubToolLearner) RecordSuccess(_ context.Context, _, _, _ string) error { return nil }
 func (s *stubToolLearner) RecordFailure(_ context.Context, _, _, _ string) error { return nil }
-func (s *stubToolLearner) GetBestPractices(_ context.Context, _ string) ([]tool_learning.BestPractice, error) {
+func (s *stubToolLearner) GetBestPractices(_ context.Context, _ string) ([]BestPractice, error) {
 	return nil, nil
 }
-func (s *stubToolLearner) SuggestImprovement(_ context.Context, _, _ string) (*tool_learning.Suggestion, error) {
-	return &tool_learning.Suggestion{}, nil
+func (s *stubToolLearner) SuggestImprovement(_ context.Context, _, _ string) (*Suggestion, error) {
+	return &Suggestion{}, nil
 }
-func (s *stubToolLearner) SuggestProcessCorrection(_ context.Context, _, _ string) (*tool_learning.ProcessCorrection, error) {
-	return &tool_learning.ProcessCorrection{}, nil
+func (s *stubToolLearner) SuggestProcessCorrection(_ context.Context, _, _ string) (*ProcessCorrection, error) {
+	return &ProcessCorrection{}, nil
 }
 
 // stubLLMCache 是 llm.LLMCache 的空实现。
@@ -467,5 +465,28 @@ func TestCapabilityAgent_GetCache(t *testing.T) {
 	cap.WithCache(c)
 	if cap.GetCache() != c {
 		t.Error("WithCache 后 GetCache 未返回注入的 cache")
+	}
+}
+
+func TestCapabilityAgent_WithCacheThreshold(t *testing.T) {
+	// 1. inner.config.Model 为 nil 时，不 panic 且保留 cache 字段（错误已记告警而非崩溃）
+	aNil := newReActAgent(ReActConfig{Name: "nil-model"})
+	capNil := aNil.AsCapability()
+	c := &stubLLMCache{}
+	capNil.WithCacheThreshold(c, 0.9)
+	if capNil.GetCache() != c {
+		t.Fatal("WithCacheThreshold 应记录 cache")
+	}
+	if aNil.config.Model != nil {
+		t.Fatal("Model 为 nil 时不应被错误包装")
+	}
+
+	// 2. 正常模型应成功包装为 *llm.CachedProvider
+	mock := llm.NewMockLLM(t)
+	aOK := newReActAgent(ReActConfig{Name: "ok-model", Model: mock})
+	capOK := aOK.AsCapability()
+	capOK.WithCacheThreshold(c, 0)
+	if _, ok := aOK.config.Model.(*llm.CachedProvider); !ok {
+		t.Fatalf("期望 Model 被包装为 *llm.CachedProvider，实际 %T", aOK.config.Model)
 	}
 }

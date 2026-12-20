@@ -1345,20 +1345,9 @@
           "doc": "HITLConfig 人机协作配置"
         },
         {
-          "name": "LearningConfig",
-          "kind": "alias",
-          "doc": "LearningConfig 自适应学习分组配置（Distiller / Evolver / FeedbackLearner）"
-        },
-        {
           "name": "CognitionConfig",
           "kind": "alias",
-          "doc": "CognitionConfig 认知能力分组配置（Planner / Reflector / ReflectionSeverityThreshold / WorldModel）"
-        },
-        {
-          "name": "WorldModelTracker",
-          "kind": "alias",
-          "stability": "Experimental",
-          "doc": "WorldModelTracker 世界模型跟踪器（v6.1 opt-in）。"
+          "doc": "CognitionConfig 认知能力分组配置（Planner / Reflector / ReflectionSeverityThreshold）"
         },
         {
           "name": "CapabilityAgent",
@@ -1439,139 +1428,6 @@
           "name": "CacheCapable",
           "kind": "alias",
           "doc": "CacheCapable 标识 Agent 具备 LLM 缓存能力"
-        },
-        {
-          "name": "LearningCapable",
-          "kind": "alias",
-          "doc": "LearningCapable 标识 Agent 具备自适应学习能力，引擎在完成时自动蒸馏知识"
-        },
-        {
-          "name": "DAGWorkflow",
-          "kind": "alias",
-          "doc": "DAGWorkflow 是 DAG 工作流引擎，支持拓扑排序、并行执行、条件分支和重试"
-        },
-        {
-          "name": "DAGNode",
-          "kind": "alias",
-          "doc": "DAGNode 是 DAG 工作流节点"
-        },
-        {
-          "name": "DAGEdge",
-          "kind": "alias",
-          "doc": "DAGEdge 是 DAG 工作流边（含条件谓词）"
-        },
-        {
-          "name": "DAGNodeResult",
-          "kind": "alias",
-          "doc": "DAGNodeResult 是节点执行结果"
-        },
-        {
-          "name": "DAGResult",
-          "kind": "alias",
-          "doc": "DAGResult 是 DAG 工作流执行结果"
-        },
-        {
-          "name": "DAGMetrics",
-          "kind": "alias",
-          "doc": "DAGMetrics 是 DAG 执行指标"
-        },
-        {
-          "name": "NodeExecutionStats",
-          "kind": "alias",
-          "doc": "NodeExecutionStats 是单节点执行统计"
-        },
-        {
-          "name": "DAGBuilder",
-          "kind": "alias",
-          "doc": "DAGBuilder 是声明式 DAG 构建器，提供链式 API"
-        },
-        {
-          "name": "NodeHandler",
-          "kind": "alias",
-          "doc": "NodeHandler 是节点处理函数类型"
-        },
-        {
-          "name": "NodePair",
-          "kind": "alias",
-          "doc": "NodePair 是节点定义对（ID + Handler），用于 Sequential/Parallel"
-        },
-        {
-          "name": "AgentDelegateNode",
-          "kind": "alias",
-          "doc": "AgentDelegateNode 将 Agent 实例包装为 DAG 节点"
-        },
-        {
-          "name": "SubWorkflowNode",
-          "kind": "alias",
-          "doc": "SubWorkflowNode 将子工作流包装为 DAG 节点"
-        },
-        {
-          "name": "WorkflowExecution",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowConfig",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowType",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowStatus",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowNode",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowEvent",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowResult",
-          "kind": "alias"
-        },
-        {
-          "name": "WorkflowMetrics",
-          "kind": "alias"
-        },
-        {
-          "name": "ExecutionRecord",
-          "kind": "alias"
-        },
-        {
-          "name": "NodeType",
-          "kind": "alias"
-        },
-        {
-          "name": "NodeCondition",
-          "kind": "alias"
-        },
-        {
-          "name": "NodeConfig",
-          "kind": "alias"
-        },
-        {
-          "name": "NodeExecutionStatus",
-          "kind": "alias"
-        },
-        {
-          "name": "Transition",
-          "kind": "alias"
-        },
-        {
-          "name": "TransitionCondition",
-          "kind": "alias"
-        },
-        {
-          "name": "ErrorHandling",
-          "kind": "alias"
-        },
-        {
-          "name": "WfRetryPolicy",
-          "kind": "alias"
         },
         {
           "name": "CostTracker",
@@ -1820,98 +1676,6 @@
           "doc": "BusMsgNotify 表示通知消息"
         },
         {
-          "name": "LinearWorkflow",
-          "value": "agent.LinearWorkflow"
-        },
-        {
-          "name": "ConditionalWorkflow",
-          "value": "agent.ConditionalWorkflow"
-        },
-        {
-          "name": "LoopWorkflow",
-          "value": "agent.LoopWorkflow"
-        },
-        {
-          "name": "ParallelForkJoinWf",
-          "value": "agent.ParallelForkJoin"
-        },
-        {
-          "name": "StateMachineWf",
-          "value": "agent.StateMachine"
-        },
-        {
-          "name": "WfStatusPending",
-          "value": "agent.WfStatusPending"
-        },
-        {
-          "name": "WfStatusRunning",
-          "value": "agent.WfStatusRunning"
-        },
-        {
-          "name": "WfStatusPaused",
-          "value": "agent.WfStatusPaused"
-        },
-        {
-          "name": "WfStatusCompleted",
-          "value": "agent.WfStatusCompleted"
-        },
-        {
-          "name": "WfStatusFailed",
-          "value": "agent.WfStatusFailed"
-        },
-        {
-          "name": "WfStatusCancelled",
-          "value": "agent.WfStatusCancelled"
-        },
-        {
-          "name": "TaskNode",
-          "value": "agent.TaskNode"
-        },
-        {
-          "name": "ConditionNode",
-          "value": "agent.ConditionNode"
-        },
-        {
-          "name": "ParallelNode",
-          "value": "agent.ParallelNode"
-        },
-        {
-          "name": "LoopStartNode",
-          "value": "agent.LoopStartNode"
-        },
-        {
-          "name": "LoopEndNode",
-          "value": "agent.LoopEndNode"
-        },
-        {
-          "name": "FallbackNode",
-          "value": "agent.FallbackNode"
-        },
-        {
-          "name": "SubWfNode",
-          "value": "agent.SubWfNode"
-        },
-        {
-          "name": "NodePending",
-          "value": "agent.NodePending"
-        },
-        {
-          "name": "NodeRunning",
-          "value": "agent.NodeRunning"
-        },
-        {
-          "name": "NodeCompleted",
-          "value": "agent.NodeCompleted"
-        },
-        {
-          "name": "NodeSkipped",
-          "value": "agent.NodeSkipped"
-        },
-        {
-          "name": "NodeFailed",
-          "value": "agent.NodeFailed"
-        },
-        {
           "name": "Version",
           "value": "\"8.1.1\"",
           "doc": "Version 是 Synth 框架的当前版本号"
@@ -2047,10 +1811,6 @@
           "doc": "WithHITL 注入 Human-in-the-Loop 配置"
         },
         {
-          "name": "WithLearning",
-          "doc": "WithLearning 注入自适应学习配置（知识蒸馏/能力进化/反馈学习）"
-        },
-        {
           "name": "WithPlanner",
           "doc": "WithPlanner 注入任务规划器（首轮自动分解复杂任务为子任务 DAG）"
         },
@@ -2083,11 +1843,6 @@
           "doc": "WithCognition 一次性注入认知能力配置（Planner / Reflector / 阈值）"
         },
         {
-          "name": "WithWorldModel",
-          "stability": "Experimental",
-          "doc": "WithWorldModel 启用世界模型状态图（v6.1 opt-in，默认关闭；提案 §2.1）"
-        },
-        {
           "name": "WithToolLearner",
           "stability": "Experimental",
           "doc": "WithToolLearner 显式注入工具学习器（v7.4 接线，优先于自动装配）。"
@@ -2104,45 +1859,6 @@
         {
           "name": "NewSession",
           "doc": "NewSession 创建新会话。"
-        },
-        {
-          "name": "NewDAGWorkflow"
-        },
-        {
-          "name": "NewDAGBuilder"
-        },
-        {
-          "name": "MakeNode"
-        },
-        {
-          "name": "NewAgentDelegateNode"
-        },
-        {
-          "name": "NewSubWorkflowNode"
-        },
-        {
-          "name": "MapFromDependent"
-        },
-        {
-          "name": "MapConcatAll"
-        },
-        {
-          "name": "MapPassThrough"
-        },
-        {
-          "name": "MapTemplate"
-        },
-        {
-          "name": "ConditionOnOutput"
-        },
-        {
-          "name": "ConditionOnError"
-        },
-        {
-          "name": "ConditionOnSuccess"
-        },
-        {
-          "name": "NewWorkflowExecution"
         },
         {
           "name": "NewCostTracker",
@@ -2358,169 +2074,6 @@
         {
           "name": "NewMemoryAGUIStateStore",
           "doc": "NewMemoryAGUIStateStore 创建默认的内存 AGUIStateStore。"
-        }
-      ]
-    },
-    {
-      "name": "cluster",
-      "file": "pkg/cluster.go",
-      "stability": "Stable",
-      "types": [
-        {
-          "name": "ClusterManager",
-          "kind": "alias",
-          "doc": "ClusterManager 集群管理器，管理节点加入/离开/心跳/选举"
-        },
-        {
-          "name": "ClusterConfig",
-          "kind": "alias",
-          "doc": "ClusterConfig 集群配置"
-        },
-        {
-          "name": "ClusterNodeInfo",
-          "kind": "alias",
-          "doc": "ClusterNodeInfo 节点信息"
-        },
-        {
-          "name": "ClusterNodeRole",
-          "kind": "alias",
-          "doc": "ClusterNodeRole 节点角色"
-        },
-        {
-          "name": "ClusterNodeStatus",
-          "kind": "alias",
-          "doc": "ClusterNodeStatus 节点状态"
-        },
-        {
-          "name": "ConsistentHash",
-          "kind": "alias",
-          "doc": "ConsistentHash 一致性哈希环，用于将 Agent/任务分片到不同节点"
-        },
-        {
-          "name": "DistributedState",
-          "kind": "alias",
-          "doc": "DistributedState 分布式 KV 状态存储，提供带 TTL 的状态管理"
-        },
-        {
-          "name": "ClusterRemoteEntry",
-          "kind": "alias",
-          "doc": "ClusterRemoteEntry 远程状态条目（用于节点间同步）"
-        },
-        {
-          "name": "KVStore",
-          "kind": "alias",
-          "doc": "KVStore 分布式 KV 存储接口（支撑分布式服务发现）"
-        },
-        {
-          "name": "KVEvent",
-          "kind": "alias",
-          "doc": "KVEvent KV 变化事件"
-        },
-        {
-          "name": "MemKVStore",
-          "kind": "alias",
-          "doc": "MemKVStore 内存 KV 存储（测试和单节点模式用）"
-        },
-        {
-          "name": "DistributedDiscovery",
-          "kind": "alias",
-          "doc": "DistributedDiscovery 分布式服务发现（基于 KV 存储）"
-        },
-        {
-          "name": "DistributedDiscoveryConfig",
-          "kind": "alias",
-          "doc": "DistributedDiscoveryConfig 分布式发现配置"
-        },
-        {
-          "name": "RemoteNode",
-          "kind": "alias",
-          "doc": "RemoteNode 远程节点连接"
-        },
-        {
-          "name": "RemoteMessageBus",
-          "kind": "alias",
-          "doc": "RemoteMessageBus 跨节点消息总线"
-        },
-        {
-          "name": "RemoteBusConfig",
-          "kind": "alias",
-          "doc": "RemoteBusConfig 远程消息总线配置"
-        },
-        {
-          "name": "RemoteBusStats",
-          "kind": "alias",
-          "doc": "RemoteBusStats 远程消息总线统计（内部使用，含 atomic 字段）"
-        },
-        {
-          "name": "RemoteBusStatsSnapshot",
-          "kind": "alias",
-          "doc": "RemoteBusStatsSnapshot 远程消息总线统计快照（值安全，GetStats 返回此类型）"
-        }
-      ],
-      "constants": [
-        {
-          "name": "ClusterRoleFollower",
-          "value": "cluster.RoleFollower",
-          "doc": "ClusterRoleFollower 跟随者角色"
-        },
-        {
-          "name": "ClusterRoleLeader",
-          "value": "cluster.RoleLeader",
-          "doc": "ClusterRoleLeader 领导者角色"
-        },
-        {
-          "name": "ClusterRoleCandidate",
-          "value": "cluster.RoleCandidate",
-          "doc": "ClusterRoleCandidate 候选者角色"
-        },
-        {
-          "name": "ClusterStatusOnline",
-          "value": "cluster.StatusOnline",
-          "doc": "ClusterStatusOnline 节点在线"
-        },
-        {
-          "name": "ClusterStatusOffline",
-          "value": "cluster.StatusOffline",
-          "doc": "ClusterStatusOffline 节点离线"
-        },
-        {
-          "name": "ClusterStatusLeaving",
-          "value": "cluster.StatusLeaving",
-          "doc": "ClusterStatusLeaving 节点正在离开"
-        }
-      ],
-      "variables": [
-        {
-          "name": "NewClusterManager",
-          "doc": "NewClusterManager 创建集群管理器"
-        },
-        {
-          "name": "ClusterConfigWithDefaults",
-          "doc": "ClusterConfigWithDefaults 填充集群配置默认值"
-        },
-        {
-          "name": "NewConsistentHash",
-          "doc": "NewConsistentHash 创建一致性哈希环"
-        },
-        {
-          "name": "NewDistributedState",
-          "doc": "NewDistributedState 创建分布式状态存储"
-        },
-        {
-          "name": "NewMemKVStore",
-          "doc": "NewMemKVStore 创建内存 KV 存储"
-        },
-        {
-          "name": "NewDistributedDiscovery",
-          "doc": "NewDistributedDiscovery 创建分布式服务发现"
-        },
-        {
-          "name": "NewRemoteNode",
-          "doc": "NewRemoteNode 创建远程节点"
-        },
-        {
-          "name": "NewRemoteMessageBus",
-          "doc": "NewRemoteMessageBus 创建跨节点消息总线"
         }
       ]
     },
@@ -2940,6 +2493,281 @@
       ]
     },
     {
+      "name": "runner",
+      "file": "pkg/core/runner.go",
+      "types": [
+        {
+          "name": "SessionHistoryStore",
+          "kind": "alias",
+          "doc": "SessionHistoryStore 管理 Runner 多轮会话消息历史。"
+        },
+        {
+          "name": "MemorySessionHistoryStore",
+          "kind": "alias",
+          "doc": "MemorySessionHistoryStore 基于内存的并发安全会话历史存储。"
+        },
+        {
+          "name": "SQLiteSessionHistoryStore",
+          "kind": "alias",
+          "doc": "SQLiteSessionHistoryStore 基于 SQLite 的并发安全会话历史存储。"
+        },
+        {
+          "name": "RunnerOption",
+          "kind": "alias",
+          "doc": "RunnerOption 配置 Runner。"
+        },
+        {
+          "name": "Runner",
+          "kind": "alias",
+          "doc": "Runner 将 Agent 推理/图编排与会话状态/事件流托管解耦。"
+        }
+      ],
+      "variables": [
+        {
+          "name": "NewMemorySessionHistoryStore"
+        },
+        {
+          "name": "NewSQLiteSessionHistoryStore"
+        },
+        {
+          "name": "NewRunner"
+        },
+        {
+          "name": "WithRunnerHistoryStore"
+        },
+        {
+          "name": "WithRunnerMaxHistory"
+        }
+      ]
+    },
+    {
+      "name": "stategraph",
+      "file": "pkg/core/stategraph.go",
+      "types": [
+        {
+          "name": "StateGraph",
+          "kind": "alias",
+          "doc": "StateGraph 是有环状态图：静态边 + 条件边 + 循环边 + 并发扇出，支持 HITL 中断恢复与 Time-Travel。"
+        },
+        {
+          "name": "StateGraphNodeFunc",
+          "kind": "alias",
+          "doc": "StateGraphNodeFunc 是状态图节点；返回 *StateGraphInterrupt 表示请求人工审批。"
+        },
+        {
+          "name": "StateGraphRouter",
+          "kind": "alias",
+          "doc": "StateGraphRouter 是单目标条件边路由器。"
+        },
+        {
+          "name": "StateGraphFanOutRouter",
+          "kind": "alias",
+          "doc": "StateGraphFanOutRouter 是并发条件扇出路由器。"
+        },
+        {
+          "name": "StateGraphMergeFunc",
+          "kind": "alias",
+          "doc": "StateGraphMergeFunc 合并同一超步内并发分支的结果。"
+        },
+        {
+          "name": "StateGraphNodeResult",
+          "kind": "alias",
+          "doc": "StateGraphNodeResult 是单个分支节点的执行结果。"
+        },
+        {
+          "name": "StateGraphResult",
+          "kind": "alias",
+          "doc": "StateGraphResult 是一次运行（含 Resume/Fork 续跑）的结果快照。"
+        },
+        {
+          "name": "StateGraphInterrupt",
+          "kind": "alias",
+          "doc": "StateGraphInterrupt 是节点返回的中断信号。"
+        },
+        {
+          "name": "StateGraphDecision",
+          "kind": "alias",
+          "doc": "StateGraphDecision 是人工对一次中断的决定。"
+        },
+        {
+          "name": "StateGraphPendingInterrupt",
+          "kind": "alias",
+          "doc": "StateGraphPendingInterrupt 描述一次待人工审批的中断。"
+        },
+        {
+          "name": "StateGraphCheckpoint",
+          "kind": "alias",
+          "doc": "StateGraphCheckpoint 是历史 checkpoint 的只读摘要。"
+        },
+        {
+          "name": "StateGraphRunStatus",
+          "kind": "alias",
+          "doc": "StateGraphRunStatus 是运行/检查点状态。"
+        },
+        {
+          "name": "StateGraphStepEventKind",
+          "kind": "alias",
+          "doc": "StateGraphStepEventKind 描述状态图实时节点事件类型。"
+        },
+        {
+          "name": "StateGraphStepEvent",
+          "kind": "alias",
+          "doc": "StateGraphStepEvent 描述单次节点执行事件。"
+        },
+        {
+          "name": "StateGraphStepObserver",
+          "kind": "alias",
+          "doc": "StateGraphStepObserver 接收状态图执行过程中的实时节点事件。"
+        },
+        {
+          "name": "GraphAgent",
+          "kind": "alias",
+          "doc": "GraphAgent 将有环 StateGraph 包装为与 ReActAgent 平级的一等 Agent。"
+        },
+        {
+          "name": "GraphAgentOption",
+          "kind": "alias",
+          "doc": "GraphAgentOption 配置 GraphAgent。"
+        }
+      ],
+      "functions": [
+        {
+          "name": "NewStateGraph",
+          "params": [
+            "name string"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewStateGraph 创建状态图；name 写入 checkpoint，Resume/Fork 时校验图身份。"
+        },
+        {
+          "name": "NewGraphAgent",
+          "params": [
+            "name string",
+            "graph **ast.IndexExpr",
+            "initFn func(...)",
+            "outFn func(...)",
+            "opts ...*ast.IndexExpr"
+          ],
+          "returns": [
+            "**ast.IndexExpr"
+          ],
+          "doc": "NewGraphAgent 创建将 StateGraph 包装为一等 Agent 的适配器。"
+        },
+        {
+          "name": "WithGraphRunIDFunc",
+          "params": [
+            "fn func(...)"
+          ],
+          "returns": [
+            "*ast.IndexExpr"
+          ],
+          "doc": "WithGraphRunIDFunc 自定义 GraphAgent 每次运行的 runID。"
+        },
+        {
+          "name": "WithGraphAgentInterruptHandler",
+          "params": [
+            "fn func(...)"
+          ],
+          "returns": [
+            "*ast.IndexExpr"
+          ],
+          "doc": "WithGraphAgentInterruptHandler 设置 GraphAgent 的 HITL 中断回调。"
+        },
+        {
+          "name": "NewStateGraphInterrupt",
+          "params": [
+            "reason string",
+            "message string"
+          ],
+          "returns": [
+            "*StateGraphInterrupt"
+          ],
+          "doc": "NewStateGraphInterrupt 构造节点中断信号。"
+        },
+        {
+          "name": "WithStateGraphDecision",
+          "params": [
+            "ctx context.Context",
+            "node string",
+            "d StateGraphDecision"
+          ],
+          "returns": [
+            "context.Context"
+          ],
+          "doc": "WithStateGraphDecision 把人工决定注入 ctx（Resume 时引擎自动注入）。"
+        },
+        {
+          "name": "StateGraphDecisionFromContext",
+          "params": [
+            "ctx context.Context",
+            "node string"
+          ],
+          "returns": [
+            "StateGraphDecision",
+            "bool"
+          ],
+          "doc": "StateGraphDecisionFromContext 读取当前节点的人工决定。"
+        },
+        {
+          "name": "WithStateGraphStepObserver",
+          "params": [
+            "ctx context.Context",
+            "fn StateGraphStepObserver"
+          ],
+          "returns": [
+            "context.Context"
+          ],
+          "doc": "WithStateGraphStepObserver 将节点级观测回调注入 context。"
+        },
+        {
+          "name": "StateGraphInterruptEvent",
+          "params": [
+            "p StateGraphPendingInterrupt"
+          ],
+          "returns": [
+            "AGUIEvent"
+          ],
+          "doc": "StateGraphInterruptEvent 把待审批中断转换为 AG-UI SSE 事件帧。"
+        }
+      ],
+      "constants": [
+        {
+          "name": "StateGraphStatusRunning",
+          "value": "stategraph.RunStatusRunning"
+        },
+        {
+          "name": "StateGraphStatusInterrupted",
+          "value": "stategraph.RunStatusInterrupted"
+        },
+        {
+          "name": "StateGraphStatusCompleted",
+          "value": "stategraph.RunStatusCompleted"
+        },
+        {
+          "name": "StateGraphStepNodeStart",
+          "value": "stategraph.StepEventNodeStart"
+        },
+        {
+          "name": "StateGraphStepNodeComplete",
+          "value": "stategraph.StepEventNodeComplete"
+        },
+        {
+          "name": "StateGraphStepInterrupt",
+          "value": "stategraph.StepEventInterrupt"
+        },
+        {
+          "name": "StateGraphStepError",
+          "value": "stategraph.StepEventError"
+        },
+        {
+          "name": "AGUIEventStateGraphInterrupt",
+          "value": "agent.AGUIEventStateGraphInterrupt"
+        }
+      ]
+    },
+    {
       "name": "telemetry",
       "file": "pkg/core/telemetry.go",
       "types": [
@@ -3014,49 +2842,6 @@
             "**ast.IndexExpr"
           ],
           "doc": "NewRunContext 构造 RunContext；ctx 为 nil 时回退到 context.Background()。"
-        }
-      ]
-    },
-    {
-      "name": "debate",
-      "file": "pkg/debate.go",
-      "stability": "Experimental",
-      "types": [
-        {
-          "name": "Debater",
-          "kind": "alias",
-          "doc": "Debater 辩论参与者接口"
-        },
-        {
-          "name": "Argument",
-          "kind": "alias",
-          "doc": "Argument 单个论点"
-        },
-        {
-          "name": "DebateResult",
-          "kind": "alias",
-          "doc": "DebateResult 辩论结果"
-        },
-        {
-          "name": "DebateConfig",
-          "kind": "alias",
-          "doc": "DebateConfig 辩论配置"
-        },
-        {
-          "name": "Debate",
-          "kind": "alias",
-          "doc": "Debate 辩论管理器"
-        },
-        {
-          "name": "DebateEvent",
-          "kind": "alias",
-          "doc": "DebateEvent 辩论事件"
-        }
-      ],
-      "variables": [
-        {
-          "name": "NewDebate",
-          "doc": "NewDebate 创建新的辩论实例"
         }
       ]
     },
@@ -4512,77 +4297,6 @@
             "**ast.IndexExpr"
           ],
           "doc": "NewRunContext 构造 RunContext；ctx 为 nil 时回退到 context.Background()。"
-        }
-      ]
-    },
-    {
-      "name": "learning",
-      "file": "pkg/learning.go",
-      "stability": "Experimental",
-      "types": [
-        {
-          "name": "KnowledgeDistiller",
-          "kind": "alias",
-          "doc": "KnowledgeDistiller 知识蒸馏器，从交互中提取知识→压缩→存入语义记忆"
-        },
-        {
-          "name": "KnowledgeItem",
-          "kind": "alias",
-          "doc": "KnowledgeItem 蒸馏出的知识项"
-        },
-        {
-          "name": "LearningInteraction",
-          "kind": "alias",
-          "doc": "LearningInteraction 一次 Agent 交互（用于知识蒸馏输入）"
-        },
-        {
-          "name": "DistillerStats",
-          "kind": "alias",
-          "doc": "DistillerStats 蒸馏统计（内部使用，含 atomic 字段）"
-        },
-        {
-          "name": "DistillerStatsSnapshot",
-          "kind": "alias",
-          "doc": "DistillerStatsSnapshot 蒸馏统计快照（值安全，GetStats 返回此类型）"
-        },
-        {
-          "name": "CapabilityEvolver",
-          "kind": "alias",
-          "doc": "CapabilityEvolver 能力进化器，评估 Agent 能力并识别弱项"
-        },
-        {
-          "name": "LearningCapability",
-          "kind": "alias",
-          "doc": "LearningCapability 能力定义（名称、描述、评分、测试次数）"
-        },
-        {
-          "name": "FeedbackLearner",
-          "kind": "alias",
-          "doc": "FeedbackLearner 反馈学习器，从人类反馈中学习偏好模型"
-        },
-        {
-          "name": "FeedbackEntry",
-          "kind": "alias",
-          "doc": "FeedbackEntry 反馈条目"
-        },
-        {
-          "name": "PreferenceModel",
-          "kind": "alias",
-          "doc": "PreferenceModel 偏好模型"
-        }
-      ],
-      "variables": [
-        {
-          "name": "NewKnowledgeDistiller",
-          "doc": "NewKnowledgeDistiller 创建知识蒸馏器"
-        },
-        {
-          "name": "NewCapabilityEvolver",
-          "doc": "NewCapabilityEvolver 创建能力进化器"
-        },
-        {
-          "name": "NewFeedbackLearner",
-          "doc": "NewFeedbackLearner 创建反馈学习器"
         }
       ]
     },
@@ -6058,45 +5772,6 @@
       ]
     },
     {
-      "name": "multi_agent",
-      "file": "pkg/multi_agent.go",
-      "stability": "Experimental",
-      "types": [
-        {
-          "name": "Specialist",
-          "kind": "alias",
-          "stability": "Experimental",
-          "doc": "Specialist 专业分工的 Agent。"
-        },
-        {
-          "name": "Swarm",
-          "kind": "alias",
-          "stability": "Experimental",
-          "doc": "Swarm 专业分工 Agent 组（多 Agent 编排）。"
-        },
-        {
-          "name": "SwarmResult",
-          "kind": "alias",
-          "stability": "Experimental",
-          "doc": "SwarmResult 分工执行结果。"
-        }
-      ],
-      "functions": [
-        {
-          "name": "NewSwarm",
-          "params": [
-            "specialists []Specialist",
-            "generalist Agent"
-          ],
-          "returns": [
-            "*Swarm"
-          ],
-          "stability": "Experimental",
-          "doc": "NewSwarm 创建 Swarm：专业 Specialist 按关键词路由，无命中回退 generalist。"
-        }
-      ]
-    },
-    {
       "name": "options",
       "file": "pkg/options.go",
       "stability": "Stable",
@@ -7210,6 +6885,142 @@
           "name": "AGUIEventStateGraphInterrupt",
           "value": "agent.AGUIEventStateGraphInterrupt",
           "doc": "AGUIEventStateGraphInterrupt 是 StateGraph 审批中断的 AG-UI 事件类型"
+        }
+      ]
+    },
+    {
+      "name": "studio",
+      "file": "pkg/studio/studio.go",
+      "types": [
+        {
+          "name": "StudioHandler",
+          "kind": "alias"
+        },
+        {
+          "name": "Option",
+          "kind": "alias"
+        },
+        {
+          "name": "ServerConfig",
+          "kind": "alias"
+        },
+        {
+          "name": "PlaygroundService",
+          "kind": "alias"
+        },
+        {
+          "name": "PlaygroundRunRequest",
+          "kind": "alias"
+        },
+        {
+          "name": "PlaygroundRunResponse",
+          "kind": "alias"
+        },
+        {
+          "name": "PlaygroundTurn",
+          "kind": "alias"
+        },
+        {
+          "name": "PlaygroundToolCall",
+          "kind": "alias"
+        },
+        {
+          "name": "GraphService",
+          "kind": "alias"
+        },
+        {
+          "name": "GraphTopology",
+          "kind": "alias"
+        },
+        {
+          "name": "GraphNode",
+          "kind": "alias"
+        },
+        {
+          "name": "GraphEdge",
+          "kind": "alias"
+        },
+        {
+          "name": "CheckpointFork",
+          "kind": "alias"
+        },
+        {
+          "name": "GraphInterrupt",
+          "kind": "alias"
+        },
+        {
+          "name": "GraphResumeRequest",
+          "kind": "alias"
+        },
+        {
+          "name": "WasmPluginService",
+          "kind": "alias"
+        },
+        {
+          "name": "WasmPluginsReport",
+          "kind": "alias"
+        },
+        {
+          "name": "WasmPluginInfo",
+          "kind": "alias"
+        },
+        {
+          "name": "INV0Summary",
+          "kind": "alias"
+        },
+        {
+          "name": "EvalService",
+          "kind": "alias"
+        },
+        {
+          "name": "EvalRunsResponse",
+          "kind": "alias"
+        },
+        {
+          "name": "EvalRunSummary",
+          "kind": "alias"
+        },
+        {
+          "name": "EvalGraderStat",
+          "kind": "alias"
+        }
+      ],
+      "variables": [
+        {
+          "name": "NewStudioHandler"
+        },
+        {
+          "name": "BuildDefaultHandler"
+        },
+        {
+          "name": "WithPlayground"
+        },
+        {
+          "name": "WithGraph"
+        },
+        {
+          "name": "WithWasmPlugins"
+        },
+        {
+          "name": "WithEval"
+        },
+        {
+          "name": "NewAgentPlaygroundAdapter"
+        },
+        {
+          "name": "NewCheckpointGraphAdapter"
+        },
+        {
+          "name": "NewLocalWasmPluginAdapter"
+        },
+        {
+          "name": "NewDirEvalAdapter"
+        },
+        {
+          "name": "ErrInterruptNotFound"
+        },
+        {
+          "name": "ErrInterruptResolved"
         }
       ]
     },

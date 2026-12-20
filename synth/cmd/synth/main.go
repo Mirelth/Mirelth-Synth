@@ -51,22 +51,17 @@ Commands:
   start        create and run an agent in one step (recommended for beginners)
   init         create a new agent project
   run          build and run the current project
-  debug        start debug server
+  studio       start offline DevUI (Playground/StateGraph/WASM/Eval)
   loop         ReAct loop engineering (trace/inspect/resume)
   test         run eval test suite
   config       manage configuration
   mcp          manage MCP servers
   plugin       manage plugins
-  cluster      manage cluster (init/join/status/leave/scale)
-  marketplace  manage agent templates
-  autonomy     long-horizon autonomous goal execution
   skill        manage evolved skills (list/add/remove/verify)
   profile      display agent growth profile
-  live            常驻长活模式（自唤醒/闲时自调度/崩溃自愈）
   a2a          A2A protocol interop (interop-check)
   wasm         WASM plugin supply-chain & Guest SDK toolchain (keygen/sign/verify/inspect/init)
   migrate      rewrite module import paths for the next major (v7 -> v8)
-  realtime     realtime multimodal session (voice)
   create-edge-agent  create an Edge Agent project
   doctor       health check
   completion   generate shell completion scripts
@@ -93,8 +88,8 @@ func main() {
 		err = runInit(args)
 	case "run":
 		err = runRun(args)
-	case "debug":
-		err = runDebug(args)
+	case "studio":
+		err = runStudio(args)
 	case "loop":
 		err = runLoop(args)
 	case "test":
@@ -105,14 +100,6 @@ func main() {
 		err = runMCP(args)
 	case "plugin":
 		err = runPlugin(args)
-	case "cluster":
-		err = runCluster(args)
-	case "marketplace":
-		err = runMarketplace(args)
-	case "autonomy":
-		err = runAutonomy(args)
-	case "live":
-		err = runLive(args)
 	case "skill":
 		err = runSkill(args)
 	case "profile":
@@ -121,8 +108,6 @@ func main() {
 		err = runA2A(args)
 	case "wasm":
 		err = runWASM(args)
-	case "realtime":
-		err = runRealtime(args)
 	case "create-edge-agent":
 		err = runCreateEdgeAgent(args)
 	case "doctor":

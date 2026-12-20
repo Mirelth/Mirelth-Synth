@@ -469,3 +469,46 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+func TestStepObserverEmitsOrderedEvents(t *testing.T) {
+	g := New[testState]("obs-graph").
+		AddNode("first", func(_ context.Context, s testState) (testState, error) {
+			s.Count++
+			return s, nil
+		}).
+		AddNode("second", func(_ context.Context, s testState) (testState, error) {
+			s.Count++
+			return s, nil
+		}).
+		AddConditionalEdge("first", func(s testState) string {
+			if s.Count < 2 {
+				return "first"
+			}
+			return "second"
+		}, "first", "second").
+		SetEntry("first")
+	mustValidate(t, g)
+
+	var events []StepEvent
+	ctx := WithStepObserver(context.Background(), func(ev StepEvent) {
+		events = append(events, ev)
+	})
+	if _, err := g.Run(ctx, "run-obs", testState{}); err != nil {
+		t.Fatalf("Run 失败: %v", err)
+	}
+	want := []string{
+		"node_start:first",
+		"node_complete:first",
+		"node_start:first",
+		"node_complete:first",
+		"node_start:second",
+		"node_complete:second",
+	}
+	got := make([]string, 0, len(events))
+	for _, ev := range events {
+		got = append(got, string(ev.Kind)+":"+ev.Node)
+	}
+	if !equalStrings(got, want) {
+		t.Fatalf("观测事件序列不符:\ngot:  %v\nwant: %v", got, want)
+	}
+}

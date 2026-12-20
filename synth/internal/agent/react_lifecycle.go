@@ -206,7 +206,7 @@ func (a *ReActAgent) resumeFromState(ctx context.Context, state *persist.AgentSt
 	// 恢复路径绕过了 reactLoopEngine 入口，必须在此处填充 capCache，
 	// 否则 runLoop 内对 a.capCache.model 等字段的无保护访问会 panic。
 	// 与主路径保持一致：不要把 capCache 置 nil。异步路径
-	// （distillKnowledge/saveSolutionMemory/fireHook）会无锁读取该字段，
+	// （saveSolutionMemory/fireHook）会无锁读取该字段，
 	// 置 nil 会静默降级，且与下一次 Run 的写入构成数据竞争。
 	a.capCache = a.resolveCapabilities(reqID)
 	// P1-5：恢复路径绕过了 reactLoopEngine，必须在此处 flush 有界摘要

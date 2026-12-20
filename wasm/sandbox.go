@@ -34,8 +34,10 @@ func DefaultSandboxConfig() SandboxConfig {
 	return SandboxConfig{
 		MaxMemoryPages:   256,
 		MaxExecutionTime: 30 * time.Second,
-		MaxFuel:          1_000_000_000,
-		AllowedImports:   []string{},
+		// MaxFuel 为前向兼容预留字段（与 wasm/runtime.go DefaultConfig 保持一致），
+		// 当前 CPU 配额由 MaxExecutionTime + WithCloseOnContextDone(true) 强制执行。
+		MaxFuel:        0,
+		AllowedImports: []string{},
 	}
 }
 
@@ -167,6 +169,7 @@ func (s *Sandbox) load(ctx context.Context, name string, wasmBytes []byte) error
 	// INV-0 断言 A7：导入段白名单——编译后枚举 ImportedFunctions 逐条比对；
 	// 未显式批准的宿主函数（含未启用 WASI 时的 wasi_snapshot_preview1）即拒绝。
 	if err := s.checkImportWhitelist(compiled); err != nil {
+		_ = compiled.Close(ctx)
 		return fmt.Errorf("module %s import whitelist: %w", name, err)
 	}
 	s.modules[name] = compiled

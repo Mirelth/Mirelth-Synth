@@ -7,6 +7,12 @@ import (
 	"strings"
 )
 
+// TaskHandler 任务处理接口（由 Agent 实现者提供）。
+type TaskHandler interface {
+	HandleTask(taskID string, message *A2AMessage) error
+	CancelTask(taskID string) error
+}
+
 // A2AService 是传输无关的 A2A 业务核心。
 // 它将任务创建、查询、取消、事件订阅等业务逻辑从 HTTP JSON-RPC 与 gRPC 等
 // 传输层适配器中抽离出来，使多种传输方式可以复用同一套实现。

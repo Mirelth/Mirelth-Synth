@@ -2,8 +2,6 @@ package agent
 
 import (
 	"fmt"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/observability"
 )
@@ -96,7 +94,7 @@ func buildAgent(cfg AgentConfig) (*CapabilityAgent, error) {
 	if cfg.Cognition.ToolLearner != nil {
 		cap = cap.WithToolLearner(cfg.Cognition.ToolLearner)
 	} else if qs, ok := cfg.Memory.Store.(memoryEpisodeStore); ok && qs != nil {
-		cap = cap.WithToolLearner(tool_learning.NewMemoryToolLearner(newToolLearningMemoryAdapter(qs)))
+		cap = cap.WithToolLearner(NewMemoryToolLearner(newToolLearningMemoryAdapter(qs)))
 	}
 	if cfg.Memory.Summarizer != nil {
 		cap = cap.WithSummarizer(cfg.Memory.Summarizer)
@@ -160,24 +158,9 @@ func buildAgent(cfg AgentConfig) (*CapabilityAgent, error) {
 		cap = cap.WithRAG(cfg.RAG)
 	}
 
-	// 注入自适应学习能力（v3.0）
-	if cfg.Learning.Distiller != nil || cfg.Learning.Evolver != nil || cfg.Learning.FeedbackLearner != nil {
-		cap = cap.WithLearning(cfg.Learning)
-	}
-
-	// 注入长期自治能力（v3.3）
-	if cfg.Autonomy.Runtime != nil {
-		cap = cap.WithAutonomy(cfg.Autonomy.Runtime)
-	}
-
 	// 注入技能进化能力（v3.4）
 	if cfg.Skills.Store != nil {
 		cap = cap.WithSkills(cfg.Skills.Store, cfg.Skills.Matcher)
-	}
-
-	// 注入多模态实时能力（v3.6）
-	if cfg.Realtime.Hub != nil {
-		cap = cap.WithRealtime(cfg.Realtime.Hub)
 	}
 
 	return cap, nil

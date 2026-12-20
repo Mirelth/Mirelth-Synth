@@ -26,6 +26,7 @@ func main() {
 	root := flag.String("root", ".", "扫描根目录；默认从当前目录向上查找仓库根（含 synth/pkg/agent.go 与 go.mod）")
 	checkLinks := flag.Bool("links", true, "校验 Markdown 相对链接")
 	checkVersion := flag.Bool("version", true, "校验版本真值与文档锚点")
+	checkBudget := flag.Bool("budget", true, "校验架构防膨胀预算（agent 子目录/go.work use/api_surface 符号上限）")
 	evalManifestVerify := flag.Bool("eval-manifest-verify", false, "校验题面台账冻结（docs/evals/manifest.json 与磁盘 sha256 对账）")
 	evalManifestCheck := flag.Bool("eval-manifest-check", false, "校验题面台账结构（留出比例 ≥30% 与 id 唯一性）")
 	verbose := flag.Bool("v", false, "输出逐项通过信息")
@@ -58,6 +59,14 @@ func main() {
 			os.Exit(2)
 		}
 		report.Merge(versionReport)
+	}
+	if *checkBudget {
+		budgetReport, err := checkArchitectureBudgetAt(absRoot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "synth-check: 架构预算校验失败: %v\n", err)
+			os.Exit(2)
+		}
+		report.Merge(budgetReport)
 	}
 	if *evalManifestCheck {
 		evalCheckReport, err := checkEvalManifestStructureAt(absRoot)

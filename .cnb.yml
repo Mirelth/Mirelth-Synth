@@ -33,14 +33,14 @@ main:
             set -eu
             go version
             test "$(go env GOVERSION)" = "go1.26.10"
-            result="$(gofmt -l synth gateway wasm pgvector || true)"
+            result="$(gofmt -l synth wasm pgvector || true)"
             if [ -n "$result" ]; then
               echo "以下文件未格式化："
               echo "$result"
               exit 1
             fi
             go vet ./...
-            for d in gateway pgvector wasm; do
+            for d in pgvector wasm synth/ecosystem/examples/edge-gateway; do
               (cd "$d" && GOWORK=off go vet ./...)
             done
             (cd synth/operator && GOWORK=off go vet ./...)
@@ -55,7 +55,7 @@ main:
         - name: 子模块测试
           script: |
             set -eu
-            for d in gateway pgvector wasm synth/operator; do
+            for d in pgvector wasm synth/operator synth/ecosystem/examples/edge-gateway; do
               echo "=== $d ==="
               (cd "$d" && GOWORK=off go test -count=1 -timeout=10m ./...)
             done

@@ -47,7 +47,8 @@ type GraphAgent[S any] struct {
 	startTime     time.Time
 	totalRuns     int
 	lastInterrupt *stategraph.PendingInterrupt
-	cancelActive  context.CancelFunc
+	nextCancelID  uint64
+	activeCancels map[uint64]context.CancelFunc
 }
 
 // NewGraphAgent 创建将 StateGraph 包装为 Agent 的适配器。
@@ -59,11 +60,12 @@ func NewGraphAgent[S any](
 	opts ...GraphAgentOption[S],
 ) *GraphAgent[S] {
 	a := &GraphAgent[S]{
-		name:   name,
-		graph:  graph,
-		initFn: initFn,
-		outFn:  outFn,
-		status: lifecycle.StatusIdle,
+		name:          name,
+		graph:         graph,
+		initFn:        initFn,
+		outFn:         outFn,
+		status:        lifecycle.StatusIdle,
+		activeCancels: make(map[uint64]context.CancelFunc),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -71,6 +73,51 @@ func NewGraphAgent[S any](
 		}
 	}
 	return a
+}
+
+// CloneForSession 为单个并发请求/会话创建轻量独立的 GraphAgent 运行态克隆：
+// 共享只读图定义与回调函数，隔离 status / lastInterrupt / activeCancels，避免多会话并发串扰。
+func (a *GraphAgent[S]) CloneForSession(sessionID string) *GraphAgent[S] {
+	if a == nil {
+		return nil
+	}
+	_ = sessionID
+	return &GraphAgent[S]{
+		name:             a.name,
+		graph:            a.graph,
+		initFn:           a.initFn,
+		outFn:            a.outFn,
+		runIDFn:          a.runIDFn,
+		interruptHandler: a.interruptHandler,
+		status:           lifecycle.StatusIdle,
+		activeCancels:    make(map[uint64]context.CancelFunc),
+	}
+}
+
+func (a *GraphAgent[S]) cloneForAGUI(sessionID string) Agent {
+	return a.CloneForSession(sessionID)
+}
+
+func (a *GraphAgent[S]) cloneForSession(sessionID string) Agent {
+	return a.CloneForSession(sessionID)
+}
+
+func (a *GraphAgent[S]) registerCancel(cancel context.CancelFunc) uint64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.activeCancels == nil {
+		a.activeCancels = make(map[uint64]context.CancelFunc)
+	}
+	a.nextCancelID++
+	id := a.nextCancelID
+	a.activeCancels[id] = cancel
+	return id
+}
+
+func (a *GraphAgent[S]) unregisterCancel(id uint64) {
+	a.mu.Lock()
+	delete(a.activeCancels, id)
+	a.mu.Unlock()
 }
 
 // Name 返回 Agent 名称。
@@ -103,13 +150,17 @@ func (a *GraphAgent[S]) LastInterrupt() *stategraph.PendingInterrupt {
 	return &cp
 }
 
-// Stop 取消当前正在进行的图执行。
+// Stop 取消当前正在进行的全部图执行。
 func (a *GraphAgent[S]) Stop() {
 	a.mu.Lock()
-	cancel := a.cancelActive
+	cancels := make([]context.CancelFunc, 0, len(a.activeCancels))
+	for id, fn := range a.activeCancels {
+		cancels = append(cancels, fn)
+		delete(a.activeCancels, id)
+	}
 	a.status = lifecycle.StatusCancelled
 	a.mu.Unlock()
-	if cancel != nil {
+	for _, cancel := range cancels {
 		cancel()
 	}
 }
@@ -133,20 +184,18 @@ func (a *GraphAgent[S]) Run(ctx context.Context, input Message) (*Response, erro
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
+	cancelID := a.registerCancel(cancel)
 	a.mu.Lock()
 	a.status = lifecycle.StatusRunning
 	a.lastReqID = reqID
 	a.startTime = time.Now()
 	a.totalRuns++
 	a.lastInterrupt = nil
-	a.cancelActive = cancel
 	a.mu.Unlock()
 
 	defer func() {
 		cancel()
-		a.mu.Lock()
-		a.cancelActive = nil
-		a.mu.Unlock()
+		a.unregisterCancel(cancelID)
 	}()
 
 	start := time.Now()
@@ -179,19 +228,17 @@ func (a *GraphAgent[S]) Resume(ctx context.Context, checkpointID string, decisio
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
+	cancelID := a.registerCancel(cancel)
 	a.mu.Lock()
 	a.status = lifecycle.StatusRunning
 	a.lastReqID = reqID
 	a.startTime = time.Now()
 	a.lastInterrupt = nil
-	a.cancelActive = cancel
 	a.mu.Unlock()
 
 	defer func() {
 		cancel()
-		a.mu.Lock()
-		a.cancelActive = nil
-		a.mu.Unlock()
+		a.unregisterCancel(cancelID)
 	}()
 
 	start := time.Now()
@@ -237,7 +284,34 @@ func (a *GraphAgent[S]) StreamRun(ctx context.Context, input Message) (<-chan St
 			return
 		}
 
-		resp, err := a.Run(ctx, input)
+		// 通过 context 注入实时节点级观测器，避免仅在 Run 完成后一次性吐出伪流式事件。
+		streamCtx := stategraph.WithStepObserver(ctx, func(se stategraph.StepEvent) {
+			switch se.Kind {
+			case stategraph.StepEventNodeStart:
+				send(StreamEvent{
+					Type:      StreamEventThought,
+					RequestID: reqID,
+					Content:   fmt.Sprintf("节点开始: %s (step %d)", se.Node, se.Step),
+					Data:      se,
+				})
+			case stategraph.StepEventNodeComplete:
+				send(StreamEvent{
+					Type:      StreamEventThought,
+					RequestID: reqID,
+					Content:   fmt.Sprintf("节点完成: %s (step %d)", se.Node, se.Step),
+					Data:      se,
+				})
+			case stategraph.StepEventError:
+				send(StreamEvent{
+					Type:      StreamEventError,
+					RequestID: reqID,
+					Content:   fmt.Sprintf("节点错误 %s: %s", se.Node, se.Error),
+					Data:      se,
+				})
+			}
+		})
+
+		resp, err := a.Run(streamCtx, input)
 		if err != nil {
 			send(StreamEvent{
 				Type:      StreamEventError,

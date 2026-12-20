@@ -20,30 +20,6 @@ func TestAcquireBuffer(t *testing.T) {
 	agent.ReleaseBuffer(buf)
 }
 
-func TestCapabilityAgent_WithKnowledgeDistiller(t *testing.T) {
-	a := testutil.NewTestAgent(testutil.TestAgentConfig{Name: "kd-test"})
-	kd := a.WithKnowledgeDistiller(nil)
-	if kd == nil {
-		t.Fatal("WithKnowledgeDistiller returned nil")
-	}
-}
-
-func TestCapabilityAgent_WithCapabilityEvolver(t *testing.T) {
-	a := testutil.NewTestAgent(testutil.TestAgentConfig{Name: "evolve-test"})
-	ev := a.WithCapabilityEvolver(nil)
-	if ev == nil {
-		t.Fatal("WithCapabilityEvolver returned nil")
-	}
-}
-
-func TestCapabilityAgent_WithFeedbackLearner(t *testing.T) {
-	a := testutil.NewTestAgent(testutil.TestAgentConfig{Name: "feedback-test"})
-	fl := a.WithFeedbackLearner(nil)
-	if fl == nil {
-		t.Fatal("WithFeedbackLearner returned nil")
-	}
-}
-
 func TestCapabilityAgent_GetMemoryStore_Nil(t *testing.T) {
 	a := testutil.NewTestAgent(testutil.TestAgentConfig{Name: "mem-nil"})
 	if mem := a.GetMemoryStore(); mem != nil {

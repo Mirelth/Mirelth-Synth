@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	gitplugin "github.com/Mirelth/Mirelth-Synth/v8/synth/ecosystem/plugins/git"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
 )
@@ -206,7 +206,7 @@ func TestCodingPipeline_EndToEnd(t *testing.T) {
 		synth.WithToolkit(registry),
 		synth.WithCognition(synth.CognitionConfig{
 			Planner:                     synth.NewLLMPlanner(mock),
-			Reflector:                   reflection.NewLLMReflector(mock),
+			Reflector:                   agent.NewLLMReflector(mock),
 			ReflectionSeverityThreshold: "high",
 		}),
 	)

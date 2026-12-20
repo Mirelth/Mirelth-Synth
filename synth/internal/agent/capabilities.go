@@ -3,10 +3,7 @@ package agent
 import (
 	"context"
 
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/audit"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
@@ -177,13 +174,13 @@ type PlanningCapable interface {
 // ReflectionCapable 标识 Agent 具备自我反思能力。
 // Agent 可以对输出进行反思、批评和改进。
 type ReflectionCapable interface {
-	GetReflector() reflection.Reflector
+	GetReflector() Reflector
 }
 
 // ToolLearningCapable 标识 Agent 具备tool学习能力。
 // Agent 可以记录tool使用经验，获取最佳实践，并基于历史经验建议改进。
 type ToolLearningCapable interface {
-	GetToolLearner() tool_learning.ToolLearner
+	GetToolLearner() ToolLearner
 }
 
 // GuardrailCapable 标识 Agent 具备 Guardrail 防护能力。
@@ -196,13 +193,4 @@ type GuardrailCapable interface {
 // 引擎在 LLM 调用、tool调用、Agent 启动/停止等关键路径自动写入审计事件。
 type AuditLoggerCapable interface {
 	GetAuditLogger() AuditLogger
-}
-
-// LearningCapable 标识 Agent 具备自适应学习能力。
-// 引擎在 Agent 完成推理后自动调用 KnowledgeDistiller 从交互中蒸馏知识，
-// 并可通过 FeedbackLearner 记录人类反馈、通过 CapabilityEvolver 评估能力。
-type LearningCapable interface {
-	GetKnowledgeDistiller() *learning.KnowledgeDistiller
-	GetCapabilityEvolver() *learning.CapabilityEvolver
-	GetFeedbackLearner() *learning.FeedbackLearner
 }

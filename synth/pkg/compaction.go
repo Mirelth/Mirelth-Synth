@@ -22,19 +22,19 @@
 package synth
 
 import (
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/compaction"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
 )
 
 // AutoCompactionConfig 自动上下文压缩配置：ThresholdTokens 触发阈值、
 // KeepRecentTurns 压缩后保留轮数，其余字段留零值即使用默认策略
 // （SummarizingStrategy 折叠摘要 + TokenBudgetStrategy 兜底）。
-type AutoCompactionConfig = compaction.Config
+type AutoCompactionConfig = agent.CompactionConfig
 
 // ContextCompactor 阈值触发的自动上下文压缩器，实现 agent.ContextWindowStrategy，
 // 可直接作为上下文窗口策略注入（超阈压缩、未超阈委托下游策略）。
-type ContextCompactor = compaction.Compactor
+type ContextCompactor = agent.ContextCompactor
 
 // NewContextCompactor 创建自动上下文压缩器（零值配置字段回退默认值）
 func NewContextCompactor(cfg AutoCompactionConfig) *ContextCompactor {
-	return compaction.New(cfg)
+	return agent.NewCompactor(cfg)
 }

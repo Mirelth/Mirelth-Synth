@@ -7,8 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
 )
 
@@ -23,14 +21,14 @@ type processCorrectionLearner struct {
 
 func (l *processCorrectionLearner) RecordSuccess(_ context.Context, _, _, _ string) error { return nil }
 func (l *processCorrectionLearner) RecordFailure(_ context.Context, _, _, _ string) error { return nil }
-func (l *processCorrectionLearner) GetBestPractices(_ context.Context, _ string) ([]tool_learning.BestPractice, error) {
+func (l *processCorrectionLearner) GetBestPractices(_ context.Context, _ string) ([]BestPractice, error) {
 	return nil, nil
 }
-func (l *processCorrectionLearner) SuggestImprovement(_ context.Context, _, _ string) (*tool_learning.Suggestion, error) {
-	return &tool_learning.Suggestion{Confidence: 0}, nil
+func (l *processCorrectionLearner) SuggestImprovement(_ context.Context, _, _ string) (*Suggestion, error) {
+	return &Suggestion{Confidence: 0}, nil
 }
-func (l *processCorrectionLearner) SuggestProcessCorrection(_ context.Context, _, _ string) (*tool_learning.ProcessCorrection, error) {
-	return &tool_learning.ProcessCorrection{
+func (l *processCorrectionLearner) SuggestProcessCorrection(_ context.Context, _, _ string) (*ProcessCorrection, error) {
+	return &ProcessCorrection{
 		ToolName:        "tool",
 		Avoid:           l.avoid,
 		Reason:          "参数组合已失败 3 次，应规避",
@@ -43,11 +41,11 @@ func (l *processCorrectionLearner) SuggestProcessCorrection(_ context.Context, _
 
 // toolLearningMock 实现 ToolLearningCapable + ToolkitCapable + Agent。
 type toolLearningMock struct {
-	learner tool_learning.ToolLearner
+	learner ToolLearner
 	toolkit *tools.Registry
 }
 
-func (m *toolLearningMock) GetToolLearner() tool_learning.ToolLearner { return m.learner }
+func (m *toolLearningMock) GetToolLearner() ToolLearner { return m.learner }
 func (m *toolLearningMock) GetToolkit() *tools.Registry               { return m.toolkit }
 func (m *toolLearningMock) Run(_ context.Context, _ Message) (*Response, error) {
 	return nil, errors.New("not used")

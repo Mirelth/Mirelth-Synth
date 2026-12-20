@@ -303,3 +303,25 @@ func TestInspectWASM_Kernel(t *testing.T) {
 		t.Fatalf("导入段枚举错误: %+v", infoWASI.Imports)
 	}
 }
+
+func TestDefaultSandboxConfig_MaxFuelAligned(t *testing.T) {
+	if got := DefaultSandboxConfig().MaxFuel; got != 0 {
+		t.Fatalf("DefaultSandboxConfig().MaxFuel 应为 0（与 DefaultConfig 对齐），实际 %d", got)
+	}
+}
+
+func TestLoadRejectsDisallowedImportAndSignValidatesKey(t *testing.T) {
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+
+	if err := s.Load("bad-wasi", kernelWASIImportWasm()); err == nil {
+		t.Fatal("默认空白名单必须拒绝 WASI 导入")
+	}
+	if s.hasModule("bad-wasi") {
+		t.Fatal("被拒绝的模块不应残留在 modules 映射中")
+	}
+
+	if _, _, err := SignWASM([]byte("wasm"), []byte("short")); err == nil {
+		t.Fatal("SignWASM 遇到非法长度私钥应返回错误而非 panic")
+	}
+}

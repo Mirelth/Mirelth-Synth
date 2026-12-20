@@ -5,8 +5,6 @@ package agent
 
 import (
 	"testing"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
 )
 
 // ===== 顶层快捷注入 Option 测试 =====
@@ -77,7 +75,7 @@ func TestNewAgent_CognitionInjected(t *testing.T) {
 	a, err := NewAgent("cognition-bot", "you are helpful", &mockLLMProvider{},
 		WithPlanner(p),
 		WithReflector(r),
-		WithReflectionThreshold(string(reflection.SeverityMedium)),
+		WithReflectionThreshold(string(SeverityMedium)),
 	)
 	if err != nil {
 		t.Fatalf("NewAgent failed: %v", err)

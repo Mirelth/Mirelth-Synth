@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -27,10 +28,31 @@ func TestBuildStudioHandlerReal(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/api/v1/chaos/experiments",
-		"/api/v1/cluster/status",
 		"/api/v1/learning/stats",
-		"/api/v1/marketplace/templates",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s 状态码 = %d, want 200", path, rec.Code)
+		}
+		if got := rec.Header().Get("X-Data-Source"); got == "demo" {
+			t.Errorf("%s 装配真实服务后不应标 demo", path)
+		}
+	}
+
+	// 验证 4 个 DevUI 面板均已接入真实适配器（非 demo）
+	pgReq := httptest.NewRequest(http.MethodPost, "/api/v1/playground/run", bytes.NewBufferString(`{"prompt":"hello"}`))
+	pgReq.Header.Set("Content-Type", "application/json")
+	pgRec := httptest.NewRecorder()
+	h.ServeHTTP(pgRec, pgReq)
+	if pgRec.Code != http.StatusOK || pgRec.Header().Get("X-Data-Source") == "demo" {
+		t.Errorf("/api/v1/playground/run 应接入真实适配器: code=%d source=%q body=%s",
+			pgRec.Code, pgRec.Header().Get("X-Data-Source"), pgRec.Body.String())
+	}
+	for _, path := range []string{
+		"/api/v1/graph/topology",
+		"/api/v1/wasm/plugins",
+		"/api/v1/eval/runs",
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

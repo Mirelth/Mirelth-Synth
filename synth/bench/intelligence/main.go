@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/hooks"
+	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/persist"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/tools"
@@ -267,17 +267,17 @@ func runUnit(ctx context.Context, prov llm.Provider, item taskItem, arm string) 
 	reg := sandboxToolkit(sandbox)
 	prompt := systemPrompt(sandbox)
 
-	var hm *hooks.HookManager
+	var hm *agent.HookManager
 	var creator *registeringCreator
 	if arm == "B" {
-		hm = hooks.NewHookManager()
+		hm = agent.NewHookManager()
 		profiler := optimize.NewInMemoryProfiler()
 		detector := create.NewTraceGapDetector()
 		creator = &registeringCreator{base: create.NewLifecycleCreator(), reg: reg, dir: sandbox}
 		iHook := intelligence.NewIntelligenceHook(profiler, detector, creator)
 
 		// 桥接 IntelligenceHook → HookManager
-		hm.Register(hooks.HookAfterTool, func(hctx context.Context, hcx *hooks.HookContext) error {
+		hm.Register(agent.HookAfterTool, func(hctx context.Context, hcx *agent.HookContext) error {
 			toolName := ""
 			args := ""
 			if hcx.ToolCall != nil {
@@ -295,7 +295,7 @@ func runUnit(ctx context.Context, prov llm.Provider, item taskItem, arm string) 
 			iHook.AfterToolCall(hctx, toolName, args, result, toolErr, hcx.Duration)
 			return nil
 		})
-		hm.Register(hooks.HookAfterTurn, func(hctx context.Context, _ *hooks.HookContext) error {
+		hm.Register(agent.HookAfterTurn, func(hctx context.Context, _ *agent.HookContext) error {
 			iHook.OnTurnEnd(hctx)
 			return nil
 		})

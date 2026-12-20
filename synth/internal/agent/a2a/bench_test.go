@@ -1,12 +1,8 @@
 package a2a
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -61,28 +57,6 @@ func BenchmarkGRPC_CreateTask(b *testing.B) {
 		_, err := client.CreateTask(reqCtx, &a2av1.CreateTaskRequest{Message: msg})
 		if err != nil {
 			b.Fatal(err)
-		}
-	}
-}
-
-func BenchmarkHTTP_CreateTask(b *testing.B) {
-	card := NewAgentCard("agent", "Agent")
-	server := NewA2AServer(NewTaskManager(), WithCard(card))
-	handler := server.Handler()
-
-	params, _ := json.Marshal(map[string]any{
-		"message": map[string]string{"role": "user"},
-	})
-	body, _ := json.Marshal(JSONRPCRequest{JSONRPC: "2.0", ID: 1, Method: "task/create", Params: params})
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		req := newLoopbackRequest("POST", "/", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			b.Fatalf("status %d", rec.Code)
 		}
 	}
 }

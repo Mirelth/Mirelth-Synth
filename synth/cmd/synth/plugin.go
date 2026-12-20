@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,8 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/marketplace"
 )
 
 // pluginRegistryEntry 表示 registry.json 中的单个插件条目。
@@ -188,33 +185,9 @@ func pluginInstall(args []string) error {
 	return nil
 }
 
-// pluginInstallRemote 通过 marketplace 远程协议安装插件（v3.9-1）：
-// 拉取 Manifest → 拉取 artifact → cosign 验签 → 写入本地 → 注册到 config。
+// pluginInstallRemote 远程 marketplace 插件安装已于 v9 剥离至独立 contrib/marketplace。
 func pluginInstallRemote(manifestURL string) error {
-	installer := marketplace.NewInstaller()
-	m, err := installer.FetchManifest(context.Background(), manifestURL)
-	if err != nil {
-		return fmt.Errorf("remote install: %w", err)
-	}
-	infof("remote manifest: %s %s (%s)", m.Name, m.Version, m.ImportPath)
-
-	outDir := filepath.Join(".", ".synth-plugins")
-	res, err := installer.Install(context.Background(), m, outDir)
-	if err != nil {
-		return err
-	}
-
-	successf("plugin %s installed (verified, %s)", res.Name, res.ArtifactPath)
-
-	config := loadAPConfig()
-	if config.Plugins == nil {
-		config.Plugins = []string{}
-	}
-	config.Plugins = append(config.Plugins, m.ImportPath)
-	if err := saveAPConfig(config); err != nil {
-		warnf("save config failed: %v", err)
-	}
-	return nil
+	return fmt.Errorf("remote marketplace install (%s) has moved to contrib/marketplace; install plugins via Go module path instead", manifestURL)
 }
 
 func pluginList() error {

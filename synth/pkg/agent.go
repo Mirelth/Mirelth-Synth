@@ -36,7 +36,6 @@ package synth
 
 import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/config"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/health"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
@@ -292,8 +291,6 @@ var (
 	WithCache = agent.WithCache
 	// WithHITL 注入 Human-in-the-Loop 配置
 	WithHITL = agent.WithHITL
-	// WithLearning 注入自适应学习配置（知识蒸馏/能力进化/反馈学习）
-	WithLearning = agent.WithLearning
 	// WithPlanner 注入任务规划器（首轮自动分解复杂任务为子任务 DAG）
 	WithPlanner = agent.WithPlanner
 	// WithReflector 注入反思器（完成路径上批评并改进最终输出）
@@ -313,10 +310,6 @@ var (
 	WithToolsConfig = agent.WithToolsConfig
 	// WithCognition 一次性注入认知能力配置（Planner / Reflector / 阈值）
 	WithCognition = agent.WithCognition
-	// WithWorldModel 启用世界模型状态图（v6.1 opt-in，默认关闭；提案 §2.1）
-	//
-	// Stability: Experimental
-	WithWorldModel = agent.WithWorldModel
 
 	// WithToolLearner 显式注入工具学习器（v7.4 接线，优先于自动装配）。
 	// 不注入且记忆存储具备会话列举能力时，会自动装配基于该存储的
@@ -334,7 +327,7 @@ var (
 
 // AgentOption 是 NewAgent 的函数式选项类型（v0.7.0 起等同于 agent.Option）
 //
-// 注意：pkg/options.go 中另有一个 Option 类型（func(*options)）用于 ApplyOptions，
+// 注意：pkg/options.go 中另有一个 AppOption 类型（func(*options)）用于 ApplyOptions，
 // 与此处的 AgentOption 不同。NewAgent 接受的是 AgentOption。
 type AgentOption = agent.AgentOption
 
@@ -359,21 +352,8 @@ type ToolsConfig = agent.ToolsConfig
 // HITLConfig 人机协作配置
 type HITLConfig = agent.HITLConfig
 
-// LearningConfig 自适应学习分组配置（Distiller / Evolver / FeedbackLearner）
-type LearningConfig = agent.LearningConfig
-
-// CognitionConfig 认知能力分组配置（Planner / Reflector / ReflectionSeverityThreshold / WorldModel）
+// CognitionConfig 认知能力分组配置（Planner / Reflector / ReflectionSeverityThreshold）
 type CognitionConfig = agent.CognitionConfig
-
-// WorldModelTracker 世界模型跟踪器（v6.1 opt-in）。
-//
-// Stability: Experimental
-//
-// v6.1 新增：把任务世界增量维护为结构化状态图（实体/关系/因果算子）。
-// 经 synth.WithWorldModel 显式注入，默认关闭（铁律 7：不注入时默认 ReAct
-// 行为零变更）；「评价线默认开」「翻默认」分属三段式默认策略第二/三段，
-// 见 github.com/Mirelth/Mirelth-Synth/v8/synth/docs/提案-世界模型默认策略切换.md，翻默认锁 v7.0。
-type WorldModelTracker = worldmodel.WorldModelTracker
 
 // ===== 协议式微内核：Capable 接口 + CapabilityAgent =====
 
@@ -443,122 +423,6 @@ type FileScopeCapable = agent.FileScopeCapable
 
 // CacheCapable 标识 Agent 具备 LLM 缓存能力
 type CacheCapable = agent.CacheCapable
-
-// LearningCapable 标识 Agent 具备自适应学习能力，引擎在完成时自动蒸馏知识
-type LearningCapable = agent.LearningCapable
-
-// ===== DAG 工作流引擎 =====
-
-// DAGWorkflow 是 DAG 工作流引擎，支持拓扑排序、并行执行、条件分支和重试
-type DAGWorkflow = agent.DAGWorkflow
-
-// DAGNode 是 DAG 工作流节点
-type DAGNode = agent.DAGNode
-
-// DAGEdge 是 DAG 工作流边（含条件谓词）
-type DAGEdge = agent.DAGEdge
-
-// DAGNodeResult 是节点执行结果
-type DAGNodeResult = agent.DAGNodeResult
-
-// DAGResult 是 DAG 工作流执行结果
-type DAGResult = agent.DAGResult
-
-// DAGMetrics 是 DAG 执行指标
-type DAGMetrics = agent.DAGMetrics
-
-// NodeExecutionStats 是单节点执行统计
-type NodeExecutionStats = agent.NodeExecutionStats
-
-// DAGBuilder 是声明式 DAG 构建器，提供链式 API
-type DAGBuilder = agent.DAGBuilder
-
-// NodeHandler 是节点处理函数类型
-type NodeHandler = agent.NodeHandler
-
-// NodePair 是节点定义对（ID + Handler），用于 Sequential/Parallel
-type NodePair = agent.NodePair
-
-// ===== 子任务/Agent 委派 =====
-
-// AgentDelegateNode 将 Agent 实例包装为 DAG 节点
-type AgentDelegateNode = agent.AgentDelegateNode
-
-// SubWorkflowNode 将子工作流包装为 DAG 节点
-type SubWorkflowNode = agent.SubWorkflowNode
-
-var (
-	NewDAGWorkflow       = agent.NewDAGWorkflow
-	NewDAGBuilder        = agent.NewDAGBuilder
-	MakeNode             = agent.MakeNode
-	NewAgentDelegateNode = agent.NewAgentDelegateNode
-	NewSubWorkflowNode   = agent.NewSubWorkflowNode
-	MapFromDependent     = agent.MapFromDependent
-	MapConcatAll         = agent.MapConcatAll
-	MapPassThrough       = agent.MapPassThrough
-	MapTemplate          = agent.MapTemplate
-	ConditionOnOutput    = agent.ConditionOnOutput
-	ConditionOnError     = agent.ConditionOnError
-	ConditionOnSuccess   = agent.ConditionOnSuccess
-)
-
-// ===== 工作流执行引擎 (Phase 6) =====
-//
-// WorkflowExecution supports 5 workflow types (linear/conditional/loop/
-// parallel-fork-join/state-machine) with conditional branching, looping,
-// error recovery (retry/skip/fail/fallback), sub-workflow composition,
-// pause/resume/cancel lifecycle, persistent snapshots, and event streaming.
-
-type (
-	WorkflowExecution   = agent.WorkflowExecution
-	WorkflowConfig      = agent.WorkflowConfig
-	WorkflowType        = agent.WorkflowType
-	WorkflowStatus      = agent.WorkflowStatus
-	WorkflowNode        = agent.WorkflowNode
-	WorkflowEvent       = agent.WorkflowEvent
-	WorkflowResult      = agent.WorkflowResult
-	WorkflowMetrics     = agent.WorkflowMetrics
-	ExecutionRecord     = agent.ExecutionRecord
-	NodeType            = agent.NodeType
-	NodeCondition       = agent.NodeCondition
-	NodeConfig          = agent.NodeConfig
-	NodeExecutionStatus = agent.NodeExecutionStatus
-	Transition          = agent.Transition
-	TransitionCondition = agent.TransitionCondition
-	ErrorHandling       = agent.ErrorHandling
-	WfRetryPolicy       = agent.WfRetryPolicy
-)
-
-const (
-	LinearWorkflow      = agent.LinearWorkflow
-	ConditionalWorkflow = agent.ConditionalWorkflow
-	LoopWorkflow        = agent.LoopWorkflow
-	ParallelForkJoinWf  = agent.ParallelForkJoin
-	StateMachineWf      = agent.StateMachine
-
-	WfStatusPending   = agent.WfStatusPending
-	WfStatusRunning   = agent.WfStatusRunning
-	WfStatusPaused    = agent.WfStatusPaused
-	WfStatusCompleted = agent.WfStatusCompleted
-	WfStatusFailed    = agent.WfStatusFailed
-	WfStatusCancelled = agent.WfStatusCancelled
-
-	TaskNode      = agent.TaskNode
-	ConditionNode = agent.ConditionNode
-	ParallelNode  = agent.ParallelNode
-	LoopStartNode = agent.LoopStartNode
-	LoopEndNode   = agent.LoopEndNode
-	FallbackNode  = agent.FallbackNode
-	SubWfNode     = agent.SubWfNode
-
-	NodePending   = agent.NodePending
-	NodeRunning   = agent.NodeRunning
-	NodeCompleted = agent.NodeCompleted
-	NodeSkipped   = agent.NodeSkipped
-	NodeFailed    = agent.NodeFailed
-)
-
-var NewWorkflowExecution = agent.NewWorkflowExecution
 
 // ===== CostTracker 成本追踪 =====
 

@@ -5,8 +5,6 @@ package agent
 
 import (
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/planning"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/reflection"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/tool_learning"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/agent/worldmodel"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/llm"
 	"github.com/Mirelth/Mirelth-Synth/v8/synth/internal/memory"
@@ -134,7 +132,7 @@ func WithPlanner(p planning.Planner) Option {
 
 // WithReflector 设置反思器（快捷方式：等价于 WithCognition 时仅设 Reflector 字段）。
 // 注入后完成路径上的最终输出会先经过批评，严重度达到阈值时自动改进。
-func WithReflector(r reflection.Reflector) Option {
+func WithReflector(r Reflector) Option {
 	return func(c *AgentConfig) { c.Cognition.Reflector = r }
 }
 
@@ -159,7 +157,7 @@ func WithWorldModel(t *worldmodel.WorldModelTracker) Option {
 // 不注入且记忆存储具备会话列举能力时，buildAgent 会自动装配
 // 基于该存储的 MemoryToolLearner；两者都不满足时回注钩子不生效。
 // 允许 nil（等价不启用，便于条件装配）。
-func WithToolLearner(tl tool_learning.ToolLearner) Option {
+func WithToolLearner(tl ToolLearner) Option {
 	return func(c *AgentConfig) { c.Cognition.ToolLearner = tl }
 }
 
@@ -192,20 +190,6 @@ func WithToolsConfig(cfg ToolsConfig) Option {
 	return func(c *AgentConfig) { c.Tools = cfg }
 }
 
-// WithLearning 整体设置自适应学习能力分组配置（Distiller / Evolver / FeedbackLearner）。
-// 注入后引擎在 Agent 完成推理后自动从交互中蒸馏知识。
-//
-// 使用方式：
-//
-//	agent, _ := NewAgent("bot", "prompt", provider,
-//	    WithLearning(LearningConfig{
-//	        Distiller: learning.NewKnowledgeDistiller(),
-//	    }),
-//	)
-func WithLearning(cfg LearningConfig) Option {
-	return func(c *AgentConfig) { c.Learning = cfg }
-}
-
 // WithCognition 整体设置认知能力分组配置（Planner / Reflector / ReflectionSeverityThreshold）。
 //
 // 使用方式：
@@ -213,7 +197,7 @@ func WithLearning(cfg LearningConfig) Option {
 //	agent, _ := NewAgent("bot", "prompt", provider,
 //	    WithCognition(CognitionConfig{
 //	        Planner:   planning.NewLLMPlanner(provider),
-//	        Reflector: reflection.NewLLMReflector(provider),
+//	        Reflector: NewLLMReflector(provider),
 //	    }),
 //	)
 func WithCognition(cfg CognitionConfig) Option {
