@@ -47,7 +47,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // WeatherTool 天气查询工具
@@ -130,7 +130,7 @@ import (
 	"os"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -283,14 +283,14 @@ agent, _ := synth.NewAgent("rag-agent", "你是知识库问答助手", provider,
 )
 ```
 
-### 添加 Inspector 监控
+### 启动离线 DevUI 监控
 
 ```bash
-# 启动调试服务器
-synth debug
+# 启动离线 Studio DevUI
+synth studio
 ```
 
-在浏览器中打开 `http://localhost:6060` 查看实时追踪。
+在浏览器中打开 `http://localhost:8090` 查看面板。
 
 ### 添加生命周期钩子
 

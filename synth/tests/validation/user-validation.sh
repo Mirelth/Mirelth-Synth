@@ -1,5 +1,5 @@
 #!/bin/bash
-# user-validation.sh — v7.3 真实用户验证流程
+# user-validation.sh — v9.0 真实用户验证流程
 #
 # 模拟一个 Go 开发者从 0 到 1 使用 Synth 的完整体验。
 # 用于发布前验证"30 秒跑起来"承诺是否兑现。
@@ -75,14 +75,14 @@ check "go.mod 存在" test -f "$TMPDIR/demo-agent/go.mod"
 
 section "Phase 3: 项目结构验证"
 cd "$TMPDIR/demo-agent"
-check "go.mod 包含框架模块" grep -q "github.com/Mirelth/Mirelth-Synth/v8" go.mod
-check "main.go 包含 synth 导入" grep -q "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg" main.go
+check "go.mod 包含框架模块" grep -q "github.com/Mirelth/Mirelth-Synth/v9" go.mod
+check "main.go 包含 synth 导入" grep -q "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg" main.go
 
 section "Phase 4: 项目编译"
 # 使用 replace 指令指向本地框架源码，避免 go work use 的模块路径校验问题
-check "添加 replace 指令" bash -c "cd '$TMPDIR/demo-agent' && go mod edit -replace github.com/Mirelth/Mirelth-Synth/v8='$SYNTH_ROOT'"
-check "go mod tidy 成功" bash -c "cd '$TMPDIR/demo-agent' && go mod tidy 2>/dev/null"
-check "go build 成功" bash -c "cd '$TMPDIR/demo-agent' && go build . 2>/dev/null"
+check "添加 replace 指令" bash -c "cd '$TMPDIR/demo-agent' && go mod edit -replace github.com/Mirelth/Mirelth-Synth/v9='$SYNTH_ROOT'"
+check "go mod tidy 成功" bash -c "cd '$TMPDIR/demo-agent' && GOWORK=off go mod tidy 2>/dev/null"
+check "go build 成功" bash -c "cd '$TMPDIR/demo-agent' && GOWORK=off go build . 2>/dev/null"
 
 section "Phase 5: synth profile 命令"
 cd "$SYNTH_MODULE_DIR"
@@ -113,7 +113,7 @@ echo ""
 echo "════════════════════════════════════"
 if [ $FAIL -eq 0 ]; then
     echo -e "${GREEN}全部通过！$PASS/$TOTAL${NC}"
-    echo "v7.3 用户验证完成，可以发布。"
+    echo "v9.0 用户验证完成，可以发布。"
 else
     echo -e "${RED}$FAIL 项失败${NC}，$PASS/$TOTAL 通过"
     echo "请修复失败项后再发布。"

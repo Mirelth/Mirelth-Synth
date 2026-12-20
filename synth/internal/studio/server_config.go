@@ -16,12 +16,12 @@ import (
 
 // ServerConfig 描述 Studio HTTP 服务的装配参数。
 type ServerConfig struct {
-	DataDir            string       // 模板注册表等本地数据目录（默认 ".synth-studio"）
+	DataDir            string       // 保留字段（原模板注册表目录，兼容公共 API 契约）
 	CheckpointDB       string       // SQLite checkpoint 库路径（存在时以只读 mode=ro 接入）
 	EvalDir            string       // Eval JSON 报告目录（默认 ".synth/evals"）
 	WasmDir            string       // 本地 WASM 插件目录（默认 ".synth/wasm"）
 	Demo               bool         // 为 true 时回退至内置演示数据并标 X-Data-Source: demo
-	PlaygroundProvider llm.Provider // 可选：Playground 使用的 LLM Provider（nil 时用 DemoProvider 跑真实 ReAct）
+	PlaygroundProvider llm.Provider // 可选：Playground 使用的 LLM Provider（nil 时尝试环境变量，否则用 DemoProvider）
 }
 
 // BuildDefaultHandler 根据配置装配 StudioHandler（包含全部真实引擎与 4 个 DevUI 面板适配器）。
@@ -30,14 +30,22 @@ func BuildDefaultHandler(cfg ServerConfig) (*StudioHandler, func() error) {
 	if cfg.Demo {
 		return NewStudioHandler(), func() error { return nil }
 	}
-	if strings.TrimSpace(cfg.DataDir) == "" {
-		cfg.DataDir = ".synth-studio"
-	}
 	if strings.TrimSpace(cfg.EvalDir) == "" {
 		cfg.EvalDir = filepath.Join(".synth", "evals")
 	}
 	if strings.TrimSpace(cfg.WasmDir) == "" {
 		cfg.WasmDir = filepath.Join(".synth", "wasm")
+	}
+
+	playgroundProvider := cfg.PlaygroundProvider
+	if playgroundProvider == nil {
+		if envCfg := llm.ConfigFromEnv(""); strings.TrimSpace(envCfg.APIKey) != "" {
+			if p, err := llm.NewOpenAIProvider(envCfg); err == nil {
+				playgroundProvider = p
+			} else {
+				fmt.Fprintf(os.Stderr, "studio: 根据环境变量构造 Playground Provider 失败，回退 DemoProvider: %v\n", err)
+			}
+		}
 	}
 
 	var cpStore persist.CheckpointStore
@@ -50,7 +58,7 @@ func BuildDefaultHandler(cfg ServerConfig) (*StudioHandler, func() error) {
 	opts := []Option{
 		WithLearning(NewRealLearningService(memory.NewSelfModel())),
 		WithSkills(NewSkillServiceAdapter(skills.NewStore())),
-		WithPlayground(NewAgentPlaygroundAdapter(cfg.PlaygroundProvider, "")),
+		WithPlayground(NewAgentPlaygroundAdapter(playgroundProvider, "")),
 		WithGraph(NewCheckpointGraphAdapter(cpStore)),
 		WithWasmPlugins(NewLocalWasmPluginAdapter(cfg.WasmDir)),
 		WithEval(NewDirEvalAdapter(cfg.EvalDir)),

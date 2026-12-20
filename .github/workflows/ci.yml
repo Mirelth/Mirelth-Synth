@@ -32,6 +32,7 @@ jobs:
             workspace:
               - 'wasm/**'
               - 'pgvector/**'
+              - 'synth/ecosystem/examples/edge-gateway/**'
 
   test:
     name: Go Test (${{ matrix.os }}, Go ${{ matrix.go-version }})
@@ -449,14 +450,7 @@ jobs:
           CGO_ENABLED: 0
         run: go test -tags=etcd,redis -count=1 -timeout=10m -v ./internal/persist/...
 
-      # 修复：移除过窄的 -run 过滤——原过滤 'EtcdKVStore|EtcdEndpoint' 会漏掉
-      # TestLeaseManager_Integration（etcd 租约管理集成测试）。etcd tag 下该包
-      # 仅含 etcd 相关测试，全量运行即可。
-      - name: Run etcd cluster discovery + lease integration tests
-        working-directory: synth
-        env:
-          CGO_ENABLED: 0
-        run: go test -tags=etcd -count=1 -timeout=10m -v ./internal/agent/cluster/...
+      # 注：internal/agent/cluster 已于 v9.0 迁至独立归档模块 contrib/cluster/，不再纳入默认 CI。
 
   # ===== 工作区子模块门禁（wasm A4 / pgvector / gateway） =====
   # 背景：上面的 test job 只在 synth/ 下跑 `go test ./...`，嵌套模块
@@ -504,6 +498,7 @@ jobs:
         working-directory: synth/ecosystem/examples/edge-gateway
         env:
           CGO_ENABLED: 0
+          GOWORK: 'off'
         run: |
           go build ./...
           go test -count=1 ./...
@@ -570,7 +565,7 @@ jobs:
       - name: Run benchmark subset
         working-directory: synth
         run: |
-          go test -bench='BenchmarkConsistentHash_GetNode|BenchmarkDistributedState|BenchmarkAgentRun|BenchmarkMemoryStore|BenchmarkMemoryLatency|BenchmarkP95' \
+          go test -bench='BenchmarkAgentRun|BenchmarkMemoryStore|BenchmarkMemoryLatency|BenchmarkP95' \
             -benchmem -benchtime=500ms -run='^$' -count=3 ./bench/suite/ | tee /tmp/bench-output.txt
 
       # 固定基线数值来自专用基准机，runner 硬件漂移会导致偏差误报；

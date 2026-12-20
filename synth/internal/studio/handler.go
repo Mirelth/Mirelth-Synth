@@ -32,6 +32,13 @@ func (h *StudioHandler) registerRoutes() {
 		h.mux.HandleFunc("GET "+path, h.index)
 	}
 	h.mux.Handle("GET /static/", staticHandler)
+	// 健康探针（独立于 /api/v1/*，不被可选 Bearer 鉴权拦截）
+	healthHandler := func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+	h.mux.HandleFunc("GET /health", healthHandler)
+	h.mux.HandleFunc("GET /healthz", healthHandler)
+	h.mux.HandleFunc("GET /api/health", healthHandler)
 	// Learning Dashboard (HTML)
 	h.mux.HandleFunc("GET /dashboard/learning", h.learningDashboard)
 	// Chaos Lab（v7.3：未注入真实服务时标 demo）

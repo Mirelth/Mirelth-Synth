@@ -29,7 +29,7 @@
 ### 1. Install the CLI
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 
 synth version        # verify
 ```
@@ -60,7 +60,7 @@ go run .                                          # or: synth run  (build + hot 
 ### 3. Or use it as a library
 
 ```bash
-go get github.com/Mirelth/Mirelth-Synth/v8@latest
+go get github.com/Mirelth/Mirelth-Synth/v9@latest
 ```
 
 ```go
@@ -71,7 +71,7 @@ import (
     "fmt"
     "os"
 
-    synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+    synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -107,13 +107,14 @@ func main() {
 
 ---
 
-## 🧭 v8.1 & release status (what actually shipped)
+## 🧭 v9.0 & release status (what actually shipped)
 
 Version reality is maintained in [`docs/版本规范.md`](docs/版本规范.md) and
 [`docs/能力清单.md`](../docs/能力清单.md); the table below is the short version.
 
 | Release | What shipped |
 |---------|--------------|
+| **v9.0.0** | SIV `/v9` module cutover; extracted 9 heavy peripheral packages (incl. `worldmodel/`) to standalone `contrib/`; flattened `internal/agent/` to **12** subdirs; slimmed `synth/pkg` to **143** compat symbols (269 deps) + focused `pkg/{core,llm,a2a,wasm,skills,eval,studio,logger}`; test purification (-2,567 lines); archived 38 historical docs; tightened 4 `synth-check` architecture budgets |
 | **v8.1.0** | 100% pure-Go CI (`synth-check` replaces Python `eval-manifest.py`); `NewTypedTool` / `RunTyped` / `RunContext` in `pkg/core`; `StateGraph[S]`, `GraphAgent` & `Runner` (`SQLiteSessionHistoryStore` + leak-free session locks); `synth/pkg/skills` & `synth/pkg/eval`; pure-stdlib MCP Streamable HTTP + OAuth 2.1, AWS Bedrock (SigV4) & Google Vertex AI; zero-Node offline `synth studio` DevUI (Playground, StateGraph/HITL, WASM Security, Eval Regression); `Pool` cold-start optimization (`14,078 µs` → `543 µs`) |
 |---------|--------------|
 | **v8.0.0** | SIV `/v8` upgrade & `pkg/` API slimming (removed 13 zero-adoption peripheral re-export files & falsified `EnhancedPlanner`, formally retained `pkg/wasm.go` & `pkg/otel.go`); A2A persistent task store & restart resume; Go `iter.Seq2` `EventsSeq` + standard **AG-UI** SSE adapter; single-binary `secops-audit` reference app; Go minimum toolchain relaxed to `1.26.0` |
@@ -130,10 +131,10 @@ Version reality is maintained in [`docs/版本规范.md`](docs/版本规范.md) 
 Honesty is part of the API surface. Three capabilities are intentionally kept off the
 marketing table:
 
-- **World model is opt-in.** `WithWorldModel()` stays off by default: the pre-registered
+- **World model moved to `contrib/worldmodel/`.** The pre-registered
   experiment ran 112 pairs, A 89/112 vs B 95/112 (+5.4pp, McNemar p=0.1796), gate
-  (+15pp and p<0.05) not met — flipping the default was formally rejected
-  ([docs/降级豁免登记-V7弧线.md](../docs/降级豁免登记-V7弧线.md), E-1).
+  (+15pp and p<0.05) not met — flipping the default was formally rejected, and v9.0.0
+  extracted it out of core ([docs/降级豁免登记-V7弧线.md](../docs/降级豁免登记-V7弧线.md), E-1).
 - **`EnhancedPlanner` is not a selling point.** Its recursive decomposition measured
   **−47.8pp (p=0.001)** on short-horizon ReAct tasks in the v7.2 acceptance campaign
   ([docs/v7.2-验收实验报告.md](../docs/archive/v7.2-验收实验报告.md)). It ships as `Experimental`
@@ -217,19 +218,19 @@ single implementation surface.
 
 ```
 synth/
-├── cmd/synth/              # CLI (init/run/debug/loop/cluster/marketplace/autonomy/skill/a2a/realtime/…)
+├── cmd/synth/              # CLI (start/init/run/studio/loop/test/config/mcp/plugin/skill/profile/a2a/wasm/migrate/doctor/...)
 ├── internal/
-│   ├── agent/           # ReAct engine + orchestration + protocol microkernel
+│   ├── agent/           # ReAct engine + protocol microkernel (12 high-cohesion subdirs)
 │   │   ├── a2a/         # Agent2Agent protocol
-│   │   ├── planning/ reflection/ tool_learning/ learning/
-│   ├── llm/ memory/ tools/ pool/ persist/ orchestration/
-│   ├── guardrail/ security/ metrics/ observability/ events/ config/
-│   └── ...              # admin / debugger / chaos / health / logger / governance / …
-├── pkg/                 # the single public API surface
+│   │   └── planning/ stategraph/ skills/ multimodal/ transport/ ...
+│   ├── llm/ memory/ tools/ pool/ persist/ orchestration/ studio/
+│   └── guardrail/ security/ metrics/ observability/ events/ config/ health/ logger/ governance/ ...
+├── pkg/                 # Slimmed compat facade (143 symbols) + focused subpackages
 ├── ecosystem/           # plugins / examples / templates
 ├── operator/            # Kubernetes Operator (CRD + HPA)
 ├── bench/               # benchmarks, eval suites, soak tests
-├── docs/                # concepts / guides / API reference / roadmaps
+├── docs/                # concepts / guides / API reference / changelogs
+├── ../contrib/          # archived peripheral packages (cluster/chaos/debugger/learning/autonomy/realtime/marketplace/admin/worldmodel)
 └── ../docs/             # repo-wide authority index, roadmap and archive
 ```
 

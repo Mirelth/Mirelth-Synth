@@ -121,3 +121,43 @@ func TestToolMiddlewareAndCloneIsolation(t *testing.T) {
 		t.Fatalf("CloneForSession 应保留 ToolMiddleware，实际 called=%v", called)
 	}
 }
+
+func TestToolMiddleware_ParallelExecution(t *testing.T) {
+	var called []string
+	var mu sync.Mutex
+
+	reg := tools.NewRegistry()
+	_ = reg.Register(mwEchoTool{})
+
+	mock := llm.NewMockLLM(t)
+	mock.WithToolResponse([]llm.FunctionCall{
+		{ID: "c1", Name: "echo", Arguments: `{}`},
+		{ID: "c2", Name: "echo", Arguments: `{}`},
+	})
+	mock.WithResponse("done")
+
+	agt := newReActAgent(ReActConfig{
+		Name:             "parallel-mw-agent",
+		Model:            mock,
+		MaxTurns:         3,
+		ParallelToolExecution: true,
+		MaxParallelTools: 2,
+	})
+	agt.UseToolMiddleware(func(next ToolExecFunc) ToolExecFunc {
+		return func(ctx context.Context, req ToolExecRequest) ToolExecResult {
+			mu.Lock()
+			called = append(called, req.Call.ID)
+			mu.Unlock()
+			return next(ctx, req)
+		}
+	})
+	capAgent := agt.WithToolkit(reg)
+	if _, err := capAgent.Run(context.Background(), UserMessage("trigger")); err != nil {
+		t.Fatalf("并行 Run 失败: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(called) != 2 {
+		t.Fatalf("并行工具调用应触发 2 次 ToolMiddleware，实际 called=%v", called)
+	}
+}

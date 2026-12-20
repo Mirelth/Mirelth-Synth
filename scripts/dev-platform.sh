@@ -28,7 +28,7 @@ echo "    Studio backend: :$PORT"
 # 1. 验证全能力示例可编译（四跃迁）
 echo "==> 验证全能力示例编译..."
 cd "$AGENT_DIR"
-for example in autonomous-task skill-evolution realtime-voice a2a-interop coding-agent; do
+for example in secops-audit wasm-tool-supply-chain a2a-interop coding-agent simple; do
   go build ./ecosystem/examples/$example/
   echo "    ✓ $example"
 done

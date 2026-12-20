@@ -212,9 +212,9 @@ proto:
 	@mkdir -p internal/agent/a2a/proto/a2a/v1
 	protoc \
 		--go_out=. \
-		--go_opt=module=synth \
+		--go_opt=module=github.com/Mirelth/Mirelth-Synth/v9/synth \
 		--go-grpc_out=. \
-		--go-grpc_opt=module=synth \
+		--go-grpc_opt=module=github.com/Mirelth/Mirelth-Synth/v9/synth \
 		internal/agent/a2a/proto/a2a/v1/a2a.proto
 
 

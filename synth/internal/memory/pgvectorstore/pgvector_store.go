@@ -16,6 +16,7 @@ const defaultTopK = 10
 // 适用于生产环境，支持大规模向量数据（>1M 文档）。
 type PgVectorVectorStore struct {
 	store *agentpgvector.Store
+	dim   int
 }
 
 // PgVectorConfig pgvector 后端配置
@@ -53,7 +54,7 @@ func NewPgVectorVectorStore(ctx context.Context, cfg PgVectorConfig) (*PgVectorV
 		return nil, fmt.Errorf("pgvector: create store: %w", err)
 	}
 
-	return &PgVectorVectorStore{store: store}, nil
+	return &PgVectorVectorStore{store: store, dim: cfg.Dimensions}, nil
 }
 
 // Insert 插入向量记录
@@ -138,7 +139,12 @@ func (p *PgVectorVectorStore) HealthCheck(ctx context.Context) error {
 }
 
 func (p *PgVectorVectorStore) storeDim() int {
-	return p.store.Dimensions()
+	if s, ok := any(p.store).(interface{ Dimensions() int }); ok {
+		if d := s.Dimensions(); d > 0 {
+			return d
+		}
+	}
+	return p.dim
 }
 
 func metadataToStringMap(m map[string]any) map[string]string {

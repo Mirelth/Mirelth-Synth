@@ -9,7 +9,7 @@
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="最新发布"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[English (README.md)](README.md) · [v8.1.0 发布说明](docs/archive/发布说明-v8.1.0.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
+[English (README.md)](README.md) · [v9.0.0 发布说明](synth/docs/CHANGELOG-v9.0.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">
@@ -44,7 +44,7 @@ CGO_ENABLED=0 go run ./ecosystem/examples/secops-audit --dir ./ecosystem/example
 
 Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生产落地，而不是去追逐 Python 笔记本生态里的每一种概念封装。
 
-| 对比维度 | Synth v8.1 | 常见 Python 框架 |
+| 对比维度 | Synth v9.0 | 常见 Python 框架 |
 |---|---|---|
 | **交付与部署** | 单个 `CGO_ENABLED=0` 静态二进制 + 嵌入式 SQLite（无需 Python / Docker / 外部数据库） | Python 运行时、依赖冲突、Docker + Redis + Postgres |
 | **安全边界（INV-0）** | 宿主零编译、零加载不可信代码；插件须过 Ed25519 公钥钉扎验签并在 `wazero` WASM 沙箱隔离执行；跨平台目录/符号链接禁锢 | 默认依赖 `exec()` / 子进程，隔离需自行补齐 |
@@ -57,7 +57,7 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ---
 
-## v8.1 核心能力
+## v9.0 核心能力
 
 - **类型安全 Go DX 与 `synth/pkg/core`**：按需引入轻量核心子包 `synth/pkg/core`（零 `grpc`/`wazero`/`pgx`/`yaml`），提供泛型 `NewTypedTool`、`RunTyped[T]` 结构化输出、`RunContext` 上下文注入，以及 Go 1.23+ 原生 `iter.Seq2` 全事件流（`EventsSeq`）。
 - **持久化 `StateGraph[S]`、`GraphAgent` 与 `Runner`**：类型安全的状态图编排 `StateGraph[S]`（支持环路与 HITL 人工审批断点）、一等公民 `GraphAgent`，以及基于 `SQLiteSessionHistoryStore`（`modernc.org/sqlite`）与每轮检查点的会话级 `Runner`。
@@ -69,13 +69,15 @@ Synth 面向**嵌入式、企业内网、高并发与强安全边界**的 Go 生
 
 ---
 
-## 代码示例（v8.1 公共 API）
+## 代码示例（v9.0 公共 API）
 
-既可一键导入完整汇总入口 `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"`（484 个传递依赖），也可按场景单独导入轻量模块化公共子包以大幅收敛依赖体积：
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm` — 209 个传递依赖，零第三方重依赖（纯标准库 + 多厂商 2026 LLM 能力）
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core` — 285 个传递依赖，不含 `grpc` / `wazero` / `pgx` / `yaml`
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm` — 270 个传递依赖（`wazero` 沙箱与 Ed25519 验签）
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a` — 360 个传递依赖（A2A HTTP JSON-RPC 与 gRPC 跨节点传输）
+推荐直接按需导入轻量核心子包 `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"`（273 个传递依赖，零 `grpc` / `wazero` / `pgx` / `yaml`），或按场景选用聚焦公共子包：
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm` — 零第三方重依赖（纯标准库 + 多厂商 LLM 能力）
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core` — 273 个传递依赖，不含 `grpc` / `wazero` / `pgx` / `yaml`（含 `StateGraph[S]`、`GraphAgent[S]`、`Runner`、`EventsSeq`、`AG-UI`）
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm` — `wazero` 沙箱与 Ed25519 验签
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a` — A2A HTTP JSON-RPC 与持久化任务存储
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/studio` — 可嵌入零 Node 离线 DevUI
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg` — 极简兼容核心门面（143 个导出符号，269 个传递依赖）
 
 ### 1. 最简 Agent
 
@@ -121,59 +123,49 @@ http.Handle("/agui", synth.NewAGUIHandler(agent, synth.WithAGUICORS("https://app
 log.Fatal(http.ListenAndServe(":8090", nil))
 ```
 
-### 3. 内置工具 + 嵌入式记忆 + 多 Agent 并发调度
+### 3. 内置工具 + 内存存储（`synth/pkg/core`）
 
 ```go
 registry, err := synth.DefaultToolkit(synth.ToolkitConfig{RootDir: ".", EnableFS: true, EnableShell: true})
 if err != nil {
     log.Fatal(err)
 }
-mem, err := synth.WithInMemory() // 持久化可用 synth.NewSQLiteMemory("./agent.db")
-if err != nil {
-    log.Fatal(err)
-}
-defer mem.Close()
+mem := synth.NewInMemoryStore()
 
 agent, err := synth.NewAgent("CodingAssistant", "", provider,
     synth.WithMaxTurns(20),
     synth.WithToolkit(registry),
     synth.WithMemory(mem),
 )
-
-// Pool 有界并发调度
-pool := synth.NewPool(synth.PoolConfig{MaxConcurrency: 5})
-defer pool.Close()
-pool.SetModel(provider)
-results, err := pool.Dispatch(ctx, []synth.TaskConfig{
-    {ID: "t1", Title: "代码审查", Prompt: "审查 main.go"},
-    {ID: "t2", Title: "测试统计", Prompt: "汇总单元测试覆盖情况"},
-})
+if err != nil {
+    log.Fatal(err)
+}
+_ = agent
 ```
 
-### 4. A2A 跨进程互联与持久化断点恢复
+### 4. A2A 跨进程互联与持久化断点恢复（`synth/pkg/a2a`）
 
 ```go
+import a2a "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
+
 // 服务端：原子落盘 + 进程重启后自动恢复未终结任务
-store, err := synth.NewA2AFileTaskStore("./a2a-tasks")
+store, err := a2a.NewFileTaskStore("./a2a-tasks")
 if err != nil {
     log.Fatal(err)
 }
-srv, err := synth.NewOpenInteropServer(card, cfg).WithExecutor(myExecutor).WithTaskStore(store)
-if err != nil {
-    log.Fatal(err)
-}
+srv := a2a.NewOpenInteropServer(card, cfg).WithExecutor(myExecutor).WithTaskStore(store)
 resumed := srv.ResumePendingTasks()
 fmt.Printf("进程重启已恢复 %d 个未完成 A2A 任务\n", resumed)
 
 // 客户端：向对端 Agent 委托任务
-client := synth.NewOpenInteropClient("https://peer.example.com")
-task, err := client.SendTask(ctx, synth.OpenMessage{
+client := a2a.NewOpenInteropClient("https://peer.example.com")
+task, err := client.SendTask(ctx, a2a.OpenMessage{
     Role:  "user",
-    Parts: []synth.OpenPart{{Type: "text", Text: "总结这个仓库的架构与风险"}},
+    Parts: []a2a.OpenPart{{Type: "text", Text: "总结这个仓库的架构与风险"}},
 })
 ```
 
-### 5. Ed25519 签名 + `wazero` WASM 沙箱（INV-0）
+### 5. Ed25519 签名 + `wazero` WASM 沙箱（INV-0，`synth/pkg/wasm`）
 
 ```bash
 # CLI 一键初始化 WASM 插件骨架（TinyGo 或 Rust）、密钥生成、签名与静态检视
@@ -185,14 +177,16 @@ synth wasm inspect --wasm my-tool.wasm
 ```
 
 ```go
+import synthwasm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
+
 // fail-closed：注册前必须通过受信钉扎公钥的 Ed25519 签名校验
-if err := synth.WASMVerifySignature(wasmBytes, sig, pinnedPubKey); err != nil {
+if err := synthwasm.VerifySignature(wasmBytes, sig, pinnedPubKey); err != nil {
     log.Fatalf("拒绝加载未受信 WASM 工件: %v", err)
 }
-sandbox := synth.NewWASMSandbox(synth.DefaultWASMSandboxConfig())
+sandbox := synthwasm.NewSandbox(synthwasm.DefaultSandboxConfig())
 defer sandbox.Close()
 
-adapter := synth.NewWASMToolAdapter(sandbox)
+adapter := synthwasm.NewWASMToolAdapter(sandbox)
 if err := adapter.RegisterTool(ctx, meta, wasmBytes); err != nil {
     log.Fatal(err)
 }
@@ -205,7 +199,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // 直接注册进 synth.ToolRegistry
 
 诚实是 API 表面的一部分，以下三项明确不上卖点表：
 
-- **世界模型维持 opt-in**：`synth.WithWorldModel()` 默认关闭——预注册 A/B 实验跑完 112 对（A 89/112 vs B 95/112，+5.4pp，McNemar p=0.1796），未达到 +15pp 且 p<0.05 的预设门槛，翻默认已正式否决（[docs/降级豁免登记-V7弧线.md](docs/降级豁免登记-V7弧线.md) E-1）。
+- **世界模型已迁出主仓至 `contrib/worldmodel/`**：预注册 A/B 实验跑完 112 对（A 89/112 vs B 95/112，+5.4pp，McNemar p=0.1796），未达到 +15pp 且 p<0.05 的预设门槛，翻默认已正式否决，并于 v9.0.0 迁入独立归档 `contrib/worldmodel/`（[docs/降级豁免登记-V7弧线.md](docs/降级豁免登记-V7弧线.md) E-1）。
 - **`EnhancedPlanner` 已于 v8.0.0 从公共 `pkg/` 移除**：其递归分解策略在短程 ReAct 任务上实测**反向显著 −47.8pp（p=0.001）**（[docs/archive/v7.2-验收实验报告.md](docs/archive/v7.2-验收实验报告.md)）。v8.0.0 已正式切除其公共导出，并通过 `pkg/v8_cut_scope_test.go` 锁死防复辟回归门。
 - **Agent 自写工具仍属研究阻塞**：安全沙箱这一半是真实可运行的——WASM 工具必须在 Ed25519 验签通过后于 `wazero` 沙箱内隔离执行、宿主零编译零加载；但“让 Agent 自主产出生产级 WASM 工具”的生成器尚未生产化。
 
@@ -231,7 +225,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // 直接注册进 synth.ToolRegistry
 ```text
 Mirelth-Synth/
 ├── synth/                  # 核心 Go 框架主模块（github.com/Mirelth/Mirelth-Synth/v9）
-│   ├── pkg/                # v8.0 瘦身后的唯一公共 API 入口
+│   ├── pkg/                # v9.0 极简兼容核心门面（143 符号 + 模块化轻量子包）
 │   ├── internal/           # ReAct 微内核、A2A、记忆、工具、Pool、安全、OTel
 │   ├── cmd/synth/          # CLI（init / run / migrate / a2a / doctor / profile / mcp / ...）
 │   ├── cmd/studio/         # 可选可视化学习与追踪面板（:8090）

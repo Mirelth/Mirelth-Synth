@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"flag"
 	"fmt"
 	"net/http"
@@ -40,8 +41,9 @@ func runStudio(args []string) error {
 	defer func() { _ = cleanup() }()
 
 	srv := &http.Server{
-		Addr:    *addr,
-		Handler: wrapStudioAuth(handler, *token),
+		Addr:              *addr,
+		Handler:           wrapStudioAuth(handler, *token),
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)
@@ -82,7 +84,9 @@ func wrapStudioAuth(next http.Handler, token string) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer "+token {
+		expected := "Bearer " + token
+		got := r.Header.Get("Authorization")
+		if len(got) != len(expected) || subtle.ConstantTimeCompare([]byte(got), []byte(expected)) != 1 {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))

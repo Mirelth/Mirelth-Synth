@@ -21,15 +21,21 @@ RUN go mod download
 COPY . .
 ENV CGO_ENABLED=0
 # -trimpath：剔除构建机绝对路径，产物可复现（与 synth/Dockerfile 同口径）
-RUN go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.revision=${REVISION}" -o /bin/app ./synth/cmd/synth/
+RUN go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" -o /bin/app ./synth/cmd/synth/
 
-# SBOM 和 provenance labels (OCI image spec)
+# 待补：pin 到 digest，例如 alpine:3.20@sha256:<digest>
+FROM alpine:3.20
+ARG VERSION=dev
+ARG REVISION=unknown
+ARG SBOM_PATH=""
+
+# SBOM 和 provenance labels (OCI image spec，须置于最终镜像阶段)
 LABEL org.opencontainers.image.title="Synth"
 LABEL org.opencontainers.image.description="General-purpose Go Agent Framework"
 LABEL org.opencontainers.image.vendor="Synth"
 LABEL org.opencontainers.image.version="${VERSION}"
 LABEL org.opencontainers.image.revision="${REVISION}"
-LABEL org.opencontainers.image.source="https://github.com/synth/synth"
+LABEL org.opencontainers.image.source="https://github.com/Mirelth/Mirelth-Synth"
 
 # SBOM 引用标签（在 CI 中生成后注入）
 LABEL org.opencontainers.image.base.digest=""
@@ -37,8 +43,6 @@ LABEL com.synth.sbom="${SBOM_PATH}"
 LABEL com.synth.sbom.format="cyclonedx-json"
 LABEL com.synth.build.timestamp=""
 
-# 待补：pin 到 digest，例如 alpine:3.20@sha256:<digest>
-FROM alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata
 
 # 安全加固：用户必须在最终阶段创建（builder 阶段的 /etc/passwd 不跨阶段继承，
@@ -48,7 +52,6 @@ RUN addgroup -S app && adduser -S app -G app
 COPY --from=builder /bin/app /usr/local/bin/app
 
 # 嵌入 SBOM 文件到镜像文件系统
-ARG SBOM_PATH=""
 COPY ${SBOM_PATH:-/dev/null} /opt/sbom.json
 
 USER app

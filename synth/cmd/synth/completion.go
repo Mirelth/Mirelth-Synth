@@ -18,7 +18,7 @@ Shells:
 
 Examples:
   synth completion bash > /etc/bash_completion.d/synth
-  synth completion zsh > ~/.zsh/completions/_ap
+  synth completion zsh > ~/.zsh/completions/_synth
   synth completion fish > ~/.config/fish/completions/synth.fish
 `)
 		return nil
@@ -39,12 +39,12 @@ Examples:
 }
 
 const bashCompletion = `# Bash completion for synth
-_ap() {
+_synth() {
     local cur prev commands
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    commands="init run studio test mcp plugin doctor completion version"
+    commands="start init run studio loop test config mcp plugin skill profile a2a wasm migrate create-edge-agent doctor completion version"
 
     if [[ ${COMP_CWORD} -eq 1 ]]; then
         COMPREPLY=($(compgen -W "${commands}" -- ${cur}))
@@ -61,7 +61,7 @@ _ap() {
             return 0
             ;;
         studio)
-            COMPREPLY=($(compgen -W "--addr --port --demo --help -h" -- ${cur}))
+            COMPREPLY=($(compgen -W "--addr --token --demo --checkpoint-db --eval-dir --wasm-dir --help -h" -- ${cur}))
             return 0
             ;;
         test)
@@ -90,20 +90,29 @@ _ap() {
             ;;
     esac
 }
-complete -F _ap synth
+complete -F _synth synth
 `
 
 const zshCompletion = `#compdef synth
 
-_ap() {
+_synth() {
     local -a commands
     commands=(
+        'start:create and run an agent in one step'
         'init:create a new agent project'
         'run:build and run the current project'
         'studio:start offline DevUI'
+        'loop:ReAct loop engineering'
         'test:run eval test suite'
+        'config:manage configuration'
         'mcp:manage MCP servers'
         'plugin:manage plugins'
+        'skill:manage evolved skills'
+        'profile:display agent growth profile'
+        'a2a:A2A protocol interop'
+        'wasm:WASM plugin supply-chain toolchain'
+        'migrate:rewrite module import paths for next major'
+        'create-edge-agent:create an Edge Agent project'
         'doctor:health check'
         'completion:generate shell completion scripts'
         'version:show version'
@@ -134,7 +143,11 @@ _ap() {
                 studio)
                     _arguments \
                         '--addr[listen address]:addr:' \
+                        '--token[optional bearer token]:token:' \
                         '--demo[run with demo data]' \
+                        '--checkpoint-db[read-only sqlite checkpoint db]:path:_files' \
+                        '--eval-dir[eval json reports directory]:dir:_directories' \
+                        '--wasm-dir[local wasm artifacts directory]:dir:_directories' \
                         '(-h --help)'{-h,--help}'[show help]'
                     ;;
                 test)
@@ -160,18 +173,27 @@ _ap() {
     esac
 }
 
-_ap "$@"
+_synth "$@"
 `
 
 const fishCompletion = `# Fish completion for synth
 
 # Subcommands
+complete -c synth -n '__fish_use_subcommand' -a start -d 'create and run an agent in one step'
 complete -c synth -n '__fish_use_subcommand' -a init -d 'create a new agent project'
 complete -c synth -n '__fish_use_subcommand' -a run -d 'build and run the current project'
 complete -c synth -n '__fish_use_subcommand' -a studio -d 'start offline DevUI'
+complete -c synth -n '__fish_use_subcommand' -a loop -d 'ReAct loop engineering'
 complete -c synth -n '__fish_use_subcommand' -a test -d 'run eval test suite'
+complete -c synth -n '__fish_use_subcommand' -a config -d 'manage configuration'
 complete -c synth -n '__fish_use_subcommand' -a mcp -d 'manage MCP servers'
 complete -c synth -n '__fish_use_subcommand' -a plugin -d 'manage plugins'
+complete -c synth -n '__fish_use_subcommand' -a skill -d 'manage evolved skills'
+complete -c synth -n '__fish_use_subcommand' -a profile -d 'display agent growth profile'
+complete -c synth -n '__fish_use_subcommand' -a a2a -d 'A2A protocol interop'
+complete -c synth -n '__fish_use_subcommand' -a wasm -d 'WASM plugin supply-chain toolchain'
+complete -c synth -n '__fish_use_subcommand' -a migrate -d 'rewrite module import paths for next major'
+complete -c synth -n '__fish_use_subcommand' -a create-edge-agent -d 'create an Edge Agent project'
 complete -c synth -n '__fish_use_subcommand' -a doctor -d 'health check'
 complete -c synth -n '__fish_use_subcommand' -a completion -d 'generate shell completions'
 complete -c synth -n '__fish_use_subcommand' -a version -d 'show version'
@@ -188,7 +210,11 @@ complete -c synth -n '__fish_seen_subcommand_from run' -s h -l help -d 'show hel
 
 # studio options
 complete -c synth -n '__fish_seen_subcommand_from studio' -l addr -d 'listen address'
+complete -c synth -n '__fish_seen_subcommand_from studio' -l token -d 'optional bearer token'
 complete -c synth -n '__fish_seen_subcommand_from studio' -l demo -d 'run with demo data'
+complete -c synth -n '__fish_seen_subcommand_from studio' -l checkpoint-db -d 'read-only sqlite checkpoint db'
+complete -c synth -n '__fish_seen_subcommand_from studio' -l eval-dir -d 'eval json reports directory'
+complete -c synth -n '__fish_seen_subcommand_from studio' -l wasm-dir -d 'local wasm artifacts directory'
 complete -c synth -n '__fish_seen_subcommand_from studio' -s h -l help -d 'show help'
 
 # test options

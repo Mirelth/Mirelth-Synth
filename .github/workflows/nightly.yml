@@ -15,7 +15,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Download dependencies
         run: go mod download
@@ -38,7 +38,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Run govulncheck
         run: |
@@ -72,7 +72,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Check for outdated dependencies
         run: |
@@ -86,13 +86,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # 构建上下文必须是仓库根：go.mod / go.work 在根，且 Dockerfile.prod
-      # 使用 COPY go.mod go.sum ./ 与 go build ./synth/cmd/admin/。
+      # 使用 COPY go.mod go.sum ./ 与 go build ./synth/cmd/studio/。
       # 在 synth/ 子目录构建会因 context 中缺少 go.mod 直接失败。
       - name: Build Docker image
         run: docker build -f synth/Dockerfile.prod . --tag synth:nightly
 
       - name: Verify image
-        run: docker run --rm --entrypoint sh synth:nightly -c 'test -x /usr/local/bin/synth-admin && echo "Docker image OK"'
+        run: docker run --rm --entrypoint sh synth:nightly -c 'test -x /usr/local/bin/synth-studio && echo "Docker image OK"'
 
   chaos-engineering:
     name: Chaos Engineering Nightly
@@ -102,21 +102,17 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Download dependencies
         working-directory: synth
         run: go mod download
 
-      - name: Run chaos engineering tests
-        working-directory: synth
-        run: |
-          go test -v -race -count=1 -timeout=10m ./internal/chaos/... 2>&1 | tee chaos-report.txt
-
+      # 注：internal/chaos 已于 v9.0 迁至独立归档模块 contrib/chaos/，nightly 保留 soak 压测。
       - name: Run soak test (short mode)
         working-directory: synth
         run: |
-          go test -v -race -count=1 -timeout=5m -run TestSoak ./internal/llm/soak/... 2>&1 | tee -a chaos-report.txt || true
+          go test -v -race -count=1 -timeout=5m -run TestSoak ./internal/llm/soak/... 2>&1 | tee chaos-report.txt || true
 
       - name: Upload chaos report
         if: always()
@@ -151,7 +147,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Download dependencies
         run: go mod download
@@ -191,7 +187,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       - name: Download dependencies
         working-directory: synth
@@ -251,7 +247,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.12'
 
       # R4 冻结门：题面与台账 sha256 对账，任何漂移先红再说
       - name: 题面冻结门（eval-manifest verify）
@@ -265,9 +261,9 @@ jobs:
         run: |
           STAMP=$(date -u +%Y%m%d)
           mkdir -p synth/bench/results/s0
-          go run ./bench/eval-real --mode external --set external-general-v1.json --holdout \
+          go run ./synth/bench/eval-real --mode external --set external-general-v1.json --holdout \
             --out synth/bench/results/s0/external-general-holdout-$STAMP.json
-          go run ./bench/eval-real --mode judge --set judge-calibration-v1.json --holdout \
+          go run ./synth/bench/eval-real --mode judge --set judge-calibration-v1.json --holdout \
             --out synth/bench/results/s0/judge-calibration-holdout-$STAMP.json
 
       - name: Upload S0 real-track reports

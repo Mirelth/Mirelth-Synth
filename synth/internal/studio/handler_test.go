@@ -238,3 +238,17 @@ func TestWithCluster_Injection(t *testing.T) {
 		t.Errorf("注入服务未生效: LeaderID = %q, want real-node", status.LeaderID)
 	}
 }
+
+func TestHealthEndpoints(t *testing.T) {
+	h := NewStudioHandler()
+	for _, path := range []string{"/health", "/healthz", "/api/health"} {
+		rec := doJSON(t, h, "GET", path, "")
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s 状态码 = %d, want 200", path, rec.Code)
+		}
+		body := decode[map[string]string](t, rec)
+		if body["status"] != "ok" {
+			t.Errorf("GET %s status = %q, want ok", path, body["status"])
+		}
+	}
+}

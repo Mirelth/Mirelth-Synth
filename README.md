@@ -9,7 +9,7 @@
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="Latest release"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[中文说明 (README.zh-CN.md)](README.zh-CN.md) · [v8.1.0 Release Notes](docs/archive/发布说明-v8.1.0.md) · [Benchmark Report](docs/benchmark-report-v8.md) · [5-Minute Quickstart](synth/docs/getting-started/five-minutes.md) · [Architecture](docs/架构图.md)
+[中文说明 (README.zh-CN.md)](README.zh-CN.md) · [v9.0.0 Release Notes](synth/docs/CHANGELOG-v9.0.md) · [Benchmark Report](docs/benchmark-report-v8.md) · [5-Minute Quickstart](synth/docs/getting-started/five-minutes.md) · [Architecture](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">
@@ -44,7 +44,7 @@ CGO_ENABLED=0 go run ./ecosystem/examples/secops-audit --dir ./ecosystem/example
 
 Synth is built for teams shipping **embedded, intranet, high-concurrency, or security-sensitive AI agents** in Go — not for chasing every new Python notebook abstraction.
 
-| Dimension | Synth v8.1 | Typical Python Frameworks |
+| Dimension | Synth v9.0 | Typical Python Frameworks |
 |---|---|---|
 | **Deployment** | One static `CGO_ENABLED=0` binary + embedded SQLite (zero Python/Docker/DB required) | Python runtime, virtualenv, Docker, external Redis/Postgres |
 | **Security boundary (INV-0)** | Host never compiles or loads agent code; plugins require Ed25519 signature + pinned key inside `wazero` WASM sandbox; fail-closed path/symlink jail | Arbitrary `exec()` / subprocess unless you build your own sandbox |
@@ -57,7 +57,7 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ---
 
-## Core v8.1 capabilities
+## Core v9.0 capabilities
 
 - **Typed Go DX & `synth/pkg/core`** — Import `synth/pkg/core` (zero `grpc`/`wazero`/`pgx`/`yaml`), build schema-validated tools with `NewTypedTool`, run structured outputs with `RunTyped[T]` + `RunContext`, and stream native Go 1.23+ `iter.Seq2` events (`EventsSeq`).
 - **Durable `StateGraph[S]`, `GraphAgent` & `Runner`** — Type-safe cyclic/HITL workflows via `StateGraph[S]`, first-class `GraphAgent`, and session-scoped `Runner` backed by `SQLiteSessionHistoryStore` (`modernc.org/sqlite`) alongside per-turn SQLite/etcd/Redis checkpoints.
@@ -69,15 +69,15 @@ Synth is built for teams shipping **embedded, intranet, high-concurrency, or sec
 
 ---
 
-## Code examples (v8.1 public API)
+## Code examples (v9.0 public API)
 
 Import the recommended lightweight core package `synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core"` (zero `grpc` / `wazero` / `pgx` / `yaml`), or pick focused subpackages as needed:
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm` — 209 transitive packages, zero third-party heavy deps (stdlib only)
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core` — 291 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml` (includes `StateGraph[S]`, `GraphAgent[S]`, `Runner`, `EventsSeq`, `AG-UI`)
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm` — 270 transitive packages (`wazero` sandbox + Ed25519 signature verification)
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a` — 360 transitive packages (A2A HTTP JSON-RPC + gRPC transport)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/llm` — zero third-party heavy deps (stdlib only)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/core` — 273 transitive packages, zero `grpc` / `wazero` / `pgx` / `yaml` (includes `StateGraph[S]`, `GraphAgent[S]`, `Runner`, `EventsSeq`, `AG-UI`)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm` — `wazero` sandbox + Ed25519 signature verification
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a` — A2A HTTP JSON-RPC + persistent task store
 - `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/studio` — embeddable zero-Node offline DevUI
-- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg` — full compatibility umbrella package (490 transitive packages)
+- `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg` — slimmed compatibility facade (143 exported symbols, 269 transitive packages)
 
 ### 1. Minimal agent (`synth/pkg/core`)
 
@@ -123,59 +123,49 @@ http.Handle("/agui", synth.NewAGUIHandler(agent, synth.WithAGUICORS("https://app
 log.Fatal(http.ListenAndServe(":8090", nil))
 ```
 
-### 3. Tools + embedded memory + concurrent Pool / DAG
+### 3. Tools + in-memory store (`synth/pkg/core`)
 
 ```go
 registry, err := synth.DefaultToolkit(synth.ToolkitConfig{RootDir: ".", EnableFS: true, EnableShell: true})
 if err != nil {
     log.Fatal(err)
 }
-mem, err := synth.WithInMemory() // or synth.NewSQLiteMemory("./agent.db")
-if err != nil {
-    log.Fatal(err)
-}
-defer mem.Close()
+mem := synth.NewInMemoryStore()
 
 agent, err := synth.NewAgent("CodingAssistant", "", provider,
     synth.WithMaxTurns(20),
     synth.WithToolkit(registry),
     synth.WithMemory(mem),
 )
-
-// Concurrent multi-agent Pool scheduling
-pool := synth.NewPool(synth.PoolConfig{MaxConcurrency: 5})
-defer pool.Close()
-pool.SetModel(provider)
-results, err := pool.Dispatch(ctx, []synth.TaskConfig{
-    {ID: "t1", Title: "Review", Prompt: "Review main.go"},
-    {ID: "t2", Title: "Tests", Prompt: "Summarize test coverage"},
-})
+if err != nil {
+    log.Fatal(err)
+}
+_ = agent
 ```
 
-### 4. A2A interop with persistent task store & crash recovery
+### 4. A2A interop with persistent task store & crash recovery (`synth/pkg/a2a`)
 
 ```go
+import a2a "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/a2a"
+
 // Server side: atomic disk persistence + automatic resume after process restart
-store, err := synth.NewA2AFileTaskStore("./a2a-tasks")
+store, err := a2a.NewFileTaskStore("./a2a-tasks")
 if err != nil {
     log.Fatal(err)
 }
-srv, err := synth.NewOpenInteropServer(card, cfg).WithExecutor(myExecutor).WithTaskStore(store)
-if err != nil {
-    log.Fatal(err)
-}
+srv := a2a.NewOpenInteropServer(card, cfg).WithExecutor(myExecutor).WithTaskStore(store)
 resumed := srv.ResumePendingTasks()
 fmt.Printf("resumed %d in-flight A2A tasks\n", resumed)
 
 // Client side: delegate a task to a peer agent
-client := synth.NewOpenInteropClient("https://peer.example.com")
-task, err := client.SendTask(ctx, synth.OpenMessage{
+client := a2a.NewOpenInteropClient("https://peer.example.com")
+task, err := client.SendTask(ctx, a2a.OpenMessage{
     Role:  "user",
-    Parts: []synth.OpenPart{{Type: "text", Text: "Summarize this repository"}},
+    Parts: []a2a.OpenPart{{Type: "text", Text: "Summarize this repository"}},
 })
 ```
 
-### 5. Signed `wazero` WASM tool sandbox (INV-0)
+### 5. Signed `wazero` WASM tool sandbox (INV-0, `synth/pkg/wasm`)
 
 ```bash
 # CLI signing / inspection / scaffolding workflow (TinyGo or Rust)
@@ -187,14 +177,16 @@ synth wasm inspect --wasm my-tool.wasm
 ```
 
 ```go
+import synthwasm "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg/wasm"
+
 // Fail-closed: verify Ed25519 signature against a pinned public key before registering
-if err := synth.WASMVerifySignature(wasmBytes, sig, pinnedPubKey); err != nil {
+if err := synthwasm.VerifySignature(wasmBytes, sig, pinnedPubKey); err != nil {
     log.Fatalf("untrusted WASM artifact rejected: %v", err)
 }
-sandbox := synth.NewWASMSandbox(synth.DefaultWASMSandboxConfig())
+sandbox := synthwasm.NewSandbox(synthwasm.DefaultSandboxConfig())
 defer sandbox.Close()
 
-adapter := synth.NewWASMToolAdapter(sandbox)
+adapter := synthwasm.NewWASMToolAdapter(sandbox)
 if err := adapter.RegisterTool(ctx, meta, wasmBytes); err != nil {
     log.Fatal(err)
 }
@@ -207,7 +199,7 @@ wasmTool, err := adapter.AsTool(meta.Name) // register directly into synth.ToolR
 
 Honesty is part of the API surface. Three capabilities are intentionally kept off the selling points:
 
-- **The world model stays opt-in.** `synth.WithWorldModel()` remains disabled by default: the pre-registered A/B experiment ran 112 pairs (A 89/112 vs B 95/112, +5.4pp, McNemar p=0.1796) and missed the +15pp & p<0.05 gate, so flipping the default was formally rejected ([docs/降级豁免登记-V7弧线.md](docs/降级豁免登记-V7弧线.md), E-1).
+- **The world model was moved out of core to `contrib/worldmodel/`.** The pre-registered A/B experiment ran 112 pairs (A 89/112 vs B 95/112, +5.4pp, McNemar p=0.1796) and missed the +15pp & p<0.05 gate, so flipping the default was formally rejected and v9.0.0 extracted it to standalone `contrib/worldmodel/` ([docs/降级豁免登记-V7弧线.md](docs/降级豁免登记-V7弧线.md), E-1).
 - **`EnhancedPlanner` was removed from `pkg/` in v8.0.0.** Its recursive decomposition measured **−47.8pp (p=0.001)** on short-horizon ReAct tasks ([docs/archive/v7.2-验收实验报告.md](docs/archive/v7.2-验收实验报告.md)). Rather than keeping a proven-negative feature on the public surface, v8.0.0 removed its public exports and locked an anti-resurrection guard in `pkg/v8_cut_scope_test.go`.
 - **Agent-authored tools are research-blocked.** The isolation half is production-real — untrusted WASM tools only run inside the Ed25519-verified `wazero` sandbox and the host never compiles or loads agent code — while autonomous code generation of production-grade WASM tools remains research-stage.
 
@@ -233,7 +225,7 @@ Run from the repository root (`cd synth` or direct path as shown):
 ```text
 Mirelth-Synth/
 ├── synth/                  # Core Go framework module (github.com/Mirelth/Mirelth-Synth/v9)
-│   ├── pkg/                # Slimmed v8.0 public API surface (single import point)
+│   ├── pkg/                # Slimmed v9.0 public API (143 compat symbols + focused subpackages)
 │   ├── internal/           # ReAct microkernel, A2A, memory, tools, pool, security, OTel
 │   ├── cmd/synth/          # CLI (init / run / migrate / a2a / doctor / profile / mcp / ...)
 │   ├── cmd/studio/         # Optional visual learning & trace dashboard (:8090)

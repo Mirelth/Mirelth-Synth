@@ -25,7 +25,7 @@
 ### 1. 安装 CLI
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 
 synth version        # 验证安装
 ```
@@ -56,7 +56,7 @@ go run .                                          # 或 synth run（构建 + 热
 ### 3. 作为库使用
 
 ```bash
-go get github.com/Mirelth/Mirelth-Synth/v8@latest
+go get github.com/Mirelth/Mirelth-Synth/v9@latest
 ```
 
 ```go
@@ -67,7 +67,7 @@ import (
     "fmt"
     "os"
 
-    synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+    synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -103,12 +103,13 @@ func main() {
 
 **一句话**：Synth 让你专注 Agent 的业务逻辑，基础设施我们包了。
 
-### 🧭 v8.0 与历史版本实况（真正发布了什么）
+### 🧭 v9.0 与历史版本实况（真正发布了什么）
 
 版本事实以 [`docs/版本规范.md`](docs/版本规范.md) 与 [`docs/能力清单.md`](../docs/能力清单.md) 为准，下表为摘要。
 
 | 版本 | 交付内容 |
 |------|----------|
+| **v9.0.0** | SIV `/v9` 模块路径升级；9 个重型外围包（含 `worldmodel/`）迁至独立 `contrib/`；`internal/agent/` 收敛至 **12** 个子目录；伞包 `synth/pkg` 瘦身至 **143** 符号（269 传递依赖）并推荐 `pkg/{core,llm,a2a,wasm,skills,eval,studio,logger}`；测试提纯（-2,567 行）；归档 38 篇历史文档并固化 4 项架构防膨胀预算门禁 |
 | **v8.0.0** | SIV `/v8` 升级与 `pkg/` 公共面瘦身（移除 13 个零采用周边导出与已证伪 `EnhancedPlanner`，转正保留 `pkg/wasm.go` 与 `pkg/otel.go`）；新增 A2A 双协议面任务持久化与重启恢复、Go `iter.Seq2` `EventsSeq` + 标准 **AG-UI** SSE 协议适配层、单二进制安全巡检标杆应用 `secops-audit`；Go 最低版本放宽至 `1.26.0` |
 | **v7.9.1** | 改名发布：模块路径 `github.com/Mirelth/Mirelth-Synth/v7`、`package synth`、CLI `synth`、`.synth.yaml` / `SYNTH_*` 环境变量前缀、CRD group `synth.dev`、分发名 `mirelth-synth` / `@mirelth/synth`；新增迁移指南与 `scripts/migrate-to-synth.py`、残留名 CI 门禁、品牌图片物料重绘 |
 | **v7.8.0** | 累计发布 7.6–7.8：英文前门、clean-room CI、API 表面冻结、A2A 跨进程互操作、WASM 供应链签名 demo、v8.0 废弃标记 + `synth migrate`、默认安全加固 |
@@ -122,9 +123,9 @@ func main() {
 
 诚实是 API 表面的一部分，以下三项不上卖点表：
 
-- **世界模型维持 opt-in**：`WithWorldModel()` 默认仍关闭——预注册实验跑完 112 对，
+- **世界模型已迁出主仓至 `contrib/worldmodel/`**：预注册实验跑完 112 对，
   A 89/112 vs B 95/112（+5.4pp，McNemar p=0.1796），门（+15pp 且 p<0.05）未达，
-  翻默认已正式否决（[docs/降级豁免登记-V7弧线.md](../docs/降级豁免登记-V7弧线.md) E-1）。
+  翻默认已正式否决，并于 v9.0.0 迁入 `contrib/worldmodel/`（[docs/降级豁免登记-V7弧线.md](../docs/降级豁免登记-V7弧线.md) E-1）。
 - **`EnhancedPlanner` 不是卖点**：其递归分解策略在 v7.2 验收实验中短程 ReAct 任务上
   **反向显著 −47.8pp（p=0.001）**（[docs/v7.2-验收实验报告.md](../docs/archive/v7.2-验收实验报告.md)）。
   它以 `Experimental` 身份附带规划预算护栏存在，不作头条能力。
@@ -202,19 +203,19 @@ Sandbox/ACL、A2A 协议互操作（`synth a2a interop-check`）、可复现评�
 
 ```
 synth/
-├── cmd/synth/              # CLI (init/run/debug/loop/cluster/marketplace/autonomy/skill/a2a/realtime/...)
+├── cmd/synth/              # CLI (start/init/run/studio/loop/test/config/mcp/plugin/skill/profile/a2a/wasm/migrate/doctor/...)
 ├── internal/
-│   ├── agent/           # ReAct 引擎 + 编排 + 协议式微内核
+│   ├── agent/           # ReAct 引擎 + 协议式微内核（12 个高内聚子目录）
 │   │   ├── a2a/         # Agent2Agent 协议
-│   │   ├── planning/ reflection/ tool_learning/ learning/
-│   ├── llm/ memory/ tools/ pool/ persist/ orchestration/
-│   ├── guardrail/ security/ metrics/ observability/ events/ config/
-│   └── ...              # admin / debugger / chaos / health / logger / governance / ...
-├── pkg/                 # 公共 API 重导出
+│   │   └── planning/ stategraph/ skills/ multimodal/ transport/ ...
+│   ├── llm/ memory/ tools/ pool/ persist/ orchestration/ studio/
+│   └── guardrail/ security/ metrics/ observability/ events/ config/ health/ logger/ governance/ ...
+├── pkg/                 # 极简兼容核心门面（143 符号）+ 模块化轻量子包
 ├── ecosystem/           # 插件 / 示例 / 模板
 ├── operator/            # Kubernetes Operator (CRD + HPA)
 ├── bench/               # 性能基准 / 评测套件 / soak
-├── docs/                # 概念 / 指南 / API 参考 / 路线图
+├── docs/                # 概念 / 指南 / API 参考 / 变更记录
+├── ../contrib/          # 独立归档外围扩展（cluster/chaos/debugger/learning/autonomy/realtime/marketplace/admin/worldmodel）
 └── ../docs/             # 仓库级文档权威索引、路线图与归档
 ```
 

@@ -34,12 +34,6 @@ FAIL_THRESHOLD=20
 # Format: "benchmark_pattern:baseline_ns_op"
 # 数值取自对应基线文件（默认 2026-Q4.json v4.0.0）。
 declare -A BASELINES=(
-  # cluster: ConsistentHash GetNode
-  ["BenchmarkConsistentHash_GetNode/Nodes_10"]=20.18
-  ["BenchmarkConsistentHash_GetNode/Nodes_50"]=26.53
-  # cluster: DistributedState SetGet sub-benchmarks
-  ["BenchmarkDistributedState_SetGet/Set"]=96.32
-  ["BenchmarkDistributedState_SetGet/Get"]=53.03
   # capacity: AgentRun
   ["BenchmarkAgentRun"]=3387
   # capacity: MemoryStore Search & Add
@@ -64,10 +58,6 @@ declare -A BASELINES=(
 
 # Human-readable labels for reporting
 declare -A LABELS=(
-  ["BenchmarkConsistentHash_GetNode/Nodes_10"]="ConsistentHash GetNode(10)"
-  ["BenchmarkConsistentHash_GetNode/Nodes_50"]="ConsistentHash GetNode(50)"
-  ["BenchmarkDistributedState_SetGet/Set"]="DistributedState Set"
-  ["BenchmarkDistributedState_SetGet/Get"]="DistributedState Get"
   ["BenchmarkAgentRun"]="AgentRun"
   ["BenchmarkMemoryStore/Search"]="MemoryStore Search"
   ["BenchmarkMemoryStore/Add"]="MemoryStore Add"

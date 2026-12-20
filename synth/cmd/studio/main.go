@@ -24,6 +24,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"flag"
 	"fmt"
 	"log"
@@ -39,6 +40,9 @@ import (
 	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/persist"
 	"github.com/Mirelth/Mirelth-Synth/v9/synth/internal/studio"
 )
+
+// Version 由发布构建经 -ldflags="-X main.Version=..." 注入。
+var Version = "dev"
 
 // studioDataDir Studio 本地持久化目录（var 便于测试注入临时目录）。
 var studioDataDir = ".synth-studio"
@@ -85,12 +89,17 @@ func main() {
 	handler := buildStudioHandler(*demo, checkpointService(store))
 
 	server := &http.Server{
-		Addr:    *addr,
-		Handler: withOptionalAuth(handler, *token),
+		Addr:              *addr,
+		Handler:           withOptionalAuth(handler, *token),
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		fmt.Printf("Studio 后端监听于 %s\n", *addr)
+		if Version != "" {
+			fmt.Printf("Studio 后端 (%s) 监听于 %s\n", Version, *addr)
+		} else {
+			fmt.Printf("Studio 后端监听于 %s\n", *addr)
+		}
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("服务器启动失败: %v", err)
 		}
@@ -184,8 +193,9 @@ func withOptionalAuth(next http.Handler, token string) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		expected := "Bearer " + token
 		auth := r.Header.Get("Authorization")
-		if auth != "Bearer "+token {
+		if len(auth) != len(expected) || subtle.ConstantTimeCompare([]byte(auth), []byte(expected)) != 1 {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))

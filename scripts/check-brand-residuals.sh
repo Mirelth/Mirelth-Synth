@@ -28,6 +28,7 @@ PATTERN='agent[p]rimordia|[G]leamseekers|agent\.primordia\.dev|\.ap\.(yaml|json)
 EXCLUDES=(
   --exclude-dir=.git
   --exclude-dir=.hg
+  --exclude-dir=.tower
   --exclude-dir=.workbuddy-ai
   --exclude-dir=.codebuddy
   --exclude-dir=.thinkrail

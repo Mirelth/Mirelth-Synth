@@ -28,12 +28,12 @@ my-agent/
 mkdir my-agent && cd my-agent
 go mod init my-agent
 
-go get github.com/Mirelth/Mirelth-Synth/v8@latest
+go get github.com/Mirelth/Mirelth-Synth/v9@latest
 ```
 
 `go get` resolves the framework (and its dependencies) from the module proxy and records the
 current released version in `go.mod`. The import path you will use is
-`github.com/Mirelth/Mirelth-Synth/v8/synth/pkg` — the `/synth`
+`github.com/Mirelth/Mirelth-Synth/v9/synth/pkg` — the `/synth`
 segment is part of it because the code lives in the `synth/` subdirectory.
 
 ## Step 2 — Define tools
@@ -49,7 +49,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 // WeatherTool answers weather questions for a city.
@@ -124,7 +124,7 @@ import (
 	"os"
 	"strings"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 )
 
 func main() {
@@ -310,7 +310,7 @@ alerting without touching the loop.
 ### Inspect and resume
 
 ```bash
-synth debug            # debug server on http://localhost:6060
+synth studio           # offline DevUI on http://localhost:8090
 synth loop trace       # replay a ReAct execution trace
 synth loop resume      # resume from the last checkpoint
 ```
@@ -319,12 +319,11 @@ synth loop resume      # resume from the last checkpoint
 
 Two capabilities are intentionally **not** part of this path:
 
-- The **world model** (`synth.WithWorldModel()`) is opt-in and off by default: the
+- The **world model** was moved out of core to standalone `contrib/worldmodel/` in v9.0.0: the
   pre-registered experiment did not clear its gate (+5.4pp, p=0.1796), so the default was
   not flipped.
-- `synth.NewEnhancedPlanner()` ships as `Experimental` with planning-budget guardrails because
-  its recursive decomposition measured **−47.8pp (p=0.001)** on short-horizon ReAct tasks.
-  Do not reach for it to make a simple agent "smarter".
+- `EnhancedPlanner` was removed from `pkg/` in v8.0.0 because its recursive decomposition
+  measured **−47.8pp (p=0.001)** on short-horizon ReAct tasks.
 
 Agent-authored tools are likewise research-blocked: the WASM sandbox and signature
 verification exist, but there is no production tool *generator* yet.

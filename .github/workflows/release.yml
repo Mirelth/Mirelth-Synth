@@ -339,7 +339,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # 注入版本号：Dockerfile.prod 原先用 `git describe`，但 .dockerignore 排除了
-          # .git，容器内必然回退为 "dev" —— 镜像内 synth-admin 版本号恒为 dev。
+          # .git，容器内必然回退为 "dev" —— 镜像内 synth-studio 版本号恒为 dev。
           build-args: |
             VERSION=${{ github.ref_name }}
           cache-from: type=gha

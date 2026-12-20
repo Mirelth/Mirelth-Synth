@@ -21,7 +21,7 @@ The framework is published as a regular Go module, so the CLI installs straight 
 module proxy — **no clone, no `replace` directive, no local build**:
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 ```
 
 Verify:

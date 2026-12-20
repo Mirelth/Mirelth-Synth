@@ -12,7 +12,7 @@ Create and run your first Synth agent in five minutes — **without an API key**
 ## Step 1 — Install the CLI
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 
 synth version
 ```
@@ -144,7 +144,7 @@ single string is your first custom agent.
 
 **Q: How do I see what the agent is doing?**
 `synth loop trace` replays the ReAct execution trace, `synth loop inspect` shows a run in detail,
-`synth debug` starts the debug server on <http://localhost:6060>, and `synth profile` shows the
+`synth studio` starts the offline DevUI on <http://localhost:8090>, and `synth profile` shows the
 agent's growth profile.
 
 **Q: Where is memory stored?**

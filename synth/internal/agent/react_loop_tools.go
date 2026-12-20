@@ -71,6 +71,7 @@ func (a *ReActAgent) executeToolCallsParallel(ctx context.Context, history []Mes
 
 	// 简单的信号量：限制同时在飞的 goroutine 数量
 	sem := make(chan struct{}, maxParallel)
+	execTool := a.buildToolHandler()
 
 	for i := range toolCalls {
 		i := i // 显式捕获
@@ -96,8 +97,14 @@ func (a *ReActAgent) executeToolCallsParallel(ctx context.Context, history []Mes
 					}
 				}
 			}()
-			result, err, latency := a.executeSingleTool(ctx, &tc, turn, cfg, tracer, turnSpan)
-			results[i] = execResult{result: result, err: err, latency: latency, tc: tc}
+			res := execTool(ctx, ToolExecRequest{
+				Call:     &tc,
+				Turn:     turn,
+				Cfg:      cfg,
+				Tracer:   tracer,
+				TurnSpan: turnSpan,
+			})
+			results[i] = execResult{result: res.Result, err: res.Err, latency: res.Latency, tc: tc}
 		}()
 	}
 	wg.Wait()

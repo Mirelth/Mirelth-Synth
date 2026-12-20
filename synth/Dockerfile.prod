@@ -1,10 +1,10 @@
 # ============================================================
-# Synth 生产镜像（Admin HTTP 服务）
+# Synth 生产镜像（Studio HTTP 服务）
 #
 # 构建（必须在仓库根执行）：docker build -f synth/Dockerfile.prod -t synth:prod .
-# 运行：docker run -p 8080:8080 -e ADMIN_TOKEN=xxx synth:prod
+# 运行：docker run -p 8090:8090 -e STUDIO_TOKEN=xxx synth:prod
 #
-# 健康端点：GET /api/health（无需 token）
+# 健康端点：GET /health、/healthz、/api/health（无需 token）
 # 指标端点：由 internal/metrics + otel 暴露（见 deploy/prometheus）
 # ============================================================
 
@@ -31,7 +31,7 @@ COPY . .
 ENV CGO_ENABLED=0
 # -trimpath：剔除构建机绝对路径，产物可复现（与 synth/Dockerfile 同口径）
 RUN go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" \
-    -o /bin/synth-admin ./synth/cmd/admin/
+    -o /bin/synth-studio ./synth/cmd/studio/
 
 # ---- Stage 2: Runtime ----
 # 待补：pin 到 digest，例如 alpine:3.20@sha256:<digest>
@@ -41,17 +41,17 @@ FROM alpine:3.20
 RUN apk add --no-cache wget ca-certificates tzdata && \
     addgroup -S synth && adduser -S synth -G synth
 
-COPY --from=go-builder /bin/synth-admin /usr/local/bin/synth-admin
+COPY --from=go-builder /bin/synth-studio /usr/local/bin/synth-studio
 
 USER synth
 
-EXPOSE 8080
+EXPOSE 8090
 
 # HTTP 就绪/存活探针（不是 pgrep 进程检查）
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/api/health > /dev/null 2>&1 || exit 1
+  CMD wget -qO- http://127.0.0.1:8090/health > /dev/null 2>&1 || exit 1
 
 # 配置通过环境变量注入：
-#   ADDR         监听地址（默认 :8080）
-#   ADMIN_TOKEN  Admin API 访问令牌（必填）
-CMD ["sh", "-c", "exec synth-admin -addr=${ADDR:-:8080} -token=${ADMIN_TOKEN}"]
+#   ADDR          监听地址（默认 :8090）
+#   STUDIO_TOKEN  可选 Bearer 鉴权令牌（兼容回退 ADMIN_TOKEN）
+CMD ["sh", "-c", "exec synth-studio -addr=${ADDR:-:8090} -token=${STUDIO_TOKEN:-${ADMIN_TOKEN:-}}"]
