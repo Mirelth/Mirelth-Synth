@@ -1,6 +1,6 @@
 module github.com/Mirelth/Mirelth-Synth/v9
 
-go 1.26.10
+go 1.26.0
 
 require (
 	github.com/redis/go-redis/v9 v9.21.0
@@ -23,8 +23,8 @@ require (
 )
 
 require (
-	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0
-	github.com/Mirelth/Mirelth-Synth/wasm v0.1.0
+	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.1
+	github.com/Mirelth/Mirelth-Synth/wasm v0.1.1
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coreos/go-semver v0.3.1 // indirect
 	github.com/coreos/go-systemd/v22 v22.5.0 // indirect

@@ -3,7 +3,7 @@ module github.com/Mirelth/Mirelth-Synth/bench/competitors/runners
 go 1.26.11
 
 replace (
-	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0 => ../../../../pgvector
+	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.1 => ../../../../pgvector
 	github.com/Mirelth/Mirelth-Synth/v9 => ../../../..
 	github.com/Mirelth/Mirelth-Synth/wasm => ../../../../wasm
 )
@@ -20,7 +20,7 @@ require (
 	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/auth v0.20.0 // indirect
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
-	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0 // indirect
+	github.com/Mirelth/Mirelth-Synth/pgvector v0.1.1 // indirect
 	github.com/Mirelth/Mirelth-Synth/wasm v0.0.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.1.2 // indirect

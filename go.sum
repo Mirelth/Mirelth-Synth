@@ -2,8 +2,12 @@ github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0 h1:IX+wcCBklIDMUgmiT9CVvISuJBjL
 github.com/Mirelth/Mirelth-Synth/pgvector v0.0.0/go.mod h1:O01LVK5aVd8XtUdI6UfUiShdq44Rx9vUs0FZgVyUgVg=
 github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0 h1:9LfJVH4YNioQl3R/B705dJJFL0ueSe6/eu/6lYwrrds=
 github.com/Mirelth/Mirelth-Synth/pgvector v0.1.0/go.mod h1:s46CA1gvORAEnAfg6PXIHyCs4vLoaJBo4PKA1lR24lM=
+github.com/Mirelth/Mirelth-Synth/pgvector v0.1.1 h1:AuADCnAituILIFzulBplNq79MEFDb3B16IH+eO0Due4=
+github.com/Mirelth/Mirelth-Synth/pgvector v0.1.1/go.mod h1:72du9gDBrXqwMee9SCJhEZwl3XH242xXEPkj72jQGig=
 github.com/Mirelth/Mirelth-Synth/wasm v0.1.0 h1:rvW4o5SIq3yMQ5Sc+KV1qFJQIvf11DrotDPLB2gjvlM=
 github.com/Mirelth/Mirelth-Synth/wasm v0.1.0/go.mod h1:J8yK3/R7zNFY4oyLmWhCvEr3lf9Xbk3+0fEMbvheBS4=
+github.com/Mirelth/Mirelth-Synth/wasm v0.1.1 h1:pNQuvAHgGkvYPKslmy8Q862twtcTs64YwWV1cy1QKfQ=
+github.com/Mirelth/Mirelth-Synth/wasm v0.1.1/go.mod h1:J8yK3/R7zNFY4oyLmWhCvEr3lf9Xbk3+0fEMbvheBS4=
 github.com/bsm/ginkgo/v2 v2.12.0 h1:Ny8MWAHyOepLGlLKYmXG4IEkioBysk6GpaRTLC8zwWs=
 github.com/bsm/ginkgo/v2 v2.12.0/go.mod h1:SwYbGRRDovPVboqFv0tPTcG1sN61LM1Z4ARdbAV9g4c=
 github.com/bsm/gomega v1.27.10 h1:yeMWxP2pV2fG3FgAODIY8EiRE3dy0aeFYt4l7wh6yKA=
