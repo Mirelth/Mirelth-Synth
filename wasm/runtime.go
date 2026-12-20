@@ -85,10 +85,7 @@ func (r *Runtime) CompileModule(ctx context.Context, name string, wasmBytes []by
 	if len(wasmBytes) == 0 {
 		return errors.New("wasm: empty WASM bytes")
 	}
-	if r.sandbox.hasModule(name) {
-		return fmt.Errorf("wasm: module %q already compiled", name)
-	}
-	if err := r.sandbox.load(ctx, name, wasmBytes); err != nil {
+	if err := r.sandbox.loadIfAbsent(ctx, name, wasmBytes); err != nil {
 		return fmt.Errorf("wasm: compile %q: %w", name, err)
 	}
 	return nil

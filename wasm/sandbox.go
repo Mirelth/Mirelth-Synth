@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 )
 
 // SandboxConfig WASM 沙箱配置。
@@ -154,26 +153,48 @@ func (s *Sandbox) Load(name string, wasmBytes []byte) error {
 	return s.load(context.Background(), name, wasmBytes)
 }
 
-// load 是 Load 的上下文感知版本（Runtime 透传调用方 ctx）。
+// load 是 Load 的上下文感知版本（允许覆盖同名模块并释放旧编译对象）。
 func (s *Sandbox) load(ctx context.Context, name string, wasmBytes []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return s.loadModule(ctx, name, wasmBytes, true)
+}
 
+// loadIfAbsent 在持锁状态下原子完成重名检查、编译、白名单审计与写入，消除 TOCTOU 竞争。
+func (s *Sandbox) loadIfAbsent(ctx context.Context, name string, wasmBytes []byte) error {
+	return s.loadModule(ctx, name, wasmBytes, false)
+}
+
+func (s *Sandbox) loadModule(ctx context.Context, name string, wasmBytes []byte, allowOverwrite bool) error {
+	s.mu.Lock()
 	if s.runtime == nil {
+		s.mu.Unlock()
 		return fmt.Errorf("sandbox closed")
+	}
+	if !allowOverwrite {
+		if _, exists := s.modules[name]; exists {
+			s.mu.Unlock()
+			return fmt.Errorf("module %q already compiled", name)
+		}
 	}
 	compiled, err := s.runtime.CompileModule(ctx, wasmBytes)
 	if err != nil {
+		s.mu.Unlock()
 		return fmt.Errorf("compile module %s: %w", name, err)
 	}
 	// INV-0 断言 A7：导入段白名单——编译后枚举 ImportedFunctions 逐条比对；
 	// 未显式批准的宿主函数（含未启用 WASI 时的 wasi_snapshot_preview1）即拒绝。
 	if err := s.checkImportWhitelist(compiled); err != nil {
+		s.mu.Unlock()
 		_ = compiled.Close(ctx)
 		return fmt.Errorf("module %s import whitelist: %w", name, err)
 	}
+	old := s.modules[name]
 	s.modules[name] = compiled
 	s.rawModules[name] = append([]byte(nil), wasmBytes...)
+	s.mu.Unlock()
+
+	if old != nil {
+		_ = old.Close(ctx)
+	}
 	return nil
 }
 
@@ -305,35 +326,30 @@ func (s *Sandbox) ExecuteWithMemory(ctx context.Context, moduleName, funcName st
 	return invokeMemoryABI(execCtx, fmt.Sprintf("module %q", moduleName), mod, fn, input, maxPages)
 }
 
-// Unload 卸载模块。
+// Unload 卸载模块并释放底层 CompiledModule。
 func (s *Sandbox) Unload(name string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	old := s.modules[name]
 	delete(s.modules, name)
 	delete(s.rawModules, name)
-	return nil
-}
-
-// Memory 已废弃：匿名并发实例化会在 Execute 返回后立即释放模块内存，不可跨调用持有内存引用。
-//
-// Deprecated: 请使用 ExecuteWithMemory 在单次实例化生命周期内完成参数写入与结果读取。
-// Removed in v9.0.
-func (s *Sandbox) Memory(moduleName string) api.Memory {
+	s.mu.Unlock()
+	if old != nil {
+		_ = old.Close(context.Background())
+	}
 	return nil
 }
 
 // SetMemoryLimit 设置最大内存页数并重建底层 wazero 运行时，确保新上限即时生效。
+// 若任意模块在新运行时中编译或白名单校验失败，则保持原有配置与运行时状态不变。
 func (s *Sandbox) SetMemoryLimit(pages int) {
 	if pages <= 0 {
 		pages = 256
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	if s.runtime == nil {
+		s.mu.Unlock()
 		return
 	}
-	s.config.MaxMemoryPages = pages
 	ctx := context.Background()
 	rc := wazero.NewRuntimeConfig().
 		WithMemoryLimitPages(uint32(pages)).
@@ -343,18 +359,23 @@ func (s *Sandbox) SetMemoryLimit(pages int) {
 	for name, raw := range s.rawModules {
 		compiled, err := newRT.CompileModule(ctx, raw)
 		if err != nil {
+			s.mu.Unlock()
 			_ = newRT.Close(ctx)
 			return
 		}
 		if err := s.checkImportWhitelist(compiled); err != nil {
+			s.mu.Unlock()
 			_ = newRT.Close(ctx)
 			return
 		}
 		newMods[name] = compiled
 	}
 	oldRT := s.runtime
+	s.config.MaxMemoryPages = pages
 	s.runtime = newRT
 	s.modules = newMods
+	s.mu.Unlock()
+
 	if oldRT != nil {
 		_ = oldRT.Close(ctx)
 	}

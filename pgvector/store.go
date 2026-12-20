@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -66,6 +67,7 @@ type Store struct {
 	dim       int
 	distance  DistanceType
 	indexType IndexType
+	timeout   time.Duration
 }
 
 var validTableIdentRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
@@ -111,6 +113,7 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 		dim:       cfg.Dimensions,
 		distance:  cfg.Distance,
 		indexType: cfg.IndexType,
+		timeout:   cfg.Timeout,
 	}
 
 	if err := store.initSchema(ctx); err != nil {
@@ -123,6 +126,11 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 
 // initSchema 初始化数据库 schema
 func (s *Store) initSchema(ctx context.Context) error {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline && s.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.timeout)
+		defer cancel()
+	}
 	// 启用 pgvector 扩展
 	if _, err := s.db.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS vector;"); err != nil {
 		return fmt.Errorf("create extension: %w", err)
@@ -229,6 +237,12 @@ func (s *Store) AddWithText(ctx context.Context, id string, vector []float32, te
 
 // BatchInsert 批量插入向量记录
 func (s *Store) BatchInsert(ctx context.Context, ids []string, vectors [][]float32, texts []string, metadatas []map[string]string) error {
+	if len(ids) == 0 && len(vectors) == 0 {
+		return nil
+	}
+	if len(ids) != len(vectors) {
+		return fmt.Errorf("ids/vectors length mismatch: got %d ids and %d vectors", len(ids), len(vectors))
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -293,39 +307,7 @@ func (s *Store) Search(ctx context.Context, query []float32, topK int, filters m
 	}
 
 	vecStr := float32SliceToVectorString(query)
-
-	// 构建 WHERE 子句
-	whereClause := ""
-	args := []any{vecStr, topK}
-	argIdx := 3
-
-	if len(filters) > 0 {
-		conds := make([]string, 0, len(filters))
-		for k, v := range filters {
-			conds = append(conds, fmt.Sprintf("metadata->>$%d = $%d", argIdx, argIdx+1))
-			args = append(args, k, v)
-			argIdx += 2
-		}
-		whereClause = "WHERE " + strings.Join(conds, " AND ")
-	}
-
-	var distanceOp string
-	switch s.distance {
-	case CosineDistance:
-		distanceOp = "<=>"
-	case L2Distance:
-		distanceOp = "<->"
-	case InnerProduct:
-		distanceOp = "<#>"
-	}
-
-	sqlQuery := fmt.Sprintf(`
-		SELECT id, text, vector %s $1::vector AS distance, metadata
-		FROM %s
-		%s
-		ORDER BY distance
-		LIMIT $2
-	`, distanceOp, s.table, whereClause)
+	sqlQuery, args := s.buildSearchSQL(vecStr, topK, filters)
 
 	rows, err := s.db.Query(ctx, sqlQuery, args...)
 	if err != nil {
@@ -341,10 +323,75 @@ func (s *Store) Search(ctx context.Context, query []float32, topK int, filters m
 			return nil, err
 		}
 		r.Metadata = decodeMetadataJSON(metaJSON)
-		r.Score = 1.0 - r.Distance // 转为分数（越大越相关）
+		r.Score = distanceToScore(r.Distance, s.distance)
 		results = append(results, r)
 	}
 	return results, rows.Err()
+}
+
+// buildSearchSQL 构造确定性 KNN 查询 SQL 与参数（过滤键排序、topK 兜底、默认度量保护）。
+func (s *Store) buildSearchSQL(vecStr string, topK int, filters map[string]string) (string, []any) {
+	if topK <= 0 {
+		topK = 10
+	}
+
+	whereClause := ""
+	args := []any{vecStr, topK}
+	argIdx := 3
+
+	if len(filters) > 0 {
+		keys := make([]string, 0, len(filters))
+		for k := range filters {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		conds := make([]string, 0, len(keys))
+		for _, k := range keys {
+			conds = append(conds, fmt.Sprintf("metadata->>$%d = $%d", argIdx, argIdx+1))
+			args = append(args, k, filters[k])
+			argIdx += 2
+		}
+		whereClause = "WHERE " + strings.Join(conds, " AND ")
+	}
+
+	var distanceOp string
+	switch s.distance {
+	case L2Distance:
+		distanceOp = "<->"
+	case InnerProduct:
+		distanceOp = "<#>"
+	case CosineDistance:
+		fallthrough
+	default:
+		distanceOp = "<=>"
+	}
+
+	sqlQuery := fmt.Sprintf(`
+		SELECT id, text, vector %s $1::vector AS distance, metadata
+		FROM %s
+		%s
+		ORDER BY distance
+		LIMIT $2
+	`, distanceOp, s.table, whereClause)
+	return sqlQuery, args
+}
+
+// distanceToScore 将 pgvector 距离换算为越大越相关的相似度分数。
+func distanceToScore(distance float32, metric DistanceType) float32 {
+	switch metric {
+	case InnerProduct:
+		// pgvector 的 <#> 返回负内积，取反还原内积相似度。
+		return -distance
+	case L2Distance:
+		if distance < 0 {
+			return 1.0
+		}
+		return 1.0 / (1.0 + distance)
+	case CosineDistance:
+		fallthrough
+	default:
+		return 1.0 - distance
+	}
 }
 
 func encodeMetadataJSON(m map[string]string) string {
@@ -421,7 +468,11 @@ func (s *Store) Count(ctx context.Context) (int64, error) {
 
 // HealthCheck 检查连接是否正常
 func (s *Store) HealthCheck(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	timeout := s.timeout
+	if timeout <= 0 || timeout > 5*time.Second {
+		timeout = 5 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return s.db.Ping(ctx)
 }

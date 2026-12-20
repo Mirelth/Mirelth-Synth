@@ -325,3 +325,99 @@ func TestLoadRejectsDisallowedImportAndSignValidatesKey(t *testing.T) {
 		t.Fatal("SignWASM 遇到非法长度私钥应返回错误而非 panic")
 	}
 }
+
+func TestSandbox_ReloadAndUnloadCloseOldModule(t *testing.T) {
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+
+	if err := s.Load("echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("首次 Load 失败: %v", err)
+	}
+	if err := s.Load("echo", kernelEchoWasm()); err == nil {
+		// 覆盖加载应成功并安全释放旧模块
+	} else {
+		t.Fatalf("覆盖 Load 失败: %v", err)
+	}
+	if err := s.Unload("echo"); err != nil {
+		t.Fatalf("Unload 失败: %v", err)
+	}
+	if s.hasModule("echo") {
+		t.Fatal("Unload 后模块仍存在")
+	}
+
+	rt, err := NewRuntime(context.Background(), DefaultConfig())
+	if err != nil {
+		t.Fatalf("NewRuntime 失败: %v", err)
+	}
+	defer rt.Close(context.Background())
+
+	const workers = 8
+	errs := make(chan error, workers)
+	start := make(chan struct{})
+	for i := 0; i < workers; i++ {
+		go func() {
+			<-start
+			errs <- rt.CompileModule(context.Background(), "dup", kernelEchoWasm())
+		}()
+	}
+	close(start)
+
+	winners := 0
+	for i := 0; i < workers; i++ {
+		if err := <-errs; err == nil {
+			winners++
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("并发 CompileModule 同名模块应恰好成功 1 次，实际 %d 次", winners)
+	}
+}
+
+func TestInvokeMemoryABI_ReturnsOwnedCopy(t *testing.T) {
+	s := NewSandbox(DefaultSandboxConfig())
+	defer s.Close()
+
+	if err := s.Load("echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("Load 失败: %v", err)
+	}
+	out1, err := s.ExecuteWithMemory(context.Background(), "echo", "tool_execute", []byte("alpha-payload"))
+	if err != nil {
+		t.Fatalf("第一次调用失败: %v", err)
+	}
+	out2, err := s.ExecuteWithMemory(context.Background(), "echo", "tool_execute", []byte("ZZZZZ-YYYYYYY"))
+	if err != nil {
+		t.Fatalf("第二次调用失败: %v", err)
+	}
+	if string(out1) != "alpha-payload" || string(out2) != "ZZZZZ-YYYYYYY" {
+		t.Fatalf("返回值被线性内存覆盖: out1=%q out2=%q", out1, out2)
+	}
+	// 关闭沙箱后已返回的独立切片仍应保持原内容。
+	_ = s.Close()
+	if string(out1) != "alpha-payload" {
+		t.Fatalf("Close 后 out1 内容变化: %q", out1)
+	}
+}
+
+func TestSandbox_SetMemoryLimit_PreservesStateOnFailure(t *testing.T) {
+	s := NewSandbox(SandboxConfig{MaxMemoryPages: 16, MaxExecutionTime: 5 * time.Second})
+	defer s.Close()
+
+	if err := s.Load("echo", kernelEchoWasm()); err != nil {
+		t.Fatalf("Load 失败: %v", err)
+	}
+	s.SetMemoryLimit(32)
+	if got := s.Config().MaxMemoryPages; got != 32 {
+		t.Fatalf("SetMemoryLimit(32) 后 MaxMemoryPages = %d, want 32", got)
+	}
+	// 模拟损坏字节码导致重建失败：不得篡改原 MaxMemoryPages 或丢失已有模块。
+	s.mu.Lock()
+	s.rawModules["corrupt"] = []byte("not-valid-wasm")
+	s.mu.Unlock()
+	s.SetMemoryLimit(64)
+	if got := s.Config().MaxMemoryPages; got != 32 {
+		t.Fatalf("重建失败后 MaxMemoryPages 不应变更: got %d, want 32", got)
+	}
+	if !s.hasModule("echo") {
+		t.Fatal("重建失败后原有模块应保留")
+	}
+}

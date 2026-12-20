@@ -65,11 +65,13 @@ func invokeMemoryABI(ctx context.Context, label string, inst api.Module, fn api.
 	if !ok {
 		return nil, fmt.Errorf("wasm: memory read failed in %s (ptr=%d, len=%d)", label, retPtr, retLen)
 	}
+	// 先拷贝到独立的 Go 切片再调用 free，防止线性内存复用篡改返回值或长期 pin 整块内存。
+	out := append([]byte(nil), result...)
 
 	// 释放返回的内存（可选导出）
 	if free := inst.ExportedFunction(FuncFree); free != nil {
 		_, _ = free.Call(ctx, uint64(retPtr), uint64(retLen))
 	}
 
-	return result, nil
+	return out, nil
 }
