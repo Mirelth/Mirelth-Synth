@@ -42,8 +42,8 @@ import (
 	"log"
 	"time"
 
-	synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
-	"github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+	synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
+	"github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 func main() {

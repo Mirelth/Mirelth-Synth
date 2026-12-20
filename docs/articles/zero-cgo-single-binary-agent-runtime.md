@@ -84,7 +84,7 @@ CGO_ENABLED=0 go run ./cmd/studio
 ## 五、5 分钟上手与参与反馈
 
 ```bash
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 synth init my-agent --template quickstart
 ```
 

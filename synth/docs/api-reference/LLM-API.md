@@ -1,9 +1,9 @@
-﻿# LLM API Reference
+# LLM API Reference
 
 > **包归属**：本页大部分符号（`Provider`、`Config`、`CompletionRequest` / `CompletionResponse`、
 > `NewOpenAIProvider` … `NewDeepSeekProvider`、`NewResilientProvider`、`NewCachedProvider` 等）
 > 定义在 `internal/llm`，经 `synth/pkg`（及 `synth/pkg/llm` 子包）以类型别名/函数变量导出，
-> 导入路径为 `github.com/Mirelth/Mirelth-Synth/v8/synth/pkg`。
+> 导入路径为 `github.com/Mirelth/Mirelth-Synth/v9/synth/pkg`。
 > **仅 `internal/llm` 可用、未在 `pkg` 导出**：`NewModelRouter` / `ModelRouter` / `RouteStrategy`
 >（`internal/llm/model_router.go`）与 `NewRateLimitedProvider` / `RateLimitedProvider` / `RateLimitConfig`
 >（`internal/llm/rate_limiter.go`）。

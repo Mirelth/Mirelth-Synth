@@ -1,5 +1,7 @@
 # Admin API
 
+> **v9.0 迁出说明**：本篇对应模块已于 v9.0 大瘦身迁至仓库根独立归档目录 `contrib/admin/`（本地管理面已收敛至 `synth studio`），不再包含在主仓默认构建与 `synth/pkg` 导出面中（详见 [`contrib/README.md`](../../../contrib/README.md)）。
+
 Admin API 提供 HTTP 管理接口，用于查看 Agent、任务、工具、工作流和系统状态。
 
 ## 启动 Admin Server

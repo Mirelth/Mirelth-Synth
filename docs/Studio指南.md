@@ -28,7 +28,7 @@ cd synth && CGO_ENABLED=0 go run ./cmd/studio -addr :8090
 cd synth && CGO_ENABLED=0 go run ./cmd/studio -checkpoint-db .synth/checkpoint.db
 ```
 
-> 生产接入真实引擎：通过 `internal/studio` 的 `WithChaos / WithCluster / WithLearning / WithMarketplace / WithAutonomy / WithSkills / WithRealtime` 注入对应服务替换 demo 实现（真实引擎适配器见 `internal/studio/adapters_v3x.go`，如 `NewAutonomyServiceAdapter(rt)` / `NewSkillServiceAdapter(store)` / `NewRealtimeServiceAdapter(hub, bus)`）。
+> 生产接入真实引擎：通过 `internal/studio` 的 `WithChaos / WithCluster / WithLearning / WithMarketplace / WithAutonomy / WithSkills / WithRealtime` 注入对应服务替换 demo 实现（真实适配器位于 `internal/studio/adapters_skills.go`、`adapters_devui.go`、`adapters_runtime.go` 以及 `synth/pkg/studio` 的 `WithPlaygroundProvider` / `WithGraphController` / `WithWASMInspector` / `WithEvalStore`）。
 
 ## 面板
 
@@ -49,8 +49,10 @@ cd synth && CGO_ENABLED=0 go run ./cmd/studio -checkpoint-db .synth/checkpoint.d
 | `/playground` | 交互式 Playground（v8.1） | 同步/流式试跑 Agent，展示 Turn、Token、工具入参/出参/耗时 |
 | `/graph` | StateGraph & HITL（v8.1） | 内联 SVG 状态图拓扑、待审批中断卡片、Approve/Reject 与 Checkpoint Fork 预览 |
 | `/wasm-security` | WASM 安全与验签（v8.1） | 已注册 WASM 插件列表、Ed25519 验签状态与 INV-0 安全边界摘要 |
-| `/eval-regression` | Eval 回归对比（v8.1） | 对接 `pkg/eval` 报告格式，展示通过率、评分器明细与基线回归 diff |
+| `/eval` | Eval 回归对比（v8.1） | 对接 `pkg/eval` 报告格式，展示通过率、评分器明细与基线回归 diff |
 | `/help` | 帮助文档 | 面板、快捷键、混沌语义、市场、数据来源说明 |
+
+> **v9.0 面板分组与健康探针**：侧边栏已将已迁出至 `contrib/` 的 6 个面板（`/chaos`、`/cluster`、`/learning`、`/marketplace`、`/autonomy`、`/realtime`）归入「扩展面板（contrib / Demo）」分组（未注入时默认返回 `X-Data-Source: demo`）；Studio 提供免鉴权健康探针 `/health`、`/healthz`、`/api/health`，且 Playground 可通过 `SYNTH_LLM_API_KEY` 等环境变量直连真实 Provider。
 
 ### v8.1 开发者 DevUI 端点（`/api/v1/`）
 

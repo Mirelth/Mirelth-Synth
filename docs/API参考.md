@@ -890,3 +890,17 @@ Agent 的持久化状态，包含消息历史、轮次和状态信息。
 | `synth/pkg/eval`: `AgentTarget` / `SuiteRunner` / `ContainsGrader` / `NotContainsGrader` | 零重依赖用户态评测与能力回归门子包 |
 | `synth/pkg`: `MCPHTTPTransport` / `NewMCPHTTPTransport` / `MCPTokenProvider` / `NewMCPStaticTokenProvider` / `NewMCPProtocolClient` | 纯标准库 MCP 2025/2026 Streamable HTTP 传输与 OAuth 2.1 鉴权回调 |
 | `synth/pkg/llm` & `synth/pkg`: `NewBedrockProvider` / `NewVertexProvider` | 纯标准库 AWS Bedrock（SigV4 + EventStream）与 Google Vertex AI Provider |
+
+---
+
+## v9.0 / v9.0.1 伞包瘦身与模块化子包收敛
+
+| 变更项 | 说明 |
+|---|---|
+| SIV 模块路径 | 升级为 `github.com/Mirelth/Mirelth-Synth/v9`（`synth/operator` 同步为 `/v9/synth/operator`） |
+| 伞包 `synth/pkg` 瘦身 | 导出符号收敛至 **143** compat 符号（零 `grpc`/`wazero`/`pgx`/`etcd`/`redis`/`yaml` 传递依赖），由 `api_surface.golden` 与 `api-contract.json` 锁定 |
+| 推荐轻量子包 | 新项目优先按需引入 `synth/pkg/{core,llm,a2a,wasm,skills,eval,studio,logger}` |
+| 中间件扩展点 | 新增并接线 `RunMiddleware` / `TurnMiddleware` / `ToolMiddleware`（覆盖串行与并行工具调用） |
+| 独立子模块发布 | `pgvector/v0.1.1` 与 `wasm/v0.1.1` 已发布并与根 `go.mod` 对齐（`go 1.26.0`） |
+| 外围包迁至 `contrib/` | `cluster`、`chaos`、`debugger`、`learning`、`autonomy`、`realtime`、`marketplace`、`admin`、`worldmodel` 9 个包迁至独立归档 `contrib/` |
+| v9.0.1 并发修复 | 修复 `internal/concurrency` 中 `GoroutinePool.Wait()` 丢失唤醒死锁与 worker 扩缩容计数缺陷 |

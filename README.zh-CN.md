@@ -9,7 +9,7 @@
 <a href="https://github.com/Mirelth/Mirelth-Synth/releases"><img src="https://img.shields.io/github/v/release/Mirelth/Mirelth-Synth?style=flat-square" alt="最新发布"></a>
 <a href="https://github.com/Mirelth/Mirelth-Synth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mirelth/Mirelth-Synth/ci.yml?branch=main&label=CI" alt="CI"></a>
 
-[English (README.md)](README.md) · [v9.0.0 发布说明](synth/docs/CHANGELOG-v9.0.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
+[English (README.md)](README.md) · [v9.0 发布说明](synth/docs/CHANGELOG-v9.0.md) · [变更日志 (v9.0.1)](docs/CHANGELOG.md) · [基准实测报告](docs/benchmark-report-v8.md) · [五分钟快速入门](synth/docs/getting-started/五分钟入门.md) · [架构设计](docs/架构图.md)
 
 <p align="center">
   <img src="synth/docs/synth-architecture.svg" alt="Synth Architecture" width="90%">

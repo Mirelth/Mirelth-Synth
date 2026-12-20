@@ -42,8 +42,8 @@ import (
     "fmt"
     "log"
 
-    synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
-    "github.com/Mirelth/Mirelth-Synth/v8/synth/testutil"
+    synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
+    "github.com/Mirelth/Mirelth-Synth/v9/synth/testutil"
 )
 
 func main() {
@@ -84,7 +84,7 @@ go run ./ecosystem/examples/basic/
 ### OpenAI (GPT-4o)
 
 ```go
-import synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+import synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
 
 provider := synth.NewOpenAIProvider(synth.Config{
     APIKey: os.Getenv("OPENAI_API_KEY"),

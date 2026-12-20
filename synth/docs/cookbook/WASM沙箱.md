@@ -22,7 +22,7 @@ import (
     "context"
     "fmt"
 
-    "github.com/Mirelth/Mirelth-Synth/v8/synth/wasm"
+    "github.com/Mirelth/Mirelth-Synth/v9/synth/wasm"
 )
 
 func main() {

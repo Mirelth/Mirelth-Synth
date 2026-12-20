@@ -9,7 +9,7 @@
     ```go
     import (
         "os"
-        synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+        synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
     )
 
     provider, err := synth.NewOpenAIProvider(synth.Config{
@@ -364,7 +364,7 @@
         "fmt"
         "os"
 
-        synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+        synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
     )
 
     func main() {

@@ -47,7 +47,7 @@ Synth 是一个用 Go 语言编写的生产级 AI Agent 开发框架，交付单
 
 ```bash
 # 安装 CLI 工具（框架为普通 Go 模块，经 GOPROXY 解析）
-go install github.com/Mirelth/Mirelth-Synth/v8/synth/cmd/synth@latest
+go install github.com/Mirelth/Mirelth-Synth/v9/synth/cmd/synth@latest
 
 # 创建新项目
 synth init my-agent --template quickstart
@@ -71,7 +71,7 @@ go run .
         "log"
         "os"
 
-        synth "github.com/Mirelth/Mirelth-Synth/v8/synth/pkg"
+        synth "github.com/Mirelth/Mirelth-Synth/v9/synth/pkg"
     )
 
     func main() {
